@@ -1,0 +1,213 @@
+Perfect. You have the best possible combination — real build capacity, all audiences, and a hackathon forcing function to keep it focused. Here's the complete user flow.
+
+---
+
+## The Core Principle First
+
+One URL. One input. Immediate wow moment. Everything else is depth for those who want it.
+
+A judge should be able to land on the site, type `hdfc.com`, hit scan, and within 60 seconds see something that makes them say *"I've never seen this before."* The CISO gets the full report. The regulator gets the compliance output. The developer gets the API. But the entry point is identical for all of them.
+
+---
+
+## The Five Screens
+
+### Screen 1 — Landing Page (The Hook)
+
+This is your 10-second pitch. Not a wall of text. Not a features list.
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                                                         │
+│   CryptoPulse                              [Sign In]    │
+│                                                         │
+│   ─────────────────────────────────────────────────    │
+│                                                         │
+│   India's banks are quantum-vulnerable.                 │
+│   We tell you exactly how bad — and where              │
+│   the real weakness actually lives.                     │
+│                                                         │
+│   ┌──────────────────────────────────┐  ┌──────────┐   │
+│   │  Enter a bank domain to scan...  │  │  SCAN →  │   │
+│   └──────────────────────────────────┘  └──────────┘   │
+│                                                         │
+│   Try it:  hdfc.com   sbi.co.in   icicibank.com        │
+│                                                         │
+│   ─────────────────────────────────────────────────    │
+│                                                         │
+│   [QMS Score]        [Ecosystem Risk]    [CBOM Output] │
+│   Migration          Third-party          Regulatory   │
+│   difficulty score   weak links           ready report  │
+│                                                         │
+└─────────────────────────────────────────────────────────┘
+```
+
+**What matters here:** The domain input is front and center. No signup required to run a scan. The three capability pills at the bottom are the only features listed — QMS, Ecosystem Risk, CBOM. Everything else is discovered inside.
+
+---
+
+### Screen 2 — Scan in Progress (Building Trust)
+
+Don't show a spinner. Show work happening. This is where you make the product feel real and intelligent rather than like a loading screen.
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  CryptoPulse  /  Scanning hdfc.com                      │
+│                                                         │
+│  ┌───────────────────────────────────────────────────┐  │
+│  │                                                   │  │
+│  │  ✅  TLS handshake initiated — api.hdfc.com       │  │
+│  │  ✅  Cipher suite negotiation captured            │  │
+│  │  ✅  Certificate chain extracted — RSA-2048       │  │
+│  │  ✅  Subdomain scan — 47 endpoints discovered     │  │
+│  │  ⏳  Algorithm footprint mapping...               │  │
+│  │  ⏳  Certificate Transparency log search...       │  │
+│  │  ⏳  Ecosystem vendor mapping — NPCI, gateways... │  │
+│  │  ⏳  Confidentiality Horizon calculation...       │  │
+│  │                                                   │  │
+│  └───────────────────────────────────────────────────┘  │
+│                                                         │
+│  Estimated completion: 28 seconds                       │
+│                                                         │
+└─────────────────────────────────────────────────────────┘
+```
+
+This live log — even if partially simulated for the demo — does two things. It educates the judge on what the tool actually does. And it builds anticipation. Every line that appears is a feature explained without a features page.
+
+---
+
+### Screen 3 — Results Dashboard (The Wow Moment)
+
+This is your money screen. Everything lives here. Design it with four quadrants.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  CryptoPulse  /  Results: hdfc.com              [Download PDF]  │
+│                                                                 │
+│  ┌──────────────────────┐  ┌──────────────────────────────────┐ │
+│  │  BANK QMS            │  │  ECOSYSTEM QMS                   │ │
+│  │                      │  │                                  │ │
+│  │       74             │  │         39                       │ │
+│  │   ━━━━━━━━━━━━        │  │     ━━━━━━━━━━━━                 │ │
+│  │  Migration-Possible  │  │   ⚠️ Migration-At-Risk           │ │
+│  │                      │  │                                  │ │
+│  │  Your infrastructure │  │  Your vendor ecosystem is        │ │
+│  │  can migrate in      │  │  35 points weaker than           │ │
+│  │  ~18 months          │  │  your own systems                │ │
+│  └──────────────────────┘  └──────────────────────────────────┘ │
+│                                                                 │
+│  ┌──────────────────────┐  ┌──────────────────────────────────┐ │
+│  │  CONFIDENTIALITY     │  │  CRITICAL FINDING                │ │
+│  │  HORIZON             │  │                                  │ │
+│  │                      │  │  ⛔ OTP-Gateway-X                │ │
+│  │  ⛔ Loan signatures  │  │  Used by 6 Indian banks          │ │
+│  │  Risk window: 2029   │  │  QMS: 18 — CRITICAL              │ │
+│  │                      │  │  RSA-2048 / TLS 1.2              │ │
+│  │  🔴 KYC documents    │  │                                  │ │
+│  │  Risk window: 2031   │  │  This is a systemic risk,        │ │
+│  │                      │  │  not just your risk.             │ │
+│  └──────────────────────┘  └──────────────────────────────────┘ │
+│                                                                 │
+│  [View Full CBOM]  [Ecosystem Graph]  [Migration Roadmap]       │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+The Ecosystem QMS delta — *"35 points weaker than your own systems"* — is the single most powerful sentence on this screen. It instantly communicates the unique insight without requiring any explanation.
+
+---
+
+### Screen 4 — Ecosystem Graph (The Differentiator)
+
+This is what makes judges put down their phones. An interactive network graph showing the bank at the center, connected to every third-party vendor, each node coloured by QMS score.
+
+```
+                    [ NPCI ]
+                    QMS: 58 🟡
+                       |
+    [KYC Provider]     |        [Fraud Engine]
+    QMS: 41 🟠 ────[HDFC.COM]──── QMS: 62 🟡
+                    QMS: 74
+                       |
+         ┌─────────────┴──────────────┐
+         |                            |
+  [OTP Gateway X]              [CDN Provider]
+  QMS: 18 ⛔                   QMS: 71 🟡
+  ← ALSO CONNECTED TO →
+  SBI / Axis / Kotak /
+  Yes Bank / IDFC
+```
+
+Green/yellow/orange/red/black nodes. Click any node — get that vendor's individual scan report. The OTP gateway node pulses red and shows a badge: **"6 banks affected."**
+
+This is not a table. This is a map of risk that a non-technical judge understands in 3 seconds without reading anything.
+
+---
+
+### Screen 5 — Report & Export
+
+Three tabs. All pre-generated from the scan.
+
+**Tab 1 — Executive Brief (for non-technical judges/CISOs/boards)**
+Plain English. The four findings. The two deadlines. The one systemic risk. One page.
+
+**Tab 2 — Full Technical Report**
+Every cipher suite. Every certificate. Every QMS dimension score. The full CBOM in readable format. The regulatory compliance table.
+
+**Tab 3 — CBOM Download**
+Raw CycloneDX JSON. This is for the developer/technical evaluator who wants to verify the methodology. Having this available says: *"We're not hiding anything. Here's the raw data."*
+
+---
+
+## The Navigation Structure
+
+```
+Landing (/)
+   │
+   ├── Scan (/scan/:domain)
+   │       └── Results (/results/:scanId)
+   │               ├── Dashboard (default view)
+   │               ├── Ecosystem Graph (/ecosystem)
+   │               ├── Migration Roadmap (/roadmap)
+   │               └── Reports (/reports)
+   │                       ├── Executive PDF
+   │                       ├── Technical PDF
+   │                       └── CBOM JSON
+   │
+   ├── About (/about)           ← One paragraph. Links to README.
+   ├── Docs (/docs)             ← QMS methodology explained
+   └── API (/api)               ← For developer evaluators
+```
+
+Minimal. No pricing page. No team page. No blog. This is a focused demo tool, not a marketing site. Every page that doesn't serve the demo is a page that wastes a judge's time.
+
+---
+
+## What to Build vs. What to Fake Intelligently
+
+**Build for real:**
+- TLS handshake scanner (sslyze via Python backend)
+- Certificate chain parser
+- QMS calculation engine
+- The live scan log stream (WebSockets or SSE)
+- The four-quadrant results dashboard
+
+**Pre-compute with real data, present as live:**
+- Ecosystem graph (map known Indian banking vendors to pre-scanned real data from public endpoints — this IS real, just pre-scanned)
+- Confidentiality Horizon (rule-based, deterministic — not a fake)
+
+**Clearly demo-mode but architecturally honest:**
+- Internal agent tab — show the interface, show what it would collect, add a "Contact us for enterprise deployment" CTA
+- Cross-bank comparison — show two pre-scanned banks side by side
+
+---
+
+## The 30-Second Judge Experience
+
+1. Lands on the site. Sees the domain input. **5 seconds.**
+2. Types `hdfc.com`. Hits scan. Watches the live log stream. **20 seconds.**
+3. Results page loads. Sees `74` and `39` side by side. Reads *"35 points weaker than your own systems."* Sees the pulsing red OTP gateway node connected to 6 banks. **30 seconds.**
+
+At 30 seconds, a non-technical judge thinks: *"I've never seen this framing before."* A technical judge thinks: *"This is actually scanning live. And that ecosystem graph is real data."* A regulatory judge thinks: *"This is what the February 2026 mandate is asking for."*
+
+That's the target. Want me to start designing the actual React component for the dashboard, or wireframe the ecosystem graph first?
