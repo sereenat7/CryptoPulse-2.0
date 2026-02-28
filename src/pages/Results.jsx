@@ -44,8 +44,28 @@ export default function Results() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [remediationItems, setRemediationItems] = useState([]);
 
     const domain = searchParams.get('domain') || 'example.com';
+
+    // Initialize remediation items from findings
+    useEffect(() => {
+        if (!data) return;
+        const items = [];
+        // Deprecated features -> remediation items
+        (data.deprecatedFeatures || []).forEach((feat, i) => {
+            items.push({ id: `dep-${i}`, title: feat, type: 'deprecated', status: 'todo', severity: 'high' });
+        });
+        // Critical vendors -> remediation items
+        (data.vendors || []).filter(v => v.tier === 'critical' || v.tier === 'at-risk').forEach((v, i) => {
+            items.push({ id: `vendor-${i}`, title: `Vendor risk: ${v.name} (QMS ${v.qms})`, type: 'vendor', status: 'todo', severity: v.tier === 'critical' ? 'critical' : 'high' });
+        });
+        // HNDL
+        if (data.hndlStatus === 'OPEN') {
+            items.push({ id: 'hndl-0', title: 'HNDL window open — begin PQC migration', type: 'hndl', status: 'todo', severity: 'critical' });
+        }
+        setRemediationItems(items);
+    }, [data]);
 
     useEffect(() => {
         // Load tier config from backend and fetch results
@@ -759,6 +779,91 @@ export default function Results() {
                     <BarChart size={16} /> Board Presentation
                 </Link>
             </div>
+
+            {/* ═══════ Threat Actor Attribution ═══════ */}
+            {data.threatAttributions?.length > 0 && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>THREAT ACTOR ATTRIBUTION</div>
+                    <div style={{ display: 'grid', gap: '0.75rem' }}>
+                        {data.threatAttributions.map((t, i) => (
+                            <div key={i} style={{ padding: '1rem', background: 'rgba(239, 68, 68, 0.06)', borderRadius: '10px', border: '1px solid rgba(239, 68, 68, 0.15)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                                    <span style={{ fontWeight: 600, color: '#ef4444', fontSize: '0.95rem' }}>{t.actor}</span>
+                                    <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 600,
+                                        background: t.relevance === 'HIGH' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(249, 115, 22, 0.15)',
+                                        color: t.relevance === 'HIGH' ? '#ef4444' : '#f97316' }}>{t.relevance}</span>
+                                </div>
+                                <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t.description}</div>
+                                <div style={{ display: 'flex', gap: '1rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                    <span>Origin: {t.origin}</span>
+                                    {t.vendor && <span>Via: {t.vendor}</span>}
+                                    <span>Ref: {t.reference}</span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* ═══════ Confidence Scoring ═══════ */}
+            {data.confidence && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>SCAN CONFIDENCE</div>
+                    <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: data.confidence.level === 'HIGH' ? '#00ff94' : data.confidence.level === 'MEDIUM' ? '#f59e0b' : '#ef4444' }}>
+                                {data.confidence.level}
+                            </div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Confidence Level</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.display || `±${data.confidence.uncertainty}`}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Score Margin</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{data.confidence.endpoint_count || data.endpoints?.total || 0}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Endpoints Sampled</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.data_source_count || '-'}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Data Sources</div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ═══════ Remediation Tracker (Kanban) ═══════ */}
+            {remediationItems.length > 0 && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>REMEDIATION TRACKER</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', minHeight: '120px' }}>
+                        {['todo', 'in_progress', 'resolved'].map(col => (
+                            <div key={col}>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: col === 'todo' ? '#ef4444' : col === 'in_progress' ? '#f59e0b' : '#00ff94', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                    {col === 'todo' ? 'To Address' : col === 'in_progress' ? 'In Progress' : 'Resolved'} ({remediationItems.filter(it => it.status === col).length})
+                                </div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                    {remediationItems.filter(it => it.status === col).map(item => (
+                                        <div key={item.id} style={{ padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
+                                            onClick={() => {
+                                                const next = item.status === 'todo' ? 'in_progress' : item.status === 'in_progress' ? 'resolved' : 'todo';
+                                                setRemediationItems(prev => prev.map(p => p.id === item.id ? { ...p, status: next } : p));
+                                            }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                                                <span style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: '0.8rem' }}>{item.title.length > 60 ? item.title.slice(0, 57) + '...' : item.title}</span>
+                                                <span style={{ padding: '1px 6px', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 600,
+                                                    background: item.severity === 'critical' ? 'rgba(220, 38, 38, 0.15)' : 'rgba(239, 68, 68, 0.1)',
+                                                    color: item.severity === 'critical' ? '#dc2626' : '#ef4444' }}>{item.severity}</span>
+                                            </div>
+                                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Click to move →</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Integration Actions */}
             <IntegrationActions scanId={scanId} domain={domain} data={data} />

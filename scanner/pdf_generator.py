@@ -287,9 +287,62 @@ def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
     elements.append(PageBreak())
 
     # ═══════════════════════════════════════════════
+    # BOARD BRIEF (one-page summary for C-suite)
+    # ═══════════════════════════════════════════════
+    elements.append(Paragraph("4. Board Brief — Executive One-Pager", styles["SectionHeader"]))
+
+    # Risk traffic light
+    if bank_qms >= 80:
+        risk_level, risk_color = "LOW", colors.HexColor("#22c55e")
+    elif bank_qms >= 60:
+        risk_level, risk_color = "MODERATE", colors.HexColor("#facc15")
+    elif bank_qms >= 40:
+        risk_level, risk_color = "HIGH", colors.HexColor("#f97316")
+    else:
+        risk_level, risk_color = "CRITICAL", colors.HexColor("#ef4444")
+
+    board_summary = f"""
+    <b>Quantum Risk Level: <font color="{risk_color.hexval()}">{risk_level}</font></b><br/><br/>
+    The bank's cryptographic infrastructure scored <b>{bank_qms}/100</b> on the Quantum Migration Score (QMS).
+    The vendor ecosystem scored <b>{eco_qms}/100</b>, indicating
+    {'strong' if eco_qms >= 70 else 'moderate' if eco_qms >= 50 else 'weak'} third-party security posture.
+    """
+    elements.append(Paragraph(board_summary.strip(), styles["BodyGray"]))
+
+    # Board action items
+    elements.append(Paragraph("Recommended Board Actions:", styles["SubSection"]))
+    board_actions = []
+    if bank_qms < 70:
+        board_actions.append("Mandate PQC migration roadmap — budget allocation required for hybrid TLS deployment")
+    if eco_qms < 60:
+        board_actions.append("Initiate vendor risk review — require cryptographic compliance attestations from top vendors")
+    if hndl_status == "OPEN":
+        board_actions.append("URGENT: Close HNDL window — sensitive financial data is currently harvestable by adversaries")
+    if tls_versions.get("tls13", 0) < 50:
+        board_actions.append("Accelerate TLS 1.3 rollout — less than 50% of endpoints support modern encryption")
+    if deprecated:
+        board_actions.append(f"Remediate {len(deprecated)} deprecated cryptographic features in the next quarter")
+    if not board_actions:
+        board_actions.append("Maintain current posture — schedule quarterly re-assessments to track PQC readiness")
+
+    for action in board_actions:
+        elements.append(Paragraph(f"  • {action}", styles["BodyGray"]))
+
+    # Timeline estimate
+    elements.append(Spacer(1, 0.2 * inch))
+    timeline_text = f"""
+    <b>Migration Timeline Estimate:</b> Based on current QMS ({bank_qms}/100), the recommended
+    migration to post-quantum cryptography should begin {'immediately' if bank_qms < 50 else 'within 12 months' if bank_qms < 70 else 'within 24 months'}.
+    CRQC threat window estimate: {crqc_est}.
+    """
+    elements.append(Paragraph(timeline_text.strip(), styles["BodyGray"]))
+
+    elements.append(PageBreak())
+
+    # ═══════════════════════════════════════════════
     # QMS BREAKDOWN
     # ═══════════════════════════════════════════════
-    elements.append(Paragraph("4. QMS Score Breakdown", styles["SectionHeader"]))
+    elements.append(Paragraph("5. QMS Score Breakdown", styles["SectionHeader"]))
 
     breakdown = scan_data.get("bankQmsBreakdown", {})
     if breakdown:
@@ -321,14 +374,16 @@ def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
     # REGULATORY MAPPING
     # ═══════════════════════════════════════════════
     elements.append(Spacer(1, 0.3 * inch))
-    elements.append(Paragraph("5. Regulatory Compliance Mapping", styles["SectionHeader"]))
+    elements.append(Paragraph("6. Regulatory Compliance Mapping", styles["SectionHeader"]))
 
     regulations = [
         ("RBI Cyber Security Framework", "Mandates encryption standards for financial data", bank_qms >= 70),
         ("SEBI Cloud Framework", "Cloud security and encryption requirements", bank_qms >= 65),
-        ("NIST PQC Standards", "Post-quantum cryptography migration guidance", bank_qms >= 80),
+        ("NIST PQC Standards (FIPS 203/204)", "Post-quantum cryptography — ML-KEM, ML-DSA", bank_qms >= 80),
         ("PCI DSS v4.0", "Payment card industry data security requirements", tls_versions.get("tls13", 0) > 50),
-        ("CERT-In Guidelines", "Indian CERT incident response and security requirements", bank_qms >= 50),
+        ("CERT-In Guidelines", "Indian CERT incident response and security reqs", bank_qms >= 50),
+        ("DPDP Act 2023", "Data protection for significant data fiduciaries", bank_qms >= 60),
+        ("ISO 27001:2022", "Information security — cryptographic controls A.8.24", bank_qms >= 65),
     ]
     reg_data = [["Regulation", "Requirement", "Status"]]
     for name, desc, compliant in regulations:
@@ -352,7 +407,7 @@ def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
     # ═══════════════════════════════════════════════
     if cbom_data:
         elements.append(PageBreak())
-        elements.append(Paragraph("6. Cryptographic Bill of Materials (CBOM)", styles["SectionHeader"]))
+        elements.append(Paragraph("7. Cryptographic Bill of Materials (CBOM)", styles["SectionHeader"]))
         elements.append(Paragraph("Format: CycloneDX 1.5", styles["BodyGray"]))
 
         components = cbom_data.get("components", [])

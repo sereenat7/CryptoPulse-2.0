@@ -1,7 +1,10 @@
 import { useParams, Link } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { fetchTierConfig, getTierFromQms, getTierDisplay, getTierColor, getTierLabel } from '../tierConfig';
-import { AlertTriangle, ArrowLeft, FileText, Network, Building2, CreditCard, Globe, Wrench, Lock, Radio, Cloud, Settings } from 'lucide-react';
+import {
+  AlertTriangle, ArrowLeft, FileText, Network, Building2, CreditCard, Globe, Wrench, Lock, Radio, Cloud, Settings,
+  Download, FileJson, Image as ImageIcon, ShieldAlert, ExternalLink
+} from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -27,6 +30,7 @@ export default function EcosystemGraph() {
   const [error, setError] = useState(null);
   const [selectedNode, setSelectedNode] = useState(null);
   const [viewMode, setViewMode] = useState('graph'); // graph | list
+  const svgRef = useRef(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -47,6 +51,44 @@ export default function EcosystemGraph() {
     fetchData();
     fetchTierConfig();
   }, [scanId]);
+
+  // Export SVG
+  const exportSvg = () => {
+    if (!svgRef.current) return;
+    const svgEl = svgRef.current;
+    const serializer = new XMLSerializer();
+    const svgString = serializer.serializeToString(svgEl);
+    const blob = new Blob([svgString], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ecosystem-${domain}-${scanId}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Export JSON
+  const exportJson = () => {
+    const exportData = {
+      domain,
+      scanId,
+      ecosystemQms,
+      vendorCount: vendors.length,
+      vendors: vendors.map(v => ({
+        name: v.name, domain: v.domain, role: v.role, qms: v.qms,
+        tlsVersion: v.tlsVersion, tier: v.tier,
+        threatActors: v.threatActors, cnameChain: v.cnameChain,
+      })),
+      exportedAt: new Date().toISOString(),
+    };
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ecosystem-${domain}-${scanId}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   if (loading) {
     return (
@@ -90,6 +132,8 @@ export default function EcosystemGraph() {
     };
   });
 
+  const selectedVendor = selectedNode !== null ? vendors[selectedNode] : null;
+
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1100px' }}>
       <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', marginBottom: '2rem' }}>
@@ -106,7 +150,18 @@ export default function EcosystemGraph() {
             {vendors.length} vendor{vendors.length !== 1 ? 's' : ''} discovered via CNAME chains, CT logs & DNS
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {/* Export buttons */}
+          <button onClick={exportSvg} title="Export SVG"
+            style={{ padding: '0.5rem 0.85rem', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.8rem', background: 'var(--bg-surface)', color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+            <ImageIcon size={13} /> SVG
+          </button>
+          <button onClick={exportJson} title="Export JSON"
+            style={{ padding: '0.5rem 0.85rem', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.8rem', background: 'var(--bg-surface)', color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+            <FileJson size={13} /> JSON
+          </button>
+          <div style={{ width: '1px', background: 'var(--border-color)' }} />
+          {/* View toggle */}
           <button onClick={() => setViewMode('graph')}
             style={{ padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.85rem',
               background: viewMode === 'graph' ? 'rgba(0, 180, 255, 0.15)' : 'var(--bg-surface)', color: viewMode === 'graph' ? 'var(--accent-cyan)' : 'var(--text-secondary)' }}>
@@ -156,7 +211,7 @@ export default function EcosystemGraph() {
       {/* Graph / List View */}
       {viewMode === 'graph' ? (
         <div style={{ position: 'relative', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', overflow: 'hidden', marginBottom: '2rem' }}>
-          <svg width="100%" viewBox="0 0 800 600" style={{ display: 'block' }}>
+          <svg ref={svgRef} width="100%" viewBox="0 0 800 600" style={{ display: 'block' }}>
             <defs>
               <radialGradient id="centerGlow" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="rgba(0, 180, 255, 0.15)" />
@@ -174,8 +229,7 @@ export default function EcosystemGraph() {
 
             {/* Center node (bank) */}
             <circle cx={centerX} cy={centerY} r={40} fill="url(#centerGlow)" stroke="#00b4ff" strokeWidth={2} />
-            <text x={centerX} y={centerY - 8} textAnchor="middle" fill="#00b4ff" fontSize="22">◉</text>
-            <text x={centerX} y={centerY + 16} textAnchor="middle" fill="var(--text-primary, #e2e8f0)" fontSize="11" fontWeight="600">
+            <text x={centerX} y={centerY + 5} textAnchor="middle" fill="#00b4ff" fontSize="11" fontWeight="600">
               {domain.length > 18 ? domain.slice(0, 16) + '...' : domain}
             </text>
 
@@ -188,7 +242,6 @@ export default function EcosystemGraph() {
                 <g key={i} style={{ cursor: 'pointer' }} onClick={() => setSelectedNode(isSelected ? null : i)}>
                   <circle cx={node.x} cy={node.y} r={isSelected ? 32 : 26} fill={`${color}15`} stroke={color}
                     strokeWidth={isSelected ? 2.5 : 1.5} strokeOpacity={selectedNode === null || isSelected ? 1 : 0.4} />
-                  <text x={node.x} y={node.y - 4} textAnchor="middle" fontSize="14" fill={color}>●</text>
                   <text x={node.x} y={node.y + 14} textAnchor="middle" fill={color} fontSize="9" fontWeight="600">
                     {(node.name || 'Unknown').length > 14 ? (node.name || 'Unknown').slice(0, 12) + '...' : node.name || 'Unknown'}
                   </text>
@@ -275,46 +328,96 @@ export default function EcosystemGraph() {
         </div>
       )}
 
-      {/* Selected Node Inspector */}
-      {selectedNode !== null && vendors[selectedNode] && (
+      {/* Enhanced Vendor Detail Panel */}
+      {selectedVendor && (
         <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
             <h3 style={{ color: 'var(--text-primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              {(() => { const RoleIcon = ROLE_ICONS[vendors[selectedNode].role || 'unknown'] || ROLE_ICONS.unknown; return <RoleIcon size={18} color={ROLE_COLORS[vendors[selectedNode].role || 'unknown']} />; })()}
-              {vendors[selectedNode].name || 'Unknown Vendor'}
+              {(() => { const RoleIcon = ROLE_ICONS[selectedVendor.role || 'unknown'] || ROLE_ICONS.unknown; return <RoleIcon size={18} color={ROLE_COLORS[selectedVendor.role || 'unknown']} />; })()}
+              {selectedVendor.name || 'Unknown Vendor'}
             </h3>
             <button onClick={() => setSelectedNode(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.2rem' }}>✕</button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem' }}>
+
+          {/* Core metrics grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
+            <div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>Domain</div>
+              <div style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}>{selectedVendor.domain || '—'}</div>
+            </div>
             <div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>Role</div>
-              <div style={{ color: ROLE_COLORS[vendors[selectedNode].role || 'unknown'], fontWeight: 500 }}>{vendors[selectedNode].role || 'unknown'}</div>
+              <div style={{ color: ROLE_COLORS[selectedVendor.role || 'unknown'], fontWeight: 500 }}>{selectedVendor.role || 'unknown'}</div>
             </div>
             <div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>QMS Score</div>
-              <div style={{ color: getTierColor(vendors[selectedNode].qms), fontWeight: 700, fontSize: '1.25rem' }}>{vendors[selectedNode].qms ?? '—'}</div>
+              <div style={{ color: getTierColor(selectedVendor.qms), fontWeight: 700, fontSize: '1.25rem' }}>{selectedVendor.qms ?? '—'}</div>
             </div>
             <div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>TLS Version</div>
-              <div style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{vendors[selectedNode].tlsVersion || '—'}</div>
+              <div style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{selectedVendor.tlsVersion || '—'}</div>
             </div>
             <div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>Tier</div>
-              <div style={{ color: getTierColor(vendors[selectedNode].qms) }}>{vendors[selectedNode].tier || '—'}</div>
+              <div style={{ color: getTierColor(selectedVendor.qms) }}>{selectedVendor.tier || (selectedVendor.qms != null ? getTierLabel(selectedVendor.qms) : '—')}</div>
+            </div>
+            <div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>Endpoints</div>
+              <div style={{ color: 'var(--text-primary)' }}>{selectedVendor.endpoint_count ?? selectedVendor.endpoints?.length ?? '—'}</div>
             </div>
           </div>
-          {vendors[selectedNode].threatActors?.length > 0 && (
-            <div style={{ marginTop: '1rem', padding: '0.75rem', background: 'rgba(239, 68, 68, 0.08)', borderRadius: '8px' }}>
-              <div style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.25rem' }}>Known Threat Actors</div>
-              <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{vendors[selectedNode].threatActors.join(', ')}</div>
+
+          {/* Cipher Suite / Key Exchange details if available */}
+          {(selectedVendor.cipherSuite || selectedVendor.keyAlgorithm) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1rem', padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px' }}>
+              {selectedVendor.cipherSuite && (
+                <div>
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginBottom: '0.2rem' }}>Cipher Suite</div>
+                  <div style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', wordBreak: 'break-all' }}>{selectedVendor.cipherSuite}</div>
+                </div>
+              )}
+              {selectedVendor.keyAlgorithm && (
+                <div>
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginBottom: '0.2rem' }}>Key Algorithm</div>
+                  <div style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: '0.75rem' }}>{selectedVendor.keyAlgorithm}</div>
+                </div>
+              )}
+              {selectedVendor.certIssuer && (
+                <div>
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginBottom: '0.2rem' }}>Certificate Issuer</div>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{selectedVendor.certIssuer}</div>
+                </div>
+              )}
             </div>
           )}
-          {vendors[selectedNode].cnameChain?.length > 0 && (
-            <div style={{ marginTop: '0.75rem' }}>
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>CNAME Chain</div>
-              <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
-                {vendors[selectedNode].cnameChain.join(' → ')}
+
+          {/* Threat actors */}
+          {selectedVendor.threatActors?.length > 0 && (
+            <div style={{ marginBottom: '0.75rem', padding: '0.75rem', background: 'rgba(239, 68, 68, 0.08)', borderRadius: '8px' }}>
+              <div style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <ShieldAlert size={14} /> Known Threat Actors
               </div>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{selectedVendor.threatActors.join(', ')}</div>
+            </div>
+          )}
+
+          {/* CNAME Chain */}
+          {selectedVendor.cnameChain?.length > 0 && (
+            <div style={{ marginBottom: '0.75rem' }}>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>CNAME Chain</div>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', padding: '0.5rem', background: 'var(--bg-main)', borderRadius: '6px' }}>
+                {selectedVendor.cnameChain.join(' → ')}
+              </div>
+            </div>
+          )}
+
+          {/* Deprecated features if any */}
+          {selectedVendor.deprecatedFeatures?.length > 0 && (
+            <div style={{ padding: '0.75rem', background: 'rgba(249, 115, 22, 0.08)', borderRadius: '8px' }}>
+              <div style={{ color: '#f97316', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.25rem' }}>Deprecated Features</div>
+              {selectedVendor.deprecatedFeatures.map((f, i) => (
+                <div key={i} style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', padding: '0.15rem 0' }}>{f}</div>
+              ))}
             </div>
           )}
         </div>

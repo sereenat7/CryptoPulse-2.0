@@ -327,8 +327,110 @@ async def _startup_scan_all_banks():
 
 @app.on_event("startup")
 async def on_startup():
-    """Launch background bank scanning on server startup."""
+    """Launch background bank scanning and scheduled tasks on server startup."""
     asyncio.create_task(_startup_scan_all_banks())
+    asyncio.create_task(_weekly_digest_scheduler())
+    asyncio.create_task(_periodic_rescan_scheduler())
+
+
+# ============================================================================
+# SCHEDULED TASKS — Weekly Slack Digest & Periodic Rescan
+# ============================================================================
+
+async def _weekly_digest_scheduler():
+    """
+    Send a weekly Slack digest every Monday at 08:00 UTC to #ciso-digest.
+    Summarizes all bank QMS scores and highlights score drops.
+    """
+    while True:
+        now = datetime.now(timezone.utc)
+        # Calculate seconds until next Monday 08:00 UTC
+        days_until_monday = (7 - now.weekday()) % 7
+        if days_until_monday == 0 and now.hour >= 8:
+            days_until_monday = 7
+        next_monday = now.replace(hour=8, minute=0, second=0, microsecond=0) + timedelta(days=days_until_monday)
+        wait_seconds = (next_monday - now).total_seconds()
+        logger.info(f"[DIGEST] Next weekly digest in {wait_seconds/3600:.1f} hours")
+        await asyncio.sleep(min(wait_seconds, 3600))  # Check every hour at most
+
+        # Only fire when it's actually Monday 08:00
+        now = datetime.now(timezone.utc)
+        if now.weekday() == 0 and 7 <= now.hour <= 9:
+            await _send_weekly_digest()
+            await asyncio.sleep(3600)  # Don't fire again this hour
+
+
+async def _send_weekly_digest():
+    """Build and send the weekly Slack digest to #ciso-digest."""
+    webhook_url = INTEGRATION_SETTINGS.get("slack_webhook_url", "")
+    if not webhook_url or not webhook_url.startswith("https://hooks.slack.com/"):
+        logger.info("[DIGEST] No Slack webhook configured — skipping digest")
+        return
+
+    # Build summary from cached bank data
+    scanned_banks = [(b, BANK_SCAN_CACHE.get(b["domain"], {})) for b in BANK_DATA if b["domain"] in BANK_SCAN_CACHE]
+    if not scanned_banks:
+        return
+
+    scanned_banks.sort(key=lambda x: x[1].get("bankQms", 0) or 0, reverse=True)
+    avg_qms = sum((c.get("bankQms", 0) or 0) for _, c in scanned_banks) // max(len(scanned_banks), 1)
+
+    # Find score drops from history
+    drops = []
+    for bank, cached in scanned_banks:
+        history = BANK_SCAN_HISTORY.get(bank["domain"], [])
+        if history:
+            prev_qms = history[-1].get("bankQms", 0) or 0
+            curr_qms = cached.get("bankQms", 0) or 0
+            if prev_qms - curr_qms >= 5:
+                drops.append(f"*{bank['name']}*: {prev_qms} -> {curr_qms} (down {prev_qms - curr_qms})")
+
+    # Top/bottom 3
+    top3 = scanned_banks[:3]
+    bottom3 = scanned_banks[-3:]
+
+    top_text = "\n".join(f"  {i+1}. *{b['name']}* — QMS {c.get('bankQms', '?')}" for i, (b, c) in enumerate(top3))
+    bottom_text = "\n".join(f"  {i+1}. *{b['name']}* — QMS {c.get('bankQms', '?')}" for i, (b, c) in enumerate(bottom3))
+
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text", "text": "CryptoPulse Weekly Digest"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*{len(scanned_banks)}* banks scanned | Industry Average QMS: *{avg_qms}*/100"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*Top Banks:*\n{top_text}"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*Needs Attention:*\n{bottom_text}"}},
+    ]
+
+    if drops:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*Score Drops This Week:*\n" + "\n".join(drops)}})
+
+    blocks.append({"type": "context", "elements": [
+        {"type": "mrkdwn", "text": f"Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} | <https://cryptopulse.in/leaderboard|View Leaderboard>"}
+    ]})
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(webhook_url, json={"blocks": blocks})
+        logger.info("[DIGEST] Weekly digest sent to Slack")
+    except Exception as e:
+        logger.warning(f"[DIGEST] Failed to send weekly digest: {e}")
+
+
+async def _periodic_rescan_scheduler():
+    """Rescan all banks every 6 hours to detect drift."""
+    await asyncio.sleep(21600)  # Wait 6 hours after initial startup scan
+    while True:
+        logger.info("[RESCAN] Starting periodic rescan of all banks...")
+        # Move current data to history before rescanning
+        for bank in BANK_DATA:
+            domain = bank["domain"]
+            if domain in BANK_SCAN_CACHE:
+                BANK_SCAN_HISTORY[domain].append({
+                    "bankQms": BANK_SCAN_CACHE[domain].get("bankQms"),
+                    "ecosystemQms": BANK_SCAN_CACHE[domain].get("ecosystemQms"),
+                    "scanDate": BANK_SCAN_CACHE[domain].get("scanDate"),
+                })
+                del BANK_SCAN_CACHE[domain]
+        await _startup_scan_all_banks()
+        await asyncio.sleep(21600)  # Every 6 hours
 
 
 @app.post("/api/banks/scan-all")
@@ -1553,6 +1655,172 @@ async def create_jira_tickets(request: JiraWebhookRequest):
         "note": "Provide api_token (email:token) to auto-create tickets in Jira",
         "tickets": tickets,
         "jira_url": request.jira_url,
+    }
+
+
+# ── Jira auto-close on finding resolution ──────────────
+
+class JiraAutoCloseRequest(BaseModel):
+    scan_id: str
+    jira_url: str
+    api_token: str
+    issue_keys: list  # List of Jira issue keys to check
+
+
+@app.post("/api/integrations/jira/auto-close")
+async def jira_auto_close(request: JiraAutoCloseRequest):
+    """
+    Check if findings that triggered Jira tickets have been resolved in a rescan.
+    If so, transition tickets to Done/Resolved.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    current_critical_vendors = {v["name"] for v in results.get("vendors", []) if v.get("tier") in ("critical", "at-risk")}
+    hndl_open = results.get("hndlStatus") == "OPEN"
+
+    closed = []
+    errors = []
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        auth = (request.api_token.split(":")[0] if ":" in request.api_token else "", request.api_token.split(":")[-1])
+        for key in request.issue_keys:
+            try:
+                # Get ticket details
+                resp = await client.get(
+                    f"{request.jira_url.rstrip('/')}/rest/api/2/issue/{key}",
+                    auth=auth,
+                )
+                if resp.status_code != 200:
+                    errors.append({"key": key, "error": f"Could not fetch: HTTP {resp.status_code}"})
+                    continue
+
+                issue = resp.json()
+                summary = issue.get("fields", {}).get("summary", "")
+                labels = issue.get("fields", {}).get("labels", [])
+
+                # Check if the finding is resolved
+                should_close = False
+                if "vendor-risk" in labels:
+                    # Check if the vendor is no longer critical
+                    vendor_name = summary.split(" — ")[-1].split(" (")[0] if " — " in summary else ""
+                    if vendor_name and vendor_name not in current_critical_vendors:
+                        should_close = True
+                elif "hndl" in labels:
+                    if not hndl_open:
+                        should_close = True
+
+                if should_close:
+                    # Get available transitions
+                    trans_resp = await client.get(
+                        f"{request.jira_url.rstrip('/')}/rest/api/2/issue/{key}/transitions",
+                        auth=auth,
+                    )
+                    if trans_resp.status_code == 200:
+                        transitions = trans_resp.json().get("transitions", [])
+                        done_transition = next(
+                            (t for t in transitions if t["name"].lower() in ("done", "resolved", "close", "closed")),
+                            transitions[-1] if transitions else None
+                        )
+                        if done_transition:
+                            close_resp = await client.post(
+                                f"{request.jira_url.rstrip('/')}/rest/api/2/issue/{key}/transitions",
+                                json={"transition": {"id": done_transition["id"]}},
+                                auth=auth,
+                            )
+                            if close_resp.status_code in (200, 204):
+                                closed.append(key)
+                            else:
+                                errors.append({"key": key, "error": f"Transition failed: HTTP {close_resp.status_code}"})
+            except Exception as e:
+                errors.append({"key": key, "error": str(e)[:60]})
+
+    return {
+        "status": "processed",
+        "closed_tickets": closed,
+        "errors": errors,
+        "checked": len(request.issue_keys),
+    }
+
+
+# ============================================================================
+# SCAN HISTORY ENDPOINT — For CISO Dashboard drift charts
+# ============================================================================
+
+@app.get("/api/scan-history")
+async def get_scan_history():
+    """Get all scan history for the CISO dashboard with drift data."""
+    history = []
+    for bank in BANK_DATA:
+        domain = bank["domain"]
+        current = BANK_SCAN_CACHE.get(domain)
+        past = BANK_SCAN_HISTORY.get(domain, [])
+        if current:
+            entry = {
+                "bankId": bank["id"],
+                "name": bank["name"],
+                "domain": domain,
+                "current": {
+                    "bankQms": current.get("bankQms"),
+                    "ecosystemQms": current.get("ecosystemQms"),
+                    "scanDate": current.get("scanDate"),
+                    "tier": current.get("tier"),
+                },
+                "history": past[-10:],
+                "scanCount": len(past) + 1,
+            }
+            # Calculate drift
+            if past:
+                prev = past[-1]
+                entry["drift"] = {
+                    "bankQms": (current.get("bankQms", 0) or 0) - (prev.get("bankQms", 0) or 0),
+                    "ecosystemQms": (current.get("ecosystemQms", 0) or 0) - (prev.get("ecosystemQms", 0) or 0),
+                }
+            else:
+                entry["drift"] = {"bankQms": 0, "ecosystemQms": 0}
+            history.append(entry)
+    history.sort(key=lambda x: x["current"]["bankQms"] or 0, reverse=True)
+    return {"banks": history, "totalScanned": len(history)}
+
+
+# ============================================================================
+# API DOCS ENDPOINT
+# ============================================================================
+
+@app.get("/api/docs-info")
+async def api_docs_info():
+    """Return API documentation for developers."""
+    return {
+        "title": "CryptoPulse API",
+        "version": "2.0",
+        "description": "Quantum-readiness scanning and assessment API",
+        "endpoints": [
+            {"method": "GET", "path": "/api/banks", "description": "Get all banks with QMS scores"},
+            {"method": "GET", "path": "/api/banks/{bank_id}", "description": "Get details for a specific bank"},
+            {"method": "GET", "path": "/api/leaderboard", "description": "Get ranked leaderboard"},
+            {"method": "POST", "path": "/api/scan/start", "description": "Start a new scan (rate limited: 3/hr)", "body": {"domain": "string", "email": "string?"}},
+            {"method": "GET", "path": "/api/scan/stream", "description": "SSE stream for live scan progress", "params": {"domain": "string", "scan_id": "string?"}},
+            {"method": "GET", "path": "/api/results/{scan_id}", "description": "Get scan results"},
+            {"method": "GET", "path": "/api/cbom/{scan_id}", "description": "Get CycloneDX 1.5 CBOM"},
+            {"method": "GET", "path": "/api/reports/{scan_id}/pdf", "description": "Download PDF report"},
+            {"method": "GET", "path": "/api/presentation/{scan_id}", "description": "Get board presentation slides"},
+            {"method": "GET", "path": "/api/confidence/{scan_id}", "description": "Get confidence scoring"},
+            {"method": "GET", "path": "/api/drift/{domain}", "description": "Get drift/history for a domain"},
+            {"method": "POST", "path": "/api/rescan/{domain}", "description": "Trigger a rescan for drift detection"},
+            {"method": "GET", "path": "/api/scan-history", "description": "Get all bank scan history for dashboard"},
+            {"method": "GET", "path": "/api/osint/{domain}", "description": "Run OSINT enrichment"},
+            {"method": "POST", "path": "/api/integrations/jira", "description": "Create Jira tickets for findings"},
+            {"method": "POST", "path": "/api/integrations/jira/auto-close", "description": "Auto-close resolved Jira tickets"},
+            {"method": "POST", "path": "/api/integrations/slack", "description": "Send Slack notification"},
+            {"method": "POST", "path": "/api/integrations/teams", "description": "Send Teams notification"},
+            {"method": "POST", "path": "/api/integrations/siem", "description": "Export to SIEM"},
+            {"method": "POST", "path": "/api/integrations/email", "description": "Send email alert"},
+            {"method": "POST", "path": "/api/alerts/signup", "description": "Sign up for score change alerts"},
+            {"method": "POST", "path": "/api/llm/roadmap", "description": "Generate AI migration roadmap"},
+            {"method": "GET", "path": "/api/config/tiers", "description": "Get tier configuration"},
+        ],
+        "authentication": "API keys available on Professional and Enterprise plans",
+        "rate_limits": {"unauthenticated": "3 scans/IP/hour", "professional": "50 scans/day", "enterprise": "unlimited"},
     }
 
 

@@ -3,23 +3,64 @@ import { Link } from 'react-router-dom';
 import { getTierFromQms, getTierDisplay, getTierColor } from '../tierConfig';
 import {
   ArrowRight, Search, Clock, Shield, FileText,
-  Network, Download, AlertTriangle, Plus
+  Network, AlertTriangle, Plus, TrendingUp, TrendingDown, Minus, RefreshCw
 } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
 export default function Dashboard() {
   const [scans, setScans] = useState([]);
+  const [bankHistory, setBankHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [rescanning, setRescanning] = useState(null);
 
   useEffect(() => {
-    // Load scan history from localStorage (in-memory until Supabase is configured)
-    try {
-      const stored = JSON.parse(localStorage.getItem('cryptopulse_scans') || '[]');
-      setScans(stored);
-    } catch { /* ignore */ }
-    setLoading(false);
+    const fetchData = async () => {
+      // Load local scan history
+      try {
+        const stored = JSON.parse(localStorage.getItem('cryptopulse_scans') || '[]');
+        setScans(stored);
+      } catch { /* ignore */ }
+
+      // Fetch backend scan history for drift data
+      try {
+        const resp = await fetch(`${API_BASE}/api/scan-history`);
+        if (resp.ok) {
+          const data = await resp.json();
+          setBankHistory(data.banks || []);
+        }
+      } catch { /* backend not running */ }
+
+      setLoading(false);
+    };
+    fetchData();
   }, []);
+
+  const handleRescan = async (domain) => {
+    setRescanning(domain);
+    try {
+      await fetch(`${API_BASE}/api/rescan/${encodeURIComponent(domain)}`, { method: 'POST' });
+      // Refresh after a brief delay
+      setTimeout(async () => {
+        try {
+          const resp = await fetch(`${API_BASE}/api/scan-history`);
+          if (resp.ok) {
+            const data = await resp.json();
+            setBankHistory(data.banks || []);
+          }
+        } catch {}
+        setRescanning(null);
+      }, 5000);
+    } catch {
+      setRescanning(null);
+    }
+  };
+
+  const DriftBadge = ({ value }) => {
+    if (!value || value === 0) return <Minus size={14} color="var(--text-muted)" />;
+    if (value > 0) return <span style={{ color: '#00ff94', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}><TrendingUp size={13} />+{value}</span>;
+    return <span style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}><TrendingDown size={13} />{value}</span>;
+  };
 
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1000px' }}>
@@ -30,7 +71,7 @@ export default function Dashboard() {
             CISO Dashboard
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-            Your scan history and security intelligence
+            Scan history, drift detection, and security intelligence
           </p>
         </div>
         <Link to="/enterprise" style={{
@@ -45,9 +86,9 @@ export default function Dashboard() {
       {/* Quick Stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
         {[
-          { label: 'Total Scans', value: scans.length, icon: Search, color: 'var(--accent-cyan)' },
-          { label: 'Domains Scanned', value: [...new Set(scans.map(s => s.domain))].length, icon: Shield, color: '#00ff94' },
-          { label: 'Critical Findings', value: scans.filter(s => s.tier === 'critical' || s.tier === 'at-risk').length, icon: AlertTriangle, color: '#ef4444' },
+          { label: 'Total Scans', value: Math.max(scans.length, bankHistory.length), icon: Search, color: 'var(--accent-cyan)' },
+          { label: 'Domains Tracked', value: bankHistory.length || [...new Set(scans.map(s => s.domain))].length, icon: Shield, color: '#00ff94' },
+          { label: 'Score Drops', value: bankHistory.filter(b => (b.drift?.bankQms || 0) < -5).length, icon: AlertTriangle, color: '#ef4444' },
           { label: 'Reports Generated', value: scans.filter(s => s.hasReport).length, icon: FileText, color: '#f59e0b' },
         ].map(stat => (
           <div key={stat.label} style={{ padding: '1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', textAlign: 'center' }}>
@@ -58,10 +99,70 @@ export default function Dashboard() {
         ))}
       </div>
 
+      {/* ═══════ Bank Drift Monitoring ═══════ */}
+      {bankHistory.length > 0 && (
+        <div style={{ marginBottom: '2rem' }}>
+          <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <TrendingUp size={18} color="var(--accent-cyan)" /> Drift Monitoring
+          </h2>
+          <div style={{ borderRadius: '12px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: 'var(--bg-surface)' }}>
+                  <th style={{ ...thStyle, textAlign: 'left' }}>Bank</th>
+                  <th style={thStyle}>QMS</th>
+                  <th style={thStyle}>Ecosystem</th>
+                  <th style={thStyle}>Drift</th>
+                  <th style={thStyle}>Scans</th>
+                  <th style={thStyle}>Last Scan</th>
+                  <th style={{ ...thStyle, width: '90px' }}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {bankHistory.map(bank => {
+                  const tier = getTierFromQms(bank.current?.bankQms);
+                  const td = getTierDisplay(tier);
+                  return (
+                    <tr key={bank.bankId} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                      <td style={{ ...tdStyle, fontWeight: 500, color: 'var(--text-primary)' }}>
+                        {bank.name}
+                        <div style={{ fontSize: '0.7rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>{bank.domain}</div>
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: getTierColor(bank.current?.bankQms), fontWeight: 700 }}>
+                        {bank.current?.bankQms ?? '—'}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: getTierColor(bank.current?.ecosystemQms), fontWeight: 700 }}>
+                        {bank.current?.ecosystemQms ?? '—'}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>
+                        <DriftBadge value={bank.drift?.bankQms} />
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                        {bank.scanCount}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                        {bank.current?.scanDate ? new Date(bank.current.scanDate).toLocaleDateString() : '—'}
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'center' }}>
+                        <button onClick={() => handleRescan(bank.domain)} disabled={rescanning === bank.domain}
+                          style={{ background: 'none', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '4px 8px', cursor: rescanning === bank.domain ? 'default' : 'pointer', color: 'var(--accent-cyan)', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px', opacity: rescanning === bank.domain ? 0.5 : 1 }}>
+                          <RefreshCw size={12} className={rescanning === bank.domain ? 'animate-spin' : ''} />
+                          {rescanning === bank.domain ? '...' : 'Rescan'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Scan History Table */}
       <div style={{ marginBottom: '2rem' }}>
         <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Clock size={18} color="var(--accent-cyan)" /> Recent Scans
+          <Clock size={18} color="var(--accent-cyan)" /> Your Enterprise Scans
         </h2>
 
         {scans.length > 0 ? (
@@ -113,7 +214,7 @@ export default function Dashboard() {
             background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px'
           }}>
             <Search size={48} style={{ color: 'var(--text-muted)', marginBottom: '1rem', opacity: 0.5 }} />
-            <h3 style={{ color: 'var(--text-primary)', fontSize: '1.1rem', marginBottom: '0.5rem' }}>No scans yet</h3>
+            <h3 style={{ color: 'var(--text-primary)', fontSize: '1.1rem', marginBottom: '0.5rem' }}>No enterprise scans yet</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.5rem' }}>
               Run your first enterprise scan to populate your dashboard with real security intelligence.
             </p>
@@ -137,7 +238,7 @@ export default function Dashboard() {
         }}>
           <Network size={24} color="var(--accent-cyan)" />
           <span style={{ fontWeight: 500, fontSize: '0.9rem' }}>Integrations</span>
-          <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Jira, Slack, Teams</span>
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Jira, Slack, Teams, SIEM</span>
         </Link>
         <Link to="/pricing" style={{
           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem',
