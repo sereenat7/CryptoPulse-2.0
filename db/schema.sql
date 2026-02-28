@@ -103,8 +103,7 @@ CREATE TABLE IF NOT EXISTS integration_settings (
     llm_api_key TEXT,
     urlscan_api_key TEXT,
     shodan_api_key TEXT,
-    censys_api_id TEXT,
-    censys_api_secret TEXT,
+    censys_pat TEXT,
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
