@@ -1875,8 +1875,7 @@ class IntegrationSettings(BaseModel):
     llm_api_key: Optional[str] = None
     urlscan_api_key: Optional[str] = None
     shodan_api_key: Optional[str] = None
-    censys_api_id: Optional[str] = None
-    censys_api_secret: Optional[str] = None
+    censys_pat: Optional[str] = None
 
 INTEGRATION_SETTINGS: Dict[str, Any] = {}
 
@@ -1916,8 +1915,7 @@ async def osint_enrichment(domain: str):
     osint_keys = {
         "urlscan_api_key": INTEGRATION_SETTINGS.get("urlscan_api_key", os.getenv("URLSCAN_API_KEY", "")),
         "shodan_api_key": INTEGRATION_SETTINGS.get("shodan_api_key", os.getenv("SHODAN_API_KEY", "")),
-        "censys_api_id": INTEGRATION_SETTINGS.get("censys_api_id", os.getenv("CENSYS_API_ID", "")),
-        "censys_api_secret": INTEGRATION_SETTINGS.get("censys_api_secret", os.getenv("CENSYS_API_SECRET", "")),
+        "censys_pat": INTEGRATION_SETTINGS.get("censys_pat", os.getenv("CENSYS_PAT", "") or os.getenv("CENSYS_API_ID", "")),
     }
 
     enrichment = await osint_enrich_domain(clean_domain, osint_keys)
@@ -1934,8 +1932,7 @@ async def osint_for_scan(scan_id: str):
     osint_keys = {
         "urlscan_api_key": INTEGRATION_SETTINGS.get("urlscan_api_key", os.getenv("URLSCAN_API_KEY", "")),
         "shodan_api_key": INTEGRATION_SETTINGS.get("shodan_api_key", os.getenv("SHODAN_API_KEY", "")),
-        "censys_api_id": INTEGRATION_SETTINGS.get("censys_api_id", os.getenv("CENSYS_API_ID", "")),
-        "censys_api_secret": INTEGRATION_SETTINGS.get("censys_api_secret", os.getenv("CENSYS_API_SECRET", "")),
+        "censys_pat": INTEGRATION_SETTINGS.get("censys_pat", os.getenv("CENSYS_PAT", "") or os.getenv("CENSYS_API_ID", "")),
     }
 
     enrichment = await osint_enrich_domain(domain, osint_keys)

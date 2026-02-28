@@ -14,23 +14,25 @@ logger = logging.getLogger(__name__)
 # ── API Keys (from env or settings) ──────────────────────────
 URLSCAN_API_KEY = os.getenv("URLSCAN_API_KEY", "")
 SHODAN_API_KEY = os.getenv("SHODAN_API_KEY", "")
-CENSYS_API_ID = os.getenv("CENSYS_API_ID", "")
-CENSYS_API_SECRET = os.getenv("CENSYS_API_SECRET", "")
+# Censys Platform API uses a single Personal Access Token (PAT)
+# Legacy API ID/Secret is no longer needed
+CENSYS_PAT = os.getenv("CENSYS_PAT", "") or os.getenv("CENSYS_API_ID", "")
 
 TIMEOUT = 15.0
 
 
 def update_keys(keys: dict):
     """Update API keys from settings at runtime."""
-    global URLSCAN_API_KEY, SHODAN_API_KEY, CENSYS_API_ID, CENSYS_API_SECRET
+    global URLSCAN_API_KEY, SHODAN_API_KEY, CENSYS_PAT
     if keys.get("urlscan_api_key"):
         URLSCAN_API_KEY = keys["urlscan_api_key"]
     if keys.get("shodan_api_key"):
         SHODAN_API_KEY = keys["shodan_api_key"]
-    if keys.get("censys_api_id"):
-        CENSYS_API_ID = keys["censys_api_id"]
-    if keys.get("censys_api_secret"):
-        CENSYS_API_SECRET = keys["censys_api_secret"]
+    # Accept either new censys_pat or legacy censys_api_id field
+    if keys.get("censys_pat"):
+        CENSYS_PAT = keys["censys_pat"]
+    elif keys.get("censys_api_id"):
+        CENSYS_PAT = keys["censys_api_id"]
 
 
 # ── URLScan.io ───────────────────────────────────────────────
@@ -211,14 +213,14 @@ async def shodan_lookup(domain: str, api_key: Optional[str] = None) -> dict:
     return result
 
 
-# ── Censys ───────────────────────────────────────────────────
-async def censys_certificate_search(domain: str, api_id: Optional[str] = None, api_secret: Optional[str] = None) -> dict:
+# ── Censys (Platform API v3 — Bearer PAT auth) ──────────────
+async def censys_certificate_search(domain: str, pat: Optional[str] = None) -> dict:
     """
-    Search Censys for certificates issued to a domain.
-    Returns certificate details, key algorithms, validity, issuers.
+    Search Censys Platform API for certificates issued to a domain.
+    Uses Personal Access Token (PAT) with Bearer auth.
+    Docs: https://api.platform.censys.io/v3/global/
     """
-    cid = api_id or CENSYS_API_ID
-    csecret = api_secret or CENSYS_API_SECRET
+    token = pat or CENSYS_PAT
     result = {
         "source": "censys",
         "available": False,
@@ -230,27 +232,30 @@ async def censys_certificate_search(domain: str, api_id: Optional[str] = None, a
         "error": None,
     }
 
-    if not cid or not csecret:
-        result["error"] = "No Censys API credentials configured"
+    if not token:
+        result["error"] = "No Censys API token configured"
         return result
 
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            resp = await client.post(
-                "https://search.censys.io/api/v2/certificates/search",
-                json={
+            # Use the Platform API v3 certificate search
+            resp = await client.get(
+                "https://api.platform.censys.io/v3/global/asset/certificate",
+                params={
                     "q": f"names: {domain}",
                     "per_page": 25,
                 },
-                auth=(cid, csecret),
-                headers={"Content-Type": "application/json"},
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Accept": "application/json",
+                },
             )
 
             if resp.status_code == 200:
                 data = resp.json()
                 result["available"] = True
-                hits = data.get("result", {}).get("hits", [])
-                result["total"] = data.get("result", {}).get("total", 0)
+                hits = data.get("result", {}).get("hits", data.get("hits", []))
+                result["total"] = data.get("result", {}).get("total", len(hits))
 
                 for cert in hits:
                     parsed = cert.get("parsed", {}) or cert
@@ -282,6 +287,12 @@ async def censys_certificate_search(domain: str, api_id: Optional[str] = None, a
                         result["issuers"].append(issuer)
                     if sig_algo and sig_algo not in result["signature_algorithms"]:
                         result["signature_algorithms"].append(sig_algo)
+            elif resp.status_code == 401:
+                result["error"] = "Censys PAT invalid or expired — regenerate at Account > Personal Access Tokens"
+            elif resp.status_code == 403:
+                result["error"] = "Censys permission denied — ensure API Access role is assigned"
+            elif resp.status_code == 422:
+                result["error"] = f"Censys query error: {resp.text[:200]}"
             else:
                 result["error"] = f"Censys returned {resp.status_code}"
     except Exception as e:
@@ -295,7 +306,7 @@ async def censys_certificate_search(domain: str, api_id: Optional[str] = None, a
 async def enrich_domain(domain: str, keys: Optional[dict] = None) -> dict:
     """
     Run all OSINT sources in parallel and combine results.
-    keys = {urlscan_api_key, shodan_api_key, censys_api_id, censys_api_secret}
+    keys = {urlscan_api_key, shodan_api_key, censys_pat}
     """
     keys = keys or {}
     tasks = [
@@ -303,8 +314,7 @@ async def enrich_domain(domain: str, keys: Optional[dict] = None) -> dict:
         shodan_lookup(domain, keys.get("shodan_api_key")),
         censys_certificate_search(
             domain,
-            keys.get("censys_api_id"),
-            keys.get("censys_api_secret"),
+            keys.get("censys_pat") or keys.get("censys_api_id"),
         ),
     ]
 

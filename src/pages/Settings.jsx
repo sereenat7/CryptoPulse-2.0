@@ -13,8 +13,7 @@ export default function Settings() {
     llm_api_key: '',
     urlscan_api_key: '',
     shodan_api_key: '',
-    censys_api_id: '',
-    censys_api_secret: '',
+    censys_pat: '',
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -214,20 +213,13 @@ export default function Settings() {
             Free tier: 100 queries/month · <a href="https://account.shodan.io/register" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get key</a>
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-          <div>
-            <label style={labelStyle}>Censys API ID</label>
-            <input type="text" placeholder="API ID" value={settings.censys_api_id}
-              onChange={e => setSettings(s => ({ ...s, censys_api_id: e.target.value }))} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Censys API Secret</label>
-            <input type="password" placeholder="API Secret" value={settings.censys_api_secret}
-              onChange={e => setSettings(s => ({ ...s, censys_api_secret: e.target.value }))} style={inputStyle} />
-          </div>
+        <div style={{ marginBottom: '1rem' }}>
+          <label style={labelStyle}>Censys Personal Access Token</label>
+          <input type="password" placeholder="censys_..." value={settings.censys_pat}
+            onChange={e => setSettings(s => ({ ...s, censys_pat: e.target.value }))} style={inputStyle} />
         </div>
         <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-          Free tier: 250 queries/month · <a href="https://search.censys.io/register" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get credentials</a>
+          Free tier: host/cert lookups · Generate at Account &gt; Personal Access Tokens · <a href="https://app.censys.io/account/tokens" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get token</a>
         </div>
       </div>
 
