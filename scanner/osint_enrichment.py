@@ -7,6 +7,7 @@ import asyncio
 import httpx
 import logging
 import os
+import re
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -36,10 +37,171 @@ def update_keys(keys: dict):
 
 
 # ── URLScan.io ───────────────────────────────────────────────
+
+# Crypto-related patterns to detect in DOM content
+_CRYPTO_LIB_PATTERNS = [
+    (r"crypto-js|CryptoJS", "CryptoJS"),
+    (r"forge\.pki|node-forge", "node-forge"),
+    (r"sjcl\.", "SJCL"),
+    (r"nacl\.|tweetnacl", "TweetNaCl"),
+    (r"elliptic\.(ec|eddsa)", "elliptic"),
+    (r"webcrypto|subtle\.encrypt|subtle\.digest", "WebCrypto API"),
+    (r"jsrsasign|KJUR\.", "jsrsasign"),
+    (r"openpgp\.", "OpenPGP.js"),
+    (r"libsodium|sodium\.", "libsodium"),
+    (r"aes-js|aesjs", "aes-js"),
+    (r"bcrypt|scrypt", "bcrypt/scrypt"),
+    (r"jose\.|jsonwebtoken|jwt\.sign|jwt\.verify", "JWT/JOSE"),
+]
+
+
+async def urlscan_submit_scan(domain: str, api_key: str, visibility: str = "public") -> Optional[str]:
+    """
+    POST /api/v1/scan — Submit a new scan to URLScan.io.
+    Returns the scan UUID if submission succeeds, None otherwise.
+    Free tier: public scans only, no livescan.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            resp = await client.post(
+                "https://urlscan.io/api/v1/scan/",
+                json={"url": f"https://{domain}", "visibility": visibility},
+                headers={"API-Key": api_key, "Content-Type": "application/json"},
+            )
+            if resp.status_code in (200, 201):
+                data = resp.json()
+                return data.get("uuid")
+            else:
+                logger.info(f"URLScan submit returned {resp.status_code} for {domain}: {resp.text[:200]}")
+                return None
+    except Exception as e:
+        logger.warning(f"URLScan submit error for {domain}: {e}")
+        return None
+
+
+async def urlscan_poll_result(scan_id: str, api_key: str, max_wait: int = 30) -> Optional[dict]:
+    """
+    Poll GET /api/v1/result/{scanId}/ until the scan is ready.
+    URLScan typically takes 10-25s. We poll every 5s up to max_wait.
+    """
+    url = f"https://urlscan.io/api/v1/result/{scan_id}/"
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            waited = 0
+            while waited < max_wait:
+                resp = await client.get(url)
+                if resp.status_code == 200:
+                    return resp.json()
+                # 404 = still processing
+                await asyncio.sleep(5)
+                waited += 5
+    except Exception as e:
+        logger.warning(f"URLScan poll error for {scan_id}: {e}")
+    return None
+
+
+async def urlscan_get_dom(scan_id: str) -> Optional[str]:
+    """
+    GET /dom/{scanId}/ — Retrieve the DOM snapshot of a completed scan.
+    Returns raw HTML/text content, or None.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            resp = await client.get(f"https://urlscan.io/dom/{scan_id}/")
+            if resp.status_code == 200:
+                return resp.text
+    except Exception as e:
+        logger.warning(f"URLScan DOM fetch error for {scan_id}: {e}")
+    return None
+
+
+def _extract_crypto_from_dom(dom_text: str) -> list:
+    """Scan DOM text for references to client-side crypto libraries."""
+    found = []
+    if not dom_text:
+        return found
+    # Only scan the first 500KB to avoid slowness on huge DOMs
+    snippet = dom_text[:512_000]
+    for pattern, lib_name in _CRYPTO_LIB_PATTERNS:
+        if re.search(pattern, snippet, re.IGNORECASE):
+            found.append(lib_name)
+    return found
+
+
+def _extract_deep_tls(detail: dict) -> dict:
+    """Extract deep TLS/crypto intelligence from a full URLScan result object."""
+    info = {
+        "certificates_chain": [],
+        "security_headers": {},
+        "cookies_secure": True,
+        "cookies_total": 0,
+        "hsts_enabled": False,
+        "csp_present": False,
+        "tls_details": {},
+    }
+
+    # Certificates from lists.certificates
+    certs = detail.get("lists", {}).get("certificates", [])
+    for cert in certs[:10]:
+        info["certificates_chain"].append({
+            "subject": cert.get("subjectName", ""),
+            "issuer": cert.get("issuer", ""),
+            "valid_from": cert.get("validFrom", ""),
+            "valid_to": cert.get("validTo", ""),
+            "protocol": cert.get("protocol", ""),
+            "key_exchange": cert.get("keyExchange", ""),
+            "cipher": cert.get("cipher", ""),
+            "san_count": len(cert.get("sanList", [])),
+        })
+
+    # TLS connection details from data.requests
+    requests_list = detail.get("data", {}).get("requests", [])
+    for req in requests_list[:1]:  # Primary request
+        response = req.get("response", {}).get("response", {})
+        security = response.get("securityDetails", {})
+        if security:
+            info["tls_details"] = {
+                "protocol": security.get("protocol", ""),
+                "key_exchange": security.get("keyExchange", ""),
+                "key_exchange_group": security.get("keyExchangeGroup", ""),
+                "cipher": security.get("cipher", ""),
+                "certificate_id": security.get("certificateId", ""),
+                "subject_name": security.get("subjectName", ""),
+                "issuer": security.get("issuer", ""),
+                "san_list": security.get("sanList", [])[:5],
+                "signed_cert_timestamps": len(security.get("signedCertificateTimestampList", [])),
+            }
+        # Security headers
+        headers = response.get("headers", {})
+        for h_name in ["strict-transport-security", "content-security-policy",
+                        "x-frame-options", "x-content-type-options",
+                        "permissions-policy", "referrer-policy"]:
+            val = headers.get(h_name) or headers.get(h_name.title())
+            if val:
+                info["security_headers"][h_name] = val[:200]
+
+    info["hsts_enabled"] = "strict-transport-security" in info["security_headers"]
+    info["csp_present"] = "content-security-policy" in info["security_headers"]
+
+    # Cookie analysis
+    cookies = detail.get("data", {}).get("cookies", [])
+    info["cookies_total"] = len(cookies)
+    for c in cookies:
+        if not c.get("secure", False):
+            info["cookies_secure"] = False
+            break
+
+    return info
+
+
 async def urlscan_search(domain: str, api_key: Optional[str] = None) -> dict:
     """
-    Search URLScan.io for existing scans of a domain.
-    Returns page technologies, IP addresses, certificates found.
+    Full URLScan.io enrichment pipeline:
+    1. Search existing scans (GET /api/v1/search/)
+    2. If no recent results, submit a fresh public scan (POST /api/v1/scan)
+    3. Fetch full result detail (GET /api/v1/result/{id}/) — technologies + deep TLS
+    4. Fetch DOM snapshot (GET /dom/{id}/) — detect client-side crypto libraries
+    5. Attach screenshot URL for reports
     """
     key = api_key or URLSCAN_API_KEY
     result = {
@@ -49,6 +211,16 @@ async def urlscan_search(domain: str, api_key: Optional[str] = None) -> dict:
         "technologies": [],
         "certificates": [],
         "ips": [],
+        "crypto_libraries": [],
+        "security_headers": {},
+        "tls_connection": {},
+        "certificates_chain": [],
+        "hsts_enabled": False,
+        "csp_present": False,
+        "cookies_secure": True,
+        "cookies_total": 0,
+        "screenshot_url": None,
+        "scan_submitted": False,
         "error": None,
     }
 
@@ -58,12 +230,14 @@ async def urlscan_search(domain: str, api_key: Optional[str] = None) -> dict:
 
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            # Search for existing scans
+            # ── Step 1: Search for existing scans ──
             resp = await client.get(
-                f"https://urlscan.io/api/v1/search/",
+                "https://urlscan.io/api/v1/search/",
                 params={"q": f"domain:{domain}", "size": 5},
                 headers={"API-Key": key},
             )
+            latest_scan_id = None
+
             if resp.status_code == 200:
                 data = resp.json()
                 results_list = data.get("results", [])
@@ -88,29 +262,60 @@ async def urlscan_search(domain: str, api_key: Optional[str] = None) -> dict:
 
                     if page.get("ip") and page["ip"] not in result["ips"]:
                         result["ips"].append(page["ip"])
-
                     if page.get("tlsIssuer") and page["tlsIssuer"] not in result["certificates"]:
                         result["certificates"].append(page["tlsIssuer"])
 
-                # Try to get the latest result detail for technologies
                 if results_list:
-                    latest_id = results_list[0].get("_id")
-                    if latest_id:
-                        detail_resp = await client.get(
-                            f"https://urlscan.io/api/v1/result/{latest_id}/"
-                        )
-                        if detail_resp.status_code == 200:
-                            detail = detail_resp.json()
-                            # Extract technologies from meta
-                            meta = detail.get("meta", {})
-                            processors = meta.get("processors", {})
-                            wappa = processors.get("wappa", {})
-                            for tech in wappa.get("data", []):
-                                app = tech.get("app", "")
-                                if app and app not in result["technologies"]:
-                                    result["technologies"].append(app)
+                    latest_scan_id = results_list[0].get("_id")
             else:
-                result["error"] = f"URLScan.io returned {resp.status_code}"
+                result["error"] = f"URLScan.io search returned {resp.status_code}"
+
+        # ── Step 2: Submit fresh scan if no existing results ──
+        if not latest_scan_id:
+            submitted_id = await urlscan_submit_scan(domain, key, visibility="public")
+            if submitted_id:
+                result["scan_submitted"] = True
+                # Poll for result (wait up to 30s)
+                detail = await urlscan_poll_result(submitted_id, key, max_wait=30)
+                if detail:
+                    latest_scan_id = submitted_id
+                    result["available"] = True
+
+        # ── Step 3: Fetch full result detail ──
+        if latest_scan_id:
+            result["screenshot_url"] = f"https://urlscan.io/screenshots/{latest_scan_id}.png"
+
+            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+                detail_resp = await client.get(
+                    f"https://urlscan.io/api/v1/result/{latest_scan_id}/"
+                )
+                if detail_resp.status_code == 200:
+                    detail = detail_resp.json()
+
+                    # Technologies (Wappalyzer)
+                    meta = detail.get("meta", {})
+                    processors = meta.get("processors", {})
+                    wappa = processors.get("wappa", {})
+                    for tech in wappa.get("data", []):
+                        app = tech.get("app", "")
+                        if app and app not in result["technologies"]:
+                            result["technologies"].append(app)
+
+                    # Deep TLS / security header extraction
+                    deep = _extract_deep_tls(detail)
+                    result["tls_connection"] = deep["tls_details"]
+                    result["certificates_chain"] = deep["certificates_chain"]
+                    result["security_headers"] = deep["security_headers"]
+                    result["hsts_enabled"] = deep["hsts_enabled"]
+                    result["csp_present"] = deep["csp_present"]
+                    result["cookies_secure"] = deep["cookies_secure"]
+                    result["cookies_total"] = deep["cookies_total"]
+
+            # ── Step 4: DOM analysis for JS crypto libraries ──
+            dom_text = await urlscan_get_dom(latest_scan_id)
+            if dom_text:
+                result["crypto_libraries"] = _extract_crypto_from_dom(dom_text)
+
     except Exception as e:
         result["error"] = str(e)
         logger.warning(f"URLScan.io error for {domain}: {e}")
@@ -328,14 +533,24 @@ async def enrich_domain(domain: str, keys: Optional[dict] = None) -> dict:
     }
 
     # Summarize available intelligence
+    urlscan_data = enrichment["urlscan"] if isinstance(enrichment["urlscan"], dict) else {}
+    shodan_data = enrichment["shodan"] if isinstance(enrichment["shodan"], dict) else {}
+    censys_data = enrichment["censys"] if isinstance(enrichment["censys"], dict) else {}
+
     enrichment["summary"] = {
-        "sources_available": sum(1 for r in [enrichment["urlscan"], enrichment["shodan"], enrichment["censys"]] if r.get("available")),
+        "sources_available": sum(1 for r in [urlscan_data, shodan_data, censys_data] if r.get("available")),
         "total_sources": 3,
-        "open_ports": enrichment["shodan"].get("ports", []) if isinstance(enrichment["shodan"], dict) else [],
-        "vulnerabilities": enrichment["shodan"].get("vulns", []) if isinstance(enrichment["shodan"], dict) else [],
-        "key_algorithms_found": enrichment["censys"].get("key_algorithms", []) if isinstance(enrichment["censys"], dict) else [],
-        "certificate_count": enrichment["censys"].get("total", 0) if isinstance(enrichment["censys"], dict) else 0,
-        "technologies": enrichment["urlscan"].get("technologies", []) if isinstance(enrichment["urlscan"], dict) else [],
+        "open_ports": shodan_data.get("ports", []),
+        "vulnerabilities": shodan_data.get("vulns", []),
+        "key_algorithms_found": censys_data.get("key_algorithms", []),
+        "certificate_count": censys_data.get("total", 0),
+        "technologies": urlscan_data.get("technologies", []),
+        "crypto_libraries": urlscan_data.get("crypto_libraries", []),
+        "security_headers": urlscan_data.get("security_headers", {}),
+        "hsts_enabled": urlscan_data.get("hsts_enabled", False),
+        "csp_present": urlscan_data.get("csp_present", False),
+        "cookies_secure": urlscan_data.get("cookies_secure", True),
+        "screenshot_url": urlscan_data.get("screenshot_url"),
     }
 
     return enrichment
