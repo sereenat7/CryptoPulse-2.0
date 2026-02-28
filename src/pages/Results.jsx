@@ -20,15 +20,6 @@ const LAYER_LABELS = {
     pqc_adoption: 'PQC Adoption',
 };
 
-const LAYER_WEIGHTS = {
-    protocol_security: 25,
-    algorithm_strength: 25,
-    certificate_lifecycle: 20,
-    cipher_hygiene: 15,
-    crypto_agility: 10,
-    pqc_adoption: 5,
-};
-
 const STATUS_CONFIG = {
     CRITICAL: { color: '#dc2626', icon: '⛔', bg: 'rgba(220,38,38,0.1)' },
     WARNING:  { color: '#f97316', icon: '⚠️', bg: 'rgba(249,115,22,0.1)' },
@@ -454,7 +445,7 @@ export default function Results() {
                         {Object.entries(LAYER_LABELS).map(([key, label]) => {
                             const val = data.layersSummary[key];
                             if (val === undefined) return null;
-                            const score = typeof val === 'object' ? val.score ?? val.avg ?? 0 : val;
+                            const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
                             const pct = Math.min(100, Math.max(0, score));
                             const clr = pct >= 80 ? '#00ff94' : pct >= 60 ? '#f59e0b' : pct >= 40 ? '#f97316' : '#ef4444';
                             return (
@@ -465,7 +456,7 @@ export default function Results() {
                                     textAlign: 'center',
                                 }}>
                                     <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontFamily: 'var(--font-mono)' }}>
-                                        {label} ({LAYER_WEIGHTS[key]}%)
+                                        {label} ({typeof val === 'object' ? val.weight ?? '—' : '—'}%)
                                     </div>
                                     <div style={{ fontSize: '1.5rem', fontWeight: 700, color: clr }}>
                                         {Math.round(score)}
