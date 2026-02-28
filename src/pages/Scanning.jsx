@@ -307,24 +307,43 @@ export default function Scanning() {
                         Anyone with the link can watch in real-time
                     </div>
                 </div>
-                <button
-                    onClick={() => {
-                        navigator.clipboard.writeText(window.location.href);
-                        alert('Link copied!');
-                    }}
-                    style={{
-                        padding: '0.75rem 1.5rem',
-                        background: 'rgba(0, 180, 255, 0.1)',
-                        border: '1px solid rgba(0, 180, 255, 0.3)',
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                    <button
+                        onClick={() => {
+                            navigator.clipboard.writeText(window.location.href);
+                            alert('Link copied!');
+                        }}
+                        style={{
+                            padding: '0.75rem 1.5rem',
+                            background: 'rgba(0, 180, 255, 0.1)',
+                            border: '1px solid rgba(0, 180, 255, 0.3)',
+                            borderRadius: '8px',
+                            color: 'var(--accent-cyan)',
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: '0.9rem'
+                        }}
+                    >
+                        <Share2 size={15} /> Copy Link
+                    </button>
+                    {/* QR Code for easy mobile sharing */}
+                    <div style={{
+                        background: '#fff',
+                        padding: '8px',
                         borderRadius: '8px',
-                        color: 'var(--accent-cyan)',
-                        cursor: 'pointer',
-                        fontWeight: 500,
-                        fontSize: '0.9rem'
-                    }}
-                >
-                    <Share2 size={15} /> Copy Link
-                </button>
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                    }}>
+                        <img
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(window.location.href)}`}
+                            alt="QR Code"
+                            width={80}
+                            height={80}
+                            style={{ display: 'block' }}
+                        />
+                    </div>
+                </div>
             </div>
         </div>
     );

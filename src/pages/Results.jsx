@@ -833,12 +833,18 @@ export default function Results() {
 }
 
 
-/* ── Jira / Slack / Export Integration Panel ── */
+/* ── Jira / Slack / Teams / SIEM / Email / Export Integration Panel ── */
 function IntegrationActions({ scanId, domain, data }) {
     const [jiraStatus, setJiraStatus] = useState(null);
     const [slackStatus, setSlackStatus] = useState(null);
+    const [teamsStatus, setTeamsStatus] = useState(null);
+    const [siemStatus, setSiemStatus] = useState(null);
+    const [emailStatus, setEmailStatus] = useState(null);
     const [jiraLoading, setJiraLoading] = useState(false);
     const [slackLoading, setSlackLoading] = useState(false);
+    const [teamsLoading, setTeamsLoading] = useState(false);
+    const [siemLoading, setSiemLoading] = useState(false);
+    const [emailLoading, setEmailLoading] = useState(false);
 
     const handleJiraExport = async () => {
         setJiraLoading(true);
@@ -913,6 +919,84 @@ function IntegrationActions({ scanId, domain, data }) {
         }
     };
 
+    const handleTeamsNotify = async () => {
+        setTeamsLoading(true);
+        setTeamsStatus(null);
+        try {
+            const settingsResp = await fetch(`${API_BASE}/api/settings/integrations`);
+            let webhookUrl = '';
+            if (settingsResp.ok) {
+                const s = await settingsResp.json();
+                webhookUrl = s.settings?.teams_webhook_url || '';
+            }
+            const resp = await fetch(`${API_BASE}/api/integrations/teams`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId, webhook_url: webhookUrl || '' }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setTeamsStatus({ ok: true, msg: 'Notification sent to Teams' });
+            } else if (result.status === 'preview') {
+                setTeamsStatus({ ok: true, msg: 'Teams card prepared. Configure webhook in Settings to send.' });
+            } else {
+                setTeamsStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setTeamsStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setTeamsLoading(false);
+        }
+    };
+
+    const handleSIEMExport = async () => {
+        setSiemLoading(true);
+        setSiemStatus(null);
+        try {
+            const resp = await fetch(`${API_BASE}/api/integrations/siem`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setSiemStatus({ ok: true, msg: `${result.events_sent}/${result.events_total} events sent to ${result.siem_type}` });
+            } else if (result.status === 'preview') {
+                setSiemStatus({ ok: true, msg: `${result.events?.length} events prepared. Configure SIEM in Settings.` });
+            } else {
+                setSiemStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setSiemStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setSiemLoading(false);
+        }
+    };
+
+    const handleEmailAlert = async () => {
+        setEmailLoading(true);
+        setEmailStatus(null);
+        try {
+            const resp = await fetch(`${API_BASE}/api/integrations/email`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setEmailStatus({ ok: true, msg: `${result.emails_sent} emails sent` });
+            } else if (result.status === 'preview') {
+                setEmailStatus({ ok: true, msg: result.message + '. Set SMTP env vars to send.' });
+            } else {
+                setEmailStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setEmailStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setEmailLoading(false);
+        }
+    };
+
     const handleExportJSON = () => {
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -951,6 +1035,24 @@ function IntegrationActions({ scanId, domain, data }) {
                     <span style={{ fontSize: '1.5rem' }}>💬</span>
                     {slackLoading ? 'Sending...' : 'Notify Slack'}
                 </button>
+                <button onClick={handleTeamsNotify} disabled={teamsLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#6264A7'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>🟣</span>
+                    {teamsLoading ? 'Sending...' : 'Notify Teams'}
+                </button>
+                <button onClick={handleSIEMExport} disabled={siemLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#ff6b35'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>📡</span>
+                    {siemLoading ? 'Streaming...' : 'Export to SIEM'}
+                </button>
+                <button onClick={handleEmailAlert} disabled={emailLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#00b894'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>📧</span>
+                    {emailLoading ? 'Sending...' : 'Email Alert'}
+                </button>
                 <button onClick={handleExportJSON} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = 'var(--accent-cyan)'}
                     onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
@@ -966,6 +1068,21 @@ function IntegrationActions({ scanId, domain, data }) {
             {slackStatus && (
                 <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: slackStatus.ok ? '#00ff94' : '#ef4444' }}>
                     {slackStatus.msg}
+                </div>
+            )}
+            {teamsStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: teamsStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {teamsStatus.msg}
+                </div>
+            )}
+            {siemStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: siemStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {siemStatus.msg}
+                </div>
+            )}
+            {emailStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: emailStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {emailStatus.msg}
                 </div>
             )}
         </div>

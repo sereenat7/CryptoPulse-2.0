@@ -186,8 +186,12 @@ def generate_scan_id(domain: str) -> str:
 # BACKGROUND STARTUP — Auto-scan all banks for live leaderboard
 # ============================================================================
 
+# History of bank scans for drift detection
+BANK_SCAN_HISTORY: Dict[str, list] = defaultdict(list)
+
+
 async def _scan_bank_background(bank: dict):
-    """Quick TLS scan for a single bank — runs in background."""
+    """Quick TLS + ecosystem scan for a single bank — runs in background."""
     domain = bank["domain"]
     if domain in BANK_SCAN_CACHE:
         return  # Already cached
@@ -197,12 +201,52 @@ async def _scan_bank_background(bank: dict):
         if tls_result and not tls_result.get("error"):
             tls_result["category"] = "web"
             bank_qms_data = calculate_bank_qms([tls_result])
+
+            # Real ecosystem discovery via CNAME chains instead of random.randint
+            eco_qms_score = bank_qms_data["score"]
+            eco_tier = bank_qms_data["tier"]
+            try:
+                cname_chain = await resolve_cname_chain(domain)
+                vendor_domains = set()
+                for cname_target in (cname_chain or []):
+                    root = extract_root_domain(cname_target)
+                    if root and root != domain:
+                        vendor_domains.add(root)
+                # Also check www subdomain CNAME
+                www_chain = await resolve_cname_chain(f"www.{domain}")
+                for cname_target in (www_chain or []):
+                    root = extract_root_domain(cname_target)
+                    if root and root != domain:
+                        vendor_domains.add(root)
+
+                if vendor_domains:
+                    vendor_hosts = [{"hostname": vd, "category": "web"} for vd in list(vendor_domains)[:5]]
+                    vendor_tls_raw = await scan_hosts_batch(vendor_hosts, max_concurrent=2)
+                    vendor_tls_results = {}
+                    for vr in vendor_tls_raw:
+                        vr_root = extract_root_domain(vr["hostname"])
+                        if vr_root:
+                            if vr_root not in vendor_tls_results:
+                                vendor_tls_results[vr_root] = []
+                            vendor_tls_results[vr_root].append(vr)
+                    eco_data = calculate_ecosystem_qms(vendor_tls_results, bank_qms=bank_qms_data["score"])
+                    eco_qms_score = eco_data["score"]
+                    eco_tier = eco_data["tier"]
+                else:
+                    # No vendors found — ecosystem = bank minus small penalty
+                    eco_qms_score = max(0, bank_qms_data["score"] - 12)
+                    eco_tier = get_tier(eco_qms_score)
+            except Exception as eco_err:
+                logger.warning(f"[STARTUP] Ecosystem scan failed for {bank['name']}: {eco_err}")
+                eco_qms_score = max(0, bank_qms_data["score"] - 15)
+                eco_tier = get_tier(eco_qms_score)
+
             conf_horizon = calculate_confidentiality_horizon(bank_qms_data["score"])
             result = {
                 "bankQms": bank_qms_data["score"],
-                "ecosystemQms": max(0, bank_qms_data["score"] - random.randint(8, 28)),
+                "ecosystemQms": eco_qms_score,
                 "tier": bank_qms_data["tier"],
-                "ecosystemTier": get_tier(max(0, bank_qms_data["score"] - 15)),
+                "ecosystemTier": eco_tier,
                 "confidentialityHorizon": conf_horizon,
                 "hndlStatus": conf_horizon.get("hndl_status", "UNKNOWN"),
                 "tlsVersion": tls_result.get("tls_version"),
@@ -212,12 +256,58 @@ async def _scan_bank_background(bank: dict):
                 "source": "startup_scan",
                 "domain": domain,
             }
+
+            # Store previous result for drift detection
+            if domain in BANK_SCAN_CACHE:
+                BANK_SCAN_HISTORY[domain].append({
+                    "bankQms": BANK_SCAN_CACHE[domain].get("bankQms"),
+                    "ecosystemQms": BANK_SCAN_CACHE[domain].get("ecosystemQms"),
+                    "scanDate": BANK_SCAN_CACHE[domain].get("scanDate"),
+                })
+
             BANK_SCAN_CACHE[domain] = result
-            logger.info(f"[STARTUP] Scanned {bank['name']}: QMS {bank_qms_data['score']}")
+            logger.info(f"[STARTUP] Scanned {bank['name']}: Bank QMS {bank_qms_data['score']}, Eco QMS {eco_qms_score}")
+
+            # Auto-alert on score drop (Slack)
+            await _check_drift_alert(bank, result)
         else:
             logger.warning(f"[STARTUP] Scan failed for {bank['name']}: {tls_result.get('error') if tls_result else 'No response'}")
     except Exception as e:
         logger.warning(f"[STARTUP] Error scanning {bank['name']}: {e}")
+
+
+async def _check_drift_alert(bank: dict, new_result: dict):
+    """Send Slack alert if bank QMS drops by 10+ points."""
+    domain = bank["domain"]
+    history = BANK_SCAN_HISTORY.get(domain, [])
+    if not history:
+        return
+    prev = history[-1]
+    prev_qms = prev.get("bankQms", 0)
+    new_qms = new_result.get("bankQms", 0)
+    drop = prev_qms - new_qms
+    if drop >= 10:
+        webhook_url = INTEGRATION_SETTINGS.get("slack_webhook_url", "")
+        if webhook_url and webhook_url.startswith("https://hooks.slack.com/"):
+            slack_payload = {
+                "blocks": [
+                    {"type": "header", "text": {"type": "plain_text", "text": f"📉 SCORE DROP — {bank['name']}"}},
+                    {"type": "section", "fields": [
+                        {"type": "mrkdwn", "text": f"*Bank QMS:*\n{prev_qms} → {new_qms} (↓{drop})"},
+                        {"type": "mrkdwn", "text": f"*Domain:*\n{domain}"},
+                    ]},
+                    {"type": "section", "text": {
+                        "type": "mrkdwn",
+                        "text": f"⛔ *Action required within 48 hours*\n<https://cryptopulse.in/leaderboard|View Leaderboard>"
+                    }},
+                ]
+            }
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    await client.post(webhook_url, json=slack_payload)
+                logger.info(f"[ALERT] Slack score-drop alert sent for {bank['name']} (drop: {drop})")
+            except Exception as e:
+                logger.warning(f"[ALERT] Failed to send Slack alert: {e}")
 
 
 async def _startup_scan_all_banks():
@@ -2033,7 +2123,16 @@ class IntegrationSettings(BaseModel):
     jira_url: Optional[str] = None
     jira_api_token: Optional[str] = None
     jira_project_key: Optional[str] = None
+    jira_assignee: Optional[str] = None
+    jira_priority: Optional[str] = "P1"
     slack_webhook_url: Optional[str] = None
+    slack_channel_scan: Optional[str] = "#security-ops"
+    slack_channel_alerts: Optional[str] = "#security-alerts"
+    slack_channel_digest: Optional[str] = "#ciso-digest"
+    teams_webhook_url: Optional[str] = None
+    siem_type: Optional[str] = "splunk"
+    siem_endpoint: Optional[str] = None
+    siem_token: Optional[str] = None
     llm_provider: Optional[str] = "gemini"
     llm_api_key: Optional[str] = None
     urlscan_api_key: Optional[str] = None
@@ -2061,6 +2160,391 @@ async def get_integration_settings():
         else:
             masked[key] = value
     return {"settings": masked, "configured": list(INTEGRATION_SETTINGS.keys())}
+
+
+# ============================================================================
+# MICROSOFT TEAMS INTEGRATION — Webhook notifications
+# ============================================================================
+
+class TeamsWebhookRequest(BaseModel):
+    scan_id: str
+    webhook_url: str
+
+
+@app.post("/api/integrations/teams")
+async def send_teams_notification(request: TeamsWebhookRequest):
+    """
+    Send scan results to a Microsoft Teams channel via incoming webhook.
+    Uses Adaptive Card format for rich display.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    hndl_icon = "⛔" if results.get("hndlStatus") == "OPEN" else "✅"
+
+    # Adaptive Card payload for Teams
+    teams_payload = {
+        "@type": "MessageCard",
+        "@context": "http://schema.org/extensions",
+        "themeColor": "00B4FF",
+        "summary": f"CryptoPulse Scan — {results['domain']}",
+        "sections": [
+            {
+                "activityTitle": f"🔐 CryptoPulse Scan Complete — {results['domain']}",
+                "activitySubtitle": f"Scanned {results.get('scanDate', 'now')}",
+                "facts": [
+                    {"name": "Bank QMS", "value": f"{results['bankQms']}/100 ({results['tier']})"},
+                    {"name": "Ecosystem QMS", "value": f"{results['ecosystemQms']}/100 ({results['ecosystemTier']})"},
+                    {"name": "HNDL Status", "value": f"{hndl_icon} {results['hndlStatus']}"},
+                    {"name": "Vendors Discovered", "value": str(results.get('vendorCount', 0))},
+                    {"name": "Endpoints Scanned", "value": str(results['endpoints']['total'])},
+                    {"name": "Deprecated Features", "value": str(len(results.get('deprecatedFeatures', [])))},
+                ],
+                "markdown": True,
+            }
+        ],
+        "potentialAction": [
+            {
+                "@type": "OpenUri",
+                "name": "View Full Report",
+                "targets": [{"os": "default", "uri": f"https://cryptopulse.in/results/{request.scan_id}"}]
+            }
+        ]
+    }
+
+    # Add critical vendor warnings
+    critical_vendors = [v for v in results.get("vendors", []) if v.get("tier") in ("critical", "at-risk")]
+    if critical_vendors:
+        vendor_text = "\n".join(f"- **{v['name']}** — QMS {v['qms']}, {v['role']}" for v in critical_vendors[:3])
+        teams_payload["sections"].append({
+            "activityTitle": "⚠️ Critical Vendors",
+            "text": vendor_text,
+            "markdown": True,
+        })
+
+    # Send to Teams webhook
+    if request.webhook_url and ("office.com" in request.webhook_url or "webhook.office" in request.webhook_url or "microsoft" in request.webhook_url):
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    request.webhook_url,
+                    json=teams_payload,
+                    headers={"Content-Type": "application/json"},
+                )
+                if resp.status_code == 200:
+                    return {"status": "sent", "message": "Teams notification delivered", "payload": teams_payload}
+                else:
+                    return {"status": "failed", "message": f"Teams returned status {resp.status_code}", "detail": resp.text[:200]}
+        except Exception as e:
+            return {"status": "failed", "message": f"Failed to send Teams notification: {str(e)}"}
+
+    return {
+        "status": "preview",
+        "message": "Teams notification prepared",
+        "note": "Provide a valid Teams incoming webhook URL to send",
+        "payload": teams_payload,
+    }
+
+
+# ============================================================================
+# SIEM INTEGRATION — Stream findings to Splunk/QRadar/Sentinel/Elastic
+# ============================================================================
+
+class SIEMExportRequest(BaseModel):
+    scan_id: str
+    siem_type: Optional[str] = None  # splunk, qradar, sentinel, elastic
+    siem_endpoint: Optional[str] = None
+    siem_token: Optional[str] = None
+
+
+@app.post("/api/integrations/siem")
+async def export_to_siem(request: SIEMExportRequest):
+    """
+    Export scan findings and CBOM data to a SIEM platform.
+    Supports Splunk HEC, QRadar, Sentinel, and Elastic.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    cbom = SCAN_STORE[request.scan_id].get("cbom")
+
+    siem_type = request.siem_type or INTEGRATION_SETTINGS.get("siem_type", "splunk")
+    siem_endpoint = request.siem_endpoint or INTEGRATION_SETTINGS.get("siem_endpoint", "")
+    siem_token = request.siem_token or INTEGRATION_SETTINGS.get("siem_token", "")
+
+    # Build SIEM-formatted events
+    events = []
+
+    # Main scan event
+    events.append({
+        "sourcetype": "cryptopulse:scan",
+        "source": "cryptopulse",
+        "event": {
+            "scan_id": request.scan_id,
+            "domain": results.get("domain"),
+            "bank_qms": results.get("bankQms"),
+            "ecosystem_qms": results.get("ecosystemQms"),
+            "tier": results.get("tier"),
+            "hndl_status": results.get("hndlStatus"),
+            "vendor_count": results.get("vendorCount", 0),
+            "endpoint_count": results.get("endpoints", {}).get("total", 0),
+            "deprecated_feature_count": len(results.get("deprecatedFeatures", [])),
+            "scan_date": results.get("scanDate"),
+            "tls_versions": results.get("tlsVersions"),
+            "key_algorithms": results.get("keyAlgorithms"),
+        }
+    })
+
+    # Vendor risk events
+    for vendor in results.get("vendors", []):
+        if vendor.get("tier") in ("critical", "at-risk"):
+            events.append({
+                "sourcetype": "cryptopulse:vendor_risk",
+                "source": "cryptopulse",
+                "event": {
+                    "scan_id": request.scan_id,
+                    "vendor": vendor["name"],
+                    "vendor_qms": vendor["qms"],
+                    "vendor_tier": vendor["tier"],
+                    "vendor_role": vendor["role"],
+                    "threat_actors": vendor.get("threatActors", []),
+                }
+            })
+
+    # CBOM event (if available)
+    if cbom:
+        events.append({
+            "sourcetype": "cryptopulse:cbom",
+            "source": "cryptopulse",
+            "event": {
+                "scan_id": request.scan_id,
+                "cbom_component_count": len(cbom.get("components", [])),
+                "cbom_format": "CycloneDX 1.5",
+                "cbom_data": cbom,
+            }
+        })
+
+    # Send to SIEM if endpoint configured
+    if siem_endpoint and siem_token:
+        headers = {"Content-Type": "application/json"}
+        sent = 0
+        errors = []
+
+        if siem_type == "splunk":
+            headers["Authorization"] = f"Splunk {siem_token}"
+            async with httpx.AsyncClient(timeout=15.0, verify=False) as client:
+                for evt in events:
+                    try:
+                        resp = await client.post(siem_endpoint, json=evt, headers=headers)
+                        if resp.status_code in (200, 201):
+                            sent += 1
+                        else:
+                            errors.append(f"{evt['sourcetype']}: HTTP {resp.status_code}")
+                    except Exception as e:
+                        errors.append(f"{evt['sourcetype']}: {str(e)[:60]}")
+        elif siem_type in ("qradar", "sentinel", "elastic"):
+            headers["Authorization"] = f"Bearer {siem_token}"
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                for evt in events:
+                    try:
+                        resp = await client.post(siem_endpoint, json=evt["event"], headers=headers)
+                        if resp.status_code in (200, 201, 202):
+                            sent += 1
+                        else:
+                            errors.append(f"{evt['sourcetype']}: HTTP {resp.status_code}")
+                    except Exception as e:
+                        errors.append(f"{evt['sourcetype']}: {str(e)[:60]}")
+
+        return {
+            "status": "sent" if sent > 0 else "failed",
+            "events_sent": sent,
+            "events_total": len(events),
+            "errors": errors,
+            "siem_type": siem_type,
+        }
+
+    # No endpoint — return preview
+    return {
+        "status": "preview",
+        "message": f"{len(events)} SIEM events prepared",
+        "note": "Configure SIEM endpoint and token in Settings to stream events",
+        "events": events,
+        "siem_type": siem_type,
+    }
+
+
+# ============================================================================
+# EMAIL ALERT NOTIFICATIONS
+# ============================================================================
+
+class EmailAlertRequest(BaseModel):
+    scan_id: str
+    recipients: Optional[list] = None
+
+
+@app.post("/api/integrations/email")
+async def send_email_alert(request: EmailAlertRequest):
+    """
+    Send scan results via email. Uses alert signup list if no recipients specified.
+    Supports SMTP when configured, otherwise returns preview.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    recipients = request.recipients or [a["email"] for a in ALERT_SIGNUPS if a.get("domain") == results.get("domain") or a.get("bankId")]
+
+    # Build email content
+    subject = f"CryptoPulse Alert — {results['domain']} — QMS {results['bankQms']}/100"
+    body_html = f"""
+    <div style="font-family: -apple-system, sans-serif; max-width: 600px; margin: 0 auto; padding: 2rem;">
+        <h1 style="color: #00B4FF;">🔐 CryptoPulse Scan Report</h1>
+        <h2>{results['domain']}</h2>
+        <table style="width: 100%; border-collapse: collapse;">
+            <tr><td style="padding: 8px; border-bottom: 1px solid #eee;"><strong>Bank QMS</strong></td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{results['bankQms']}/100 ({results['tier']})</td></tr>
+            <tr><td style="padding: 8px; border-bottom: 1px solid #eee;"><strong>Ecosystem QMS</strong></td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{results['ecosystemQms']}/100 ({results['ecosystemTier']})</td></tr>
+            <tr><td style="padding: 8px; border-bottom: 1px solid #eee;"><strong>HNDL Status</strong></td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{'⛔ OPEN' if results.get('hndlStatus') == 'OPEN' else '✅ Monitored'}</td></tr>
+            <tr><td style="padding: 8px; border-bottom: 1px solid #eee;"><strong>Vendors</strong></td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{results.get('vendorCount', 0)} discovered</td></tr>
+        </table>
+        <p style="margin-top: 1.5rem;"><a href="https://cryptopulse.in/results/{request.scan_id}" 
+            style="background: #00B4FF; color: #000; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+            View Full Report</a></p>
+        <p style="color: #888; font-size: 0.8rem; margin-top: 2rem;">CryptoPulse — Quantum Security Intelligence</p>
+    </div>
+    """
+
+    # Try SMTP if configured
+    smtp_host = os.getenv("SMTP_HOST", "")
+    smtp_user = os.getenv("SMTP_USER", "")
+    smtp_pass = os.getenv("SMTP_PASS", "")
+    smtp_from = os.getenv("SMTP_FROM", "alerts@cryptopulse.in")
+
+    if smtp_host and smtp_user and smtp_pass and recipients:
+        import smtplib
+        from email.mime.text import MIMEText
+        from email.mime.multipart import MIMEMultipart
+
+        sent = 0
+        errors = []
+        try:
+            server = smtplib.SMTP(smtp_host, int(os.getenv("SMTP_PORT", "587")))
+            server.starttls()
+            server.login(smtp_user, smtp_pass)
+            for recipient in recipients:
+                try:
+                    msg = MIMEMultipart("alternative")
+                    msg["Subject"] = subject
+                    msg["From"] = smtp_from
+                    msg["To"] = recipient
+                    msg.attach(MIMEText(body_html, "html"))
+                    server.sendmail(smtp_from, recipient, msg.as_string())
+                    sent += 1
+                except Exception as e:
+                    errors.append(f"{recipient}: {str(e)[:60]}")
+            server.quit()
+        except Exception as e:
+            errors.append(f"SMTP connection failed: {str(e)[:80]}")
+
+        return {
+            "status": "sent" if sent > 0 else "failed",
+            "emails_sent": sent,
+            "emails_total": len(recipients),
+            "errors": errors,
+        }
+
+    # No SMTP — return preview
+    return {
+        "status": "preview",
+        "message": f"Email prepared for {len(recipients)} recipients",
+        "note": "Set SMTP_HOST, SMTP_USER, SMTP_PASS env vars to enable email sending",
+        "subject": subject,
+        "recipients": recipients[:5],
+        "body_preview": f"Bank QMS: {results['bankQms']}/100 | Ecosystem QMS: {results['ecosystemQms']}/100 | HNDL: {results.get('hndlStatus')}",
+    }
+
+
+# ============================================================================
+# DRIFT DETECTION — Compare scans over time
+# ============================================================================
+
+@app.get("/api/drift/{domain}")
+async def get_drift_report(domain: str):
+    """Get scan history and drift data for a domain."""
+    try:
+        clean = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    history = BANK_SCAN_HISTORY.get(clean, [])
+    current = BANK_SCAN_CACHE.get(clean)
+
+    if not current and not history:
+        raise HTTPException(status_code=404, detail=f"No scan history for {clean}")
+
+    # Calculate drift from most recent history entry
+    drift = None
+    if history and current:
+        prev = history[-1]
+        drift = {
+            "bankQms": {
+                "previous": prev.get("bankQms"),
+                "current": current.get("bankQms"),
+                "change": (current.get("bankQms", 0) or 0) - (prev.get("bankQms", 0) or 0),
+            },
+            "ecosystemQms": {
+                "previous": prev.get("ecosystemQms"),
+                "current": current.get("ecosystemQms"),
+                "change": (current.get("ecosystemQms", 0) or 0) - (prev.get("ecosystemQms", 0) or 0),
+            },
+            "previousScanDate": prev.get("scanDate"),
+            "currentScanDate": current.get("scanDate"),
+        }
+
+    return {
+        "domain": clean,
+        "current": current,
+        "history": history[-10:],  # Last 10 entries
+        "drift": drift,
+        "totalScans": len(history) + (1 if current else 0),
+    }
+
+
+@app.post("/api/rescan/{domain}")
+async def rescan_domain(domain: str, req: Request):
+    """Trigger a rescan of a domain for drift detection."""
+    try:
+        clean = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    ip = req.client.host if req.client else "unknown"
+    if not check_rate_limit(ip):
+        raise HTTPException(status_code=429, detail="Rate limit exceeded. Max 3 scans per hour.")
+
+    # Find matching bank or create ad-hoc entry
+    bank = next((b for b in BANK_DATA if b["domain"] == clean), {"id": clean, "name": clean, "domain": clean})
+
+    # Store current result in history before rescan
+    if clean in BANK_SCAN_CACHE:
+        BANK_SCAN_HISTORY[clean].append({
+            "bankQms": BANK_SCAN_CACHE[clean].get("bankQms"),
+            "ecosystemQms": BANK_SCAN_CACHE[clean].get("ecosystemQms"),
+            "scanDate": BANK_SCAN_CACHE[clean].get("scanDate"),
+        })
+        del BANK_SCAN_CACHE[clean]  # Clear cache to force rescan
+
+    asyncio.create_task(_scan_bank_background(bank))
+    return {
+        "status": "scanning",
+        "message": f"Rescan started for {clean}",
+        "previousScans": len(BANK_SCAN_HISTORY.get(clean, [])),
+    }
 
 
 # ============================================================================
