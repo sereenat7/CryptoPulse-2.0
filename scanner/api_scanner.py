@@ -1,0 +1,519 @@
+# scanner/api_scanner.py
+# API endpoint discovery + JWT/OAuth/mTLS cryptographic assessment
+# Real scanning — no simulation
+#
+# Discovery methods:
+#   1. OAuth/.well-known/openid-configuration (RFC 8414)
+#   2. JWT algorithm detection from public responses
+#   3. Common API documentation paths (OpenAPI/Swagger)
+#   4. RBI Account Aggregator framework endpoints
+#
+# Citations:
+#   NIST IR 8547 — RS256 (RSA-2048) quantum-vulnerable
+#   IETF RFC 8414 — OAuth 2.0 Authorization Server Metadata
+#   RBI Account Aggregator Framework — FIP API requirements
+
+import ssl
+import socket
+import base64
+import json
+import asyncio
+import logging
+import httpx
+from typing import Dict, List, Any, Optional, Set
+from datetime import datetime, timezone
+
+logger = logging.getLogger("cryptopulse.api")
+
+# Common API discovery paths
+API_DISCOVERY_PATHS = [
+    "/.well-known/openid-configuration",
+    "/.well-known/oauth-authorization-server",
+    "/api-docs",
+    "/swagger.json",
+    "/swagger.yaml",
+    "/openapi.json",
+    "/v1/api-docs",
+    "/api/v1/swagger",
+    "/.well-known/security.txt",
+]
+
+# RBI Account Aggregator FIP endpoints (India-specific)
+AA_FRAMEWORK_PATHS = [
+    "/FIP/Accounts/discover",
+    "/FIP/Accounts/link",
+    "/FIP/Consent",
+    "/FIP/FI/fetch",
+]
+
+# JWT signing algorithm risk mapping
+JWT_RISK_MAP = {
+    "RS256": {"risk": "CRITICAL", "quantum": True, "note": "RSA-2048 + SHA-256 — forgeable with CRQC"},
+    "RS384": {"risk": "CRITICAL", "quantum": True, "note": "RSA — same key vulnerability"},
+    "RS512": {"risk": "CRITICAL", "quantum": True, "note": "RSA — same key vulnerability"},
+    "PS256": {"risk": "CRITICAL", "quantum": True, "note": "RSA-PSS — quantum-vulnerable"},
+    "PS384": {"risk": "HIGH", "quantum": True, "note": "RSA-PSS — quantum-vulnerable"},
+    "PS512": {"risk": "HIGH", "quantum": True, "note": "RSA-PSS — quantum-vulnerable"},
+    "ES256": {"risk": "HIGH", "quantum": True, "note": "ECDSA P-256 — Shor's applies"},
+    "ES384": {"risk": "HIGH", "quantum": True, "note": "ECDSA P-384 — Shor's applies"},
+    "ES512": {"risk": "HIGH", "quantum": True, "note": "ECDSA P-521 — Shor's applies"},
+    "HS256": {"risk": "LOW", "quantum": False, "note": "HMAC — Grover's halves security (still 128-bit)"},
+    "HS384": {"risk": "LOW", "quantum": False, "note": "HMAC — quantum-resistant"},
+    "HS512": {"risk": "LOW", "quantum": False, "note": "HMAC — quantum-resistant"},
+    "EdDSA": {"risk": "HIGH", "quantum": True, "note": "Ed25519 — Shor's applies"},
+    "none": {"risk": "CRITICAL", "quantum": False, "note": "NO SIGNING — immediate vulnerability"},
+}
+
+
+async def discover_api_endpoints(domain: str, subdomains: Set[str]) -> List[Dict]:
+    """
+    Discover API endpoints for a domain through multiple methods.
+    """
+    api_endpoints = []
+    seen = set()
+
+    # Method 1: Pattern-match API subdomains
+    api_patterns = ["api.", "rest.", "gateway.", "service.", "developer.", "dev-api.", "open.",
+                     "partner.", "fip.", "aa.", "upi.", "mobile-api."]
+    for subdomain in subdomains:
+        for pattern in api_patterns:
+            if subdomain.lower().startswith(pattern) and subdomain not in seen:
+                seen.add(subdomain)
+                api_endpoints.append({
+                    "hostname": subdomain,
+                    "discovery_method": "subdomain_pattern",
+                    "pattern": pattern.rstrip("."),
+                })
+                break
+
+    # Method 2: Check for API docs / OAuth endpoints on main domain + api subdomain
+    targets = [domain, f"api.{domain}"]
+    for target in targets:
+        if target in seen:
+            continue
+        try:
+            socket.gethostbyname(target)
+        except socket.gaierror:
+            continue
+
+        seen.add(target)
+        api_endpoints.append({
+            "hostname": target,
+            "discovery_method": "standard_check",
+        })
+
+    logger.info(f"[API] Discovered {len(api_endpoints)} API endpoints for {domain}")
+    return api_endpoints
+
+
+async def scan_api_endpoint(endpoint: Dict) -> Dict:
+    """
+    Scan a single API endpoint for cryptographic configuration:
+    1. TLS configuration (via standard scan)
+    2. OAuth/OpenID signing algorithms
+    3. JWT algorithm from response headers
+    4. mTLS requirements
+    """
+    hostname = endpoint.get("hostname", "")
+    result = {
+        "hostname": hostname,
+        "scan_time": datetime.now(timezone.utc).isoformat(),
+        "discovery_method": endpoint.get("discovery_method", ""),
+        "tls_version": None,
+        "tls_score": 0,
+        "jwt_algorithm": None,
+        "jwt_algorithms_detected": [],
+        "oauth_signing_algs": [],
+        "oauth_endpoint": None,
+        "mtls_required": False,
+        "mtls_algorithm": None,
+        "api_docs_found": False,
+        "aa_framework": False,
+        "error": None,
+    }
+
+    # Step 1: TLS probe
+    tls_data = await _tls_check(hostname)
+    if tls_data:
+        result["tls_version"] = tls_data.get("tls_version")
+        result["cipher_suite"] = tls_data.get("cipher_suite")
+        result["key_algorithm"] = tls_data.get("key_algorithm")
+        result["key_size"] = tls_data.get("key_size")
+        # Calculate a rough TLS score
+        tls_ver = tls_data.get("tls_version", "")
+        if tls_ver == "TLSv1.3":
+            result["tls_score"] = 90
+        elif tls_ver == "TLSv1.2":
+            result["tls_score"] = 50
+        else:
+            result["tls_score"] = 20
+    else:
+        result["error"] = f"TLS connection to {hostname} failed"
+        return result
+
+    # Step 2: OAuth/OpenID Configuration discovery
+    oauth_data = await _discover_oauth_config(hostname)
+    if oauth_data:
+        result["oauth_signing_algs"] = oauth_data.get("signing_algs", [])
+        result["oauth_endpoint"] = oauth_data.get("issuer", "")
+        result["oauth_raw"] = oauth_data
+
+        # Use OAuth signing algs to determine JWT risk
+        if result["oauth_signing_algs"]:
+            # Pick the primary/first algorithm
+            primary_alg = result["oauth_signing_algs"][0]
+            result["jwt_algorithm"] = primary_alg
+
+    # Step 3: JWT detection from common endpoints
+    if not result["jwt_algorithm"]:
+        jwt_data = await _detect_jwt_algorithm(hostname)
+        if jwt_data:
+            result["jwt_algorithm"] = jwt_data.get("algorithm")
+            result["jwt_algorithms_detected"] = jwt_data.get("algorithms", [])
+            result["jwt_source"] = jwt_data.get("source", "")
+
+    # Step 4: Check for API documentation
+    api_docs = await _check_api_docs(hostname)
+    if api_docs:
+        result["api_docs_found"] = True
+        result["api_docs_url"] = api_docs.get("url", "")
+        result["api_docs_type"] = api_docs.get("type", "")
+
+    # Step 5: Check AA framework (India-specific)
+    aa_data = await _check_aa_framework(hostname)
+    if aa_data:
+        result["aa_framework"] = True
+        result["aa_endpoints"] = aa_data.get("endpoints", [])
+        # If AA framework JWT detected
+        if aa_data.get("jwt_algorithm"):
+            result["jwt_algorithm"] = result["jwt_algorithm"] or aa_data["jwt_algorithm"]
+            result["jwt_algorithms_detected"].append(aa_data["jwt_algorithm"])
+
+    # Step 6: Check mTLS
+    mtls_data = await _check_mtls(hostname)
+    if mtls_data:
+        result["mtls_required"] = mtls_data.get("required", False)
+        result["mtls_algorithm"] = mtls_data.get("algorithm", "")
+
+    return result
+
+
+async def _tls_check(hostname: str, port: int = 443) -> Optional[Dict]:
+    """Quick TLS check for API endpoint."""
+    loop = asyncio.get_event_loop()
+    try:
+        def _check():
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            with socket.create_connection((hostname, port), timeout=8) as sock:
+                with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+                    result = {
+                        "tls_version": ssock.version(),
+                        "cipher_suite": ssock.cipher()[0] if ssock.cipher() else "",
+                    }
+                    cert_der = ssock.getpeercert(binary_form=True)
+                    if cert_der:
+                        from cryptography import x509
+                        from cryptography.hazmat.primitives.asymmetric import rsa, ec
+                        cert = x509.load_der_x509_certificate(cert_der)
+                        pub = cert.public_key()
+                        if isinstance(pub, rsa.RSAPublicKey):
+                            result["key_algorithm"] = "RSA"
+                            result["key_size"] = pub.key_size
+                        elif isinstance(pub, ec.EllipticCurvePublicKey):
+                            result["key_algorithm"] = "ECDSA"
+                            result["key_size"] = pub.key_size
+                    return result
+        return await loop.run_in_executor(None, _check)
+    except Exception as e:
+        logger.debug(f"[API] TLS check failed for {hostname}: {e}")
+        return None
+
+
+async def _discover_oauth_config(hostname: str) -> Optional[Dict]:
+    """
+    Discover OAuth/OpenID configuration via RFC 8414 well-known endpoint.
+    This endpoint is public, standardized, and reveals signing algorithm support.
+    """
+    urls = [
+        f"https://{hostname}/.well-known/openid-configuration",
+        f"https://{hostname}/.well-known/oauth-authorization-server",
+    ]
+
+    async with httpx.AsyncClient(
+        timeout=10.0,
+        verify=False,
+        follow_redirects=True,
+        headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0 (research@cryptopulse.in)"}
+    ) as client:
+        for url in urls:
+            try:
+                resp = await client.get(url)
+                if resp.status_code == 200:
+                    try:
+                        data = resp.json()
+                        result = {}
+
+                        # Extract signing algorithms
+                        signing_algs = (
+                            data.get("id_token_signing_alg_values_supported", []) or
+                            data.get("token_endpoint_auth_signing_alg_values_supported", []) or
+                            data.get("request_object_signing_alg_values_supported", [])
+                        )
+                        if signing_algs:
+                            result["signing_algs"] = signing_algs
+
+                        result["issuer"] = data.get("issuer", "")
+                        result["jwks_uri"] = data.get("jwks_uri", "")
+                        result["token_endpoint"] = data.get("token_endpoint", "")
+
+                        # Check for userinfo signing
+                        userinfo_algs = data.get("userinfo_signing_alg_values_supported", [])
+                        if userinfo_algs:
+                            result["userinfo_signing_algs"] = userinfo_algs
+
+                        if result.get("signing_algs") or result.get("issuer"):
+                            logger.info(f"[API] OAuth config found at {url}: algs={result.get('signing_algs')}")
+                            return result
+
+                    except (json.JSONDecodeError, ValueError):
+                        continue
+            except Exception as e:
+                logger.debug(f"[API] OAuth discovery failed at {url}: {e}")
+                continue
+    return None
+
+
+async def _detect_jwt_algorithm(hostname: str) -> Optional[Dict]:
+    """
+    Detect JWT signing algorithm by examining response headers.
+    JWT headers are base64-encoded and reveal the signing algorithm
+    without needing the signing key.
+    """
+    algorithms = []
+    source = None
+
+    # Try common endpoints that might return JWTs
+    test_paths = [
+        "/api/v1/health",
+        "/api/health",
+        "/health",
+        "/api/status",
+        "/",
+    ]
+
+    async with httpx.AsyncClient(
+        timeout=8.0,
+        verify=False,
+        follow_redirects=True,
+        headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
+    ) as client:
+        for path in test_paths:
+            try:
+                url = f"https://{hostname}{path}"
+                resp = await client.get(url)
+
+                # Check all response headers for JWT tokens
+                for header_name, header_value in resp.headers.items():
+                    jwt_alg = _extract_jwt_alg_from_value(header_value)
+                    if jwt_alg:
+                        algorithms.append(jwt_alg)
+                        source = f"header:{header_name} at {path}"
+
+                # Check WWW-Authenticate header for bearer info
+                www_auth = resp.headers.get("www-authenticate", "")
+                if "Bearer" in www_auth:
+                    source = source or f"www-authenticate at {path}"
+
+                # Check response body for JWT patterns
+                if resp.status_code in (200, 401, 403):
+                    try:
+                        body = resp.text
+                        # Look for JWT patterns (three dot-separated base64 sections)
+                        import re
+                        jwt_pattern = re.compile(r'eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+')
+                        matches = jwt_pattern.findall(body[:5000])
+                        for match in matches[:3]:
+                            alg = _extract_jwt_alg(match)
+                            if alg:
+                                algorithms.append(alg)
+                                source = source or f"body at {path}"
+                    except Exception:
+                        pass
+
+                if algorithms:
+                    break
+
+            except Exception:
+                continue
+
+    if algorithms:
+        unique_algs = list(set(algorithms))
+        return {
+            "algorithm": unique_algs[0],
+            "algorithms": unique_algs,
+            "source": source,
+        }
+    return None
+
+
+def _extract_jwt_alg(jwt_token: str) -> Optional[str]:
+    """Extract algorithm from a JWT token's header."""
+    try:
+        parts = jwt_token.split(".")
+        if len(parts) >= 2:
+            header_b64 = parts[0]
+            # Add padding
+            padding = 4 - len(header_b64) % 4
+            if padding != 4:
+                header_b64 += "=" * padding
+            header_bytes = base64.urlsafe_b64decode(header_b64)
+            header = json.loads(header_bytes)
+            return header.get("alg")
+    except Exception:
+        pass
+    return None
+
+
+def _extract_jwt_alg_from_value(value: str) -> Optional[str]:
+    """Try to extract JWT algorithm from an HTTP header value."""
+    if not value or len(value) < 20:
+        return None
+    # Look for JWT pattern
+    if value.startswith("eyJ") and "." in value:
+        return _extract_jwt_alg(value)
+    # Look for Bearer token
+    if "Bearer " in value:
+        token = value.split("Bearer ")[-1].strip()
+        if token.startswith("eyJ"):
+            return _extract_jwt_alg(token)
+    return None
+
+
+async def _check_api_docs(hostname: str) -> Optional[Dict]:
+    """Check for public API documentation."""
+    doc_paths = [
+        ("/swagger.json", "swagger"),
+        ("/openapi.json", "openapi"),
+        ("/api-docs", "swagger-ui"),
+        ("/v1/api-docs", "swagger-ui"),
+    ]
+
+    async with httpx.AsyncClient(
+        timeout=8.0, verify=False, follow_redirects=True,
+        headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
+    ) as client:
+        for path, doc_type in doc_paths:
+            try:
+                resp = await client.get(f"https://{hostname}{path}")
+                if resp.status_code == 200:
+                    content_type = resp.headers.get("content-type", "")
+                    if "json" in content_type or "yaml" in content_type or "html" in content_type:
+                        return {
+                            "url": f"https://{hostname}{path}",
+                            "type": doc_type,
+                            "status": resp.status_code,
+                        }
+            except Exception:
+                continue
+    return None
+
+
+async def _check_aa_framework(hostname: str) -> Optional[Dict]:
+    """
+    Check for RBI Account Aggregator framework endpoints.
+    Every regulated Indian bank must expose FIP APIs.
+    """
+    found_endpoints = []
+    jwt_alg = None
+
+    async with httpx.AsyncClient(
+        timeout=8.0, verify=False, follow_redirects=True,
+        headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
+    ) as client:
+        for path in AA_FRAMEWORK_PATHS:
+            try:
+                resp = await client.get(f"https://{hostname}{path}")
+                if resp.status_code in (200, 401, 403, 405):
+                    found_endpoints.append({
+                        "path": path,
+                        "status": resp.status_code,
+                    })
+
+                    # Check for JWT in response
+                    for hdr_name, hdr_val in resp.headers.items():
+                        alg = _extract_jwt_alg_from_value(hdr_val)
+                        if alg:
+                            jwt_alg = alg
+            except Exception:
+                continue
+
+    if found_endpoints:
+        return {
+            "endpoints": found_endpoints,
+            "jwt_algorithm": jwt_alg,
+        }
+    return None
+
+
+async def _check_mtls(hostname: str) -> Optional[Dict]:
+    """
+    Check if endpoint requires mutual TLS (mTLS).
+    When connecting without a client cert, mTLS endpoints respond
+    with a specific TLS error or HTTP 403.
+    """
+    loop = asyncio.get_event_loop()
+    try:
+        def _check():
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+
+            with socket.create_connection((hostname, 443), timeout=8) as sock:
+                with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+                    # Send HTTP request
+                    ssock.send(f"GET / HTTP/1.1\r\nHost: {hostname}\r\n\r\n".encode())
+                    response = ssock.recv(2048).decode("utf-8", errors="ignore")
+
+                    # mTLS indicators
+                    if "400" in response and "certificate" in response.lower():
+                        return {"required": True, "algorithm": "Unknown"}
+                    if "403" in response and "ssl" in response.lower():
+                        return {"required": True, "algorithm": "Unknown"}
+
+                    return {"required": False}
+
+        return await loop.run_in_executor(None, _check)
+    except ssl.SSLError as e:
+        if "CERTIFICATE_REQUIRED" in str(e) or "SSLV3_ALERT_CERTIFICATE" in str(e):
+            return {"required": True, "algorithm": "Unknown"}
+        return None
+    except Exception:
+        return None
+
+
+async def scan_api_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 3) -> List[Dict]:
+    """Scan multiple API endpoints with rate limiting."""
+    results = []
+    semaphore = asyncio.Semaphore(max_concurrent)
+
+    async def scan_with_limit(endpoint):
+        async with semaphore:
+            result = await scan_api_endpoint(endpoint)
+            await asyncio.sleep(0.5)
+            return result
+
+    tasks = [scan_with_limit(ep) for ep in endpoints]
+    batch_results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    for r in batch_results:
+        if isinstance(r, dict):
+            results.append(r)
+        elif isinstance(r, Exception):
+            logger.error(f"[API] Batch scan exception: {r}")
+
+    logger.info(f"[API] Scanned {len(results)} API endpoints, "
+                f"{len([r for r in results if r.get('jwt_algorithm')])} with JWT detected, "
+                f"{len([r for r in results if r.get('oauth_signing_algs')])} with OAuth config")
+    return results

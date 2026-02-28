@@ -4,11 +4,36 @@ import { useParams, useSearchParams, Link } from 'react-router-dom';
 const API_BASE = 'http://127.0.0.1:8000';
 
 const TIER_CONFIG = {
-    'migration-ready': { color: '#00ff94', label: 'Migration-Ready', bg: 'rgba(0, 255, 148, 0.1)' },
-    'moderate': { color: '#f59e0b', label: 'Migration-Possible', bg: 'rgba(245, 158, 11, 0.1)' },
-    'challenging': { color: '#f97316', label: 'Migration-Challenging', bg: 'rgba(249, 115, 22, 0.1)' },
-    'at-risk': { color: '#ef4444', label: 'Migration-At-Risk', bg: 'rgba(239, 68, 68, 0.1)' },
-    'critical': { color: '#dc2626', label: 'Critical', bg: 'rgba(220, 38, 38, 0.1)' },
+    'migration-ready': { color: '#00ff94', label: 'Migration-Ready', bg: 'rgba(0, 255, 148, 0.1)', icon: '✅' },
+    'moderate':        { color: '#f59e0b', label: 'Migration-Possible', bg: 'rgba(245, 158, 11, 0.1)', icon: '🟡' },
+    'challenging':     { color: '#f97316', label: 'Migration-Challenging', bg: 'rgba(249, 115, 22, 0.1)', icon: '🟠' },
+    'at-risk':         { color: '#ef4444', label: 'Migration-At-Risk', bg: 'rgba(239, 68, 68, 0.1)', icon: '🔴' },
+    'critical':        { color: '#dc2626', label: 'Critical', bg: 'rgba(220, 38, 38, 0.1)', icon: '⛔' },
+};
+
+const LAYER_LABELS = {
+    protocol_security: 'Protocol Security',
+    algorithm_strength: 'Algorithm Strength',
+    certificate_lifecycle: 'Certificate Lifecycle',
+    cipher_hygiene: 'Cipher Hygiene',
+    crypto_agility: 'Crypto Agility',
+    pqc_adoption: 'PQC Adoption',
+};
+
+const LAYER_WEIGHTS = {
+    protocol_security: 25,
+    algorithm_strength: 25,
+    certificate_lifecycle: 20,
+    cipher_hygiene: 15,
+    crypto_agility: 10,
+    pqc_adoption: 5,
+};
+
+const STATUS_CONFIG = {
+    CRITICAL: { color: '#dc2626', icon: '⛔', bg: 'rgba(220,38,38,0.1)' },
+    WARNING:  { color: '#f97316', icon: '⚠️', bg: 'rgba(249,115,22,0.1)' },
+    SAFE:     { color: '#00ff94', icon: '✅', bg: 'rgba(0,255,148,0.1)' },
+    UNKNOWN:  { color: '#6b7280', icon: '❓', bg: 'rgba(107,114,128,0.1)' },
 };
 
 function getTier(qms) {
@@ -18,6 +43,22 @@ function getTier(qms) {
     if (qms >= 20) return 'at-risk';
     return 'critical';
 }
+
+/* ── Shared card style ── */
+const cardStyle = {
+    padding: '1.5rem',
+    background: 'var(--bg-surface)',
+    border: '1px solid var(--border-color)',
+    borderRadius: '16px',
+};
+const cardHeader = {
+    color: 'var(--text-muted)',
+    fontSize: '0.7rem',
+    fontFamily: 'var(--font-mono)',
+    marginBottom: '1rem',
+    letterSpacing: '0.06em',
+    textTransform: 'uppercase',
+};
 
 export default function Results() {
     const { scanId } = useParams();
@@ -121,30 +162,22 @@ export default function Results() {
                 marginBottom: '2rem'
             }}>
                 
-                {/* Quadrant 1: Bank QMS */}
-                <div style={{
-                    padding: '2rem',
-                    background: 'var(--bg-surface)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '16px'
-                }}>
-                    <div style={{ 
-                        color: 'var(--text-muted)', 
-                        fontSize: '0.75rem', 
-                        fontFamily: 'var(--font-mono)',
-                        marginBottom: '1.5rem',
-                        letterSpacing: '0.05em'
-                    }}>
-                        BANK QMS
-                    </div>
-                    <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+                {/* Quadrant 1: Bank QMS + Migration Band */}
+                <div style={cardStyle}>
+                    <div style={cardHeader}>BANK QMS</div>
+                    <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
                         <div style={{ 
-                            fontSize: '4rem', 
+                            fontSize: '3.5rem', 
                             fontWeight: 700, 
                             color: bankTierConfig.color,
                             lineHeight: 1
                         }}>
                             {data.bankQms}
+                            {data.confidence && (
+                                <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 400 }}>
+                                    {' '}±{data.confidence.margin}
+                                </span>
+                            )}
                         </div>
                         <div style={{ 
                             width: '80%', 
@@ -164,36 +197,65 @@ export default function Results() {
                         <div style={{ 
                             color: bankTierConfig.color,
                             fontWeight: 600,
-                            fontSize: '1rem'
+                            fontSize: '0.95rem'
                         }}>
-                            {bankTier === 'moderate' ? '🟡' : bankTier === 'critical' ? '⛔' : '🟠'} {bankTierConfig.label}
+                            {bankTierConfig.icon} {bankTierConfig.label}
                         </div>
                     </div>
+                    {/* Migration Band */}
+                    {data.migrationBand && (
+                        <div style={{
+                            marginTop: '0.75rem',
+                            padding: '0.6rem',
+                            background: bankTierConfig.bg,
+                            borderRadius: '8px',
+                            textAlign: 'center',
+                            fontSize: '0.8rem',
+                            color: 'var(--text-secondary)',
+                            lineHeight: 1.5,
+                        }}>
+                            <strong style={{ color: bankTierConfig.color }}>
+                                {data.migrationBand.migration_time}
+                            </strong>
+                            <br />
+                            {data.migrationBand.description?.slice(0, 80)}
+                        </div>
+                    )}
+                    {/* Confidence badge */}
+                    {data.confidence && (
+                        <div style={{
+                            marginTop: '0.5rem',
+                            textAlign: 'center',
+                            fontSize: '0.7rem',
+                            fontFamily: 'var(--font-mono)',
+                            color: data.confidence.level === 'HIGH' ? '#00ff94' : data.confidence.level === 'MEDIUM' ? '#f59e0b' : '#ef4444',
+                        }}>
+                            {data.confidence.level} CONFIDENCE · {data.confidence.endpoint_count} endpoints · {data.confidence.data_source_count} sources
+                        </div>
+                    )}
                     <p style={{ 
                         color: 'var(--text-secondary)', 
-                        fontSize: '0.9rem', 
+                        fontSize: '0.8rem', 
                         textAlign: 'center',
-                        lineHeight: 1.5
+                        lineHeight: 1.5,
+                        marginTop: '0.5rem',
                     }}>
-                        {data.endpoints?.total || 0} endpoints scanned · {data.endpoints?.successful || data.endpoints?.total || 0} successful
+                        {data.endpoints?.total || 0} endpoints scanned · {data.endpoints?.successful || 0} successful
                     </p>
                 </div>
 
-                {/* Quadrant 2: Ecosystem QMS - With "READ THIS" arrow */}
+                {/* Quadrant 2: Ecosystem QMS with BIS Penalty */}
                 <div style={{
-                    padding: '2rem',
-                    background: 'var(--bg-surface)',
+                    ...cardStyle,
                     border: '2px solid rgba(239, 68, 68, 0.4)',
-                    borderRadius: '16px',
                     position: 'relative'
                 }}>
-                    {/* READ THIS arrow */}
                     <div style={{
                         position: 'absolute',
                         top: '1rem',
                         right: '1rem',
                         color: '#ef4444',
-                        fontSize: '0.7rem',
+                        fontSize: '0.65rem',
                         fontFamily: 'var(--font-mono)',
                         fontWeight: 600,
                         animation: 'pulse 2s infinite'
@@ -201,18 +263,10 @@ export default function Results() {
                         ◄ READ THIS
                     </div>
                     
-                    <div style={{ 
-                        color: 'var(--text-muted)', 
-                        fontSize: '0.75rem', 
-                        fontFamily: 'var(--font-mono)',
-                        marginBottom: '1.5rem',
-                        letterSpacing: '0.05em'
-                    }}>
-                        ECOSYSTEM QMS
-                    </div>
-                    <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+                    <div style={cardHeader}>ECOSYSTEM QMS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— BIS PENALTY MODEL</span></div>
+                    <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
                         <div style={{ 
-                            fontSize: '4rem', 
+                            fontSize: '3.5rem', 
                             fontWeight: 700, 
                             color: ecosystemTierConfig.color,
                             lineHeight: 1
@@ -237,79 +291,84 @@ export default function Results() {
                         <div style={{ 
                             color: ecosystemTierConfig.color,
                             fontWeight: 600,
-                            fontSize: '1rem'
+                            fontSize: '0.95rem'
                         }}>
-                            🔴 {ecosystemTierConfig.label}
+                            {ecosystemTierConfig.icon} {ecosystemTierConfig.label}
                         </div>
                     </div>
+                    {/* Penalty breakdown */}
+                    {data.ecosystemPenalty > 0 && (
+                        <div style={{
+                            padding: '0.5rem',
+                            background: 'rgba(239,68,68,0.08)',
+                            borderRadius: '8px',
+                            textAlign: 'center',
+                            fontSize: '0.75rem',
+                            fontFamily: 'var(--font-mono)',
+                            color: '#ef4444',
+                            marginBottom: '0.5rem',
+                        }}>
+                            Penalty: −{data.ecosystemPenalty} pts from {data.vendorCount} vendors
+                        </div>
+                    )}
                     <p style={{ 
                         color: 'var(--text-secondary)', 
-                        fontSize: '0.9rem', 
+                        fontSize: '0.85rem', 
                         textAlign: 'center',
                         lineHeight: 1.5
                     }}>
-                        ⚠️ <strong>{data.bankQms - data.ecosystemQms} points weaker</strong> than your own infrastructure.<br/>
-                        The risk is in your vendor chain, not you.
+                        ⚠️ <strong>{Math.abs(data.bankQms - data.ecosystemQms)} points weaker</strong> than your own infrastructure.<br/>
+                        The risk is in your vendor chain.
                     </p>
                 </div>
 
-                {/* Quadrant 3: Confidentiality Horizon */}
-                <div style={{
-                    padding: '2rem',
-                    background: 'var(--bg-surface)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '16px'
-                }}>
-                    <div style={{ 
-                        color: 'var(--text-muted)', 
-                        fontSize: '0.75rem', 
-                        fontFamily: 'var(--font-mono)',
-                        marginBottom: '1.5rem',
-                        letterSpacing: '0.05em'
-                    }}>
-                        CONFIDENTIALITY HORIZON
-                    </div>
+                {/* Quadrant 3: Confidentiality Horizon — Mosca per data class */}
+                <div style={cardStyle}>
+                    <div style={cardHeader}>CONFIDENTIALITY HORIZON <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— MOSCA'S THEOREM</span></div>
                     
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                         {[
-                            { label: 'Loan signatures', key: 'loanSignatures', icon: '⛔' },
-                            { label: 'KYC documents', key: 'kycDocuments', icon: '🔴' },
-                            { label: 'UPI transactions', key: 'upiTransactions', icon: '🔴' },
-                            { label: 'Session keys', key: 'sessionKeys', icon: '✅' },
+                            { label: 'Loan Signatures', key: 'loanSignatures', shelf: '20yr' },
+                            { label: 'KYC Documents', key: 'kycDocuments', shelf: '7yr' },
+                            { label: 'Transaction Records', key: 'transactionRecords', shelf: '7yr' },
+                            { label: 'UPI Transactions', key: 'upiTransactions', shelf: '7yr' },
+                            { label: 'Audit Logs', key: 'auditLogs', shelf: '7yr' },
+                            { label: 'Session Keys', key: 'sessionKeys', shelf: '0yr' },
                         ].map(item => {
-                            const horizon = data.confidentialityHorizon?.[item.key];
-                            // Handle both {status, year} object and plain value formats
-                            const isSafe = horizon === 'SAFE' || horizon?.status === 'SAFE';
-                            const displayValue = isSafe ? 'SAFE' : (horizon?.year || horizon || '—');
-                            const displayIcon = isSafe ? '✅' : item.icon;
+                            const horizon = data.confidentialityHorizon?.[item.key] || data.moscaPerDataClass?.[item.key];
+                            const status = horizon?.status || (horizon === 'SAFE' ? 'SAFE' : 'UNKNOWN');
+                            const sc = STATUS_CONFIG[status] || STATUS_CONFIG.UNKNOWN;
+                            const displayYear = horizon?.year || horizon || '—';
                             
                             return (
                                 <div 
-                                    key={item.label}
+                                    key={item.key}
                                     style={{
                                         display: 'flex',
                                         justifyContent: 'space-between',
                                         alignItems: 'center',
-                                        padding: '0.75rem 0',
-                                        borderBottom: '1px solid var(--border-color)'
+                                        padding: '0.5rem 0.75rem',
+                                        background: sc.bg,
+                                        borderRadius: '6px',
                                     }}
                                 >
                                     <span style={{ 
                                         color: 'var(--text-primary)', 
-                                        fontSize: '0.9rem',
+                                        fontSize: '0.8rem',
                                         display: 'flex',
                                         alignItems: 'center',
-                                        gap: '0.5rem'
+                                        gap: '0.4rem'
                                     }}>
-                                        {displayIcon} {item.label}
+                                        {sc.icon} {item.label}
+                                        <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>({item.shelf})</span>
                                     </span>
                                     <span style={{ 
-                                        color: isSafe ? '#00ff94' : '#ef4444',
+                                        color: sc.color,
                                         fontFamily: 'var(--font-mono)',
-                                        fontSize: '0.9rem',
+                                        fontSize: '0.8rem',
                                         fontWeight: 600
                                     }}>
-                                        {displayValue}
+                                        {status === 'SAFE' ? 'SAFE' : displayYear}
                                     </span>
                                 </div>
                             );
@@ -317,8 +376,8 @@ export default function Results() {
                     </div>
 
                     <div style={{
-                        marginTop: '1rem',
-                        padding: '0.75rem',
+                        marginTop: '0.75rem',
+                        padding: '0.6rem',
                         background: data.hndlStatus === 'OPEN' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0, 255, 148, 0.1)',
                         borderRadius: '8px',
                         textAlign: 'center'
@@ -326,45 +385,36 @@ export default function Results() {
                         <span style={{ 
                             color: data.hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', 
                             fontWeight: 600, 
-                            fontSize: '0.85rem' 
+                            fontSize: '0.8rem' 
                         }}>
-                            HNDL window: {data.hndlStatus === 'OPEN' ? '⛔ OPEN NOW' : '✅ MONITORED'}
+                            HNDL: {data.hndlStatus === 'OPEN' ? '⛔ OPEN NOW' : '✅ MONITORED'} · CRQC: {data.crqcEstimate || '2031'}
                         </span>
                     </div>
                 </div>
 
                 {/* Quadrant 4: Critical Finding */}
                 <div style={{
-                    padding: '2rem',
+                    ...cardStyle,
                     background: 'rgba(220, 38, 38, 0.05)',
                     border: '1px solid rgba(220, 38, 38, 0.3)',
-                    borderRadius: '16px'
                 }}>
-                    <div style={{ 
-                        color: 'var(--text-muted)', 
-                        fontSize: '0.75rem', 
-                        fontFamily: 'var(--font-mono)',
-                        marginBottom: '1.5rem',
-                        letterSpacing: '0.05em'
-                    }}>
-                        ⛔ CRITICAL FINDING
-                    </div>
+                    <div style={cardHeader}>⛔ CRITICAL FINDING</div>
                     
-                    <div style={{ marginBottom: '1.5rem' }}>
+                    <div style={{ marginBottom: '1rem' }}>
                         <h3 style={{ 
                             color: 'var(--text-primary)', 
-                            fontSize: '1.1rem', 
+                            fontSize: '1rem', 
                             fontWeight: 600,
-                            marginBottom: '0.5rem'
+                            marginBottom: '0.4rem'
                         }}>
                             {data.vendors?.[0]?.name || 'No critical vendor found'}
                         </h3>
                         {data.vendors?.[0] && (
                             <>
-                                <div style={{ color: '#ef4444', fontFamily: 'var(--font-mono)', marginBottom: '0.5rem' }}>
+                                <div style={{ color: '#ef4444', fontFamily: 'var(--font-mono)', marginBottom: '0.4rem', fontSize: '0.85rem' }}>
                                     QMS: {data.vendors[0].qms} — {getTier(data.vendors[0].qms).toUpperCase()}
                                 </div>
-                                <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                                <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
                                     Role: {data.vendors[0].role || 'Third-party Service'}
                                 </div>
                             </>
@@ -374,8 +424,8 @@ export default function Results() {
                     <div style={{ 
                         display: 'flex', 
                         flexDirection: 'column', 
-                        gap: '0.5rem',
-                        fontSize: '0.85rem',
+                        gap: '0.35rem',
+                        fontSize: '0.8rem',
                         color: 'var(--text-secondary)'
                     }}>
                         {data.vendors?.[0] && (
@@ -385,7 +435,7 @@ export default function Results() {
                             </>
                         )}
                         {data.threatAttributions?.[0] && (
-                            <div>● Threat actor match: <strong>{data.threatAttributions[0].actor}</strong></div>
+                            <div>● Threat actor: <strong>{data.threatAttributions[0].actor}</strong></div>
                         )}
                         {data.deprecatedFeatures?.length > 0 && (
                             <div>● Deprecated: <strong>{data.deprecatedFeatures.slice(0, 2).join(', ')}</strong></div>
@@ -393,6 +443,136 @@ export default function Results() {
                     </div>
                 </div>
             </div>
+
+            {/* ══════════════════════════════════════════════════════
+                 6-LAYER SCORING BREAKDOWN
+                 ══════════════════════════════════════════════════════ */}
+            {data.layersSummary && Object.keys(data.layersSummary).length > 0 && (
+                <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
+                    <div style={cardHeader}>6-LAYER SCORING BREAKDOWN <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— NIST IR 8547 / BIS / RBI</span></div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem' }}>
+                        {Object.entries(LAYER_LABELS).map(([key, label]) => {
+                            const val = data.layersSummary[key];
+                            if (val === undefined) return null;
+                            const score = typeof val === 'object' ? val.score ?? val.avg ?? 0 : val;
+                            const pct = Math.min(100, Math.max(0, score));
+                            const clr = pct >= 80 ? '#00ff94' : pct >= 60 ? '#f59e0b' : pct >= 40 ? '#f97316' : '#ef4444';
+                            return (
+                                <div key={key} style={{ 
+                                    padding: '0.75rem', 
+                                    background: 'var(--bg-main)', 
+                                    borderRadius: '10px',
+                                    textAlign: 'center',
+                                }}>
+                                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontFamily: 'var(--font-mono)' }}>
+                                        {label} ({LAYER_WEIGHTS[key]}%)
+                                    </div>
+                                    <div style={{ fontSize: '1.5rem', fontWeight: 700, color: clr }}>
+                                        {Math.round(score)}
+                                    </div>
+                                    <div style={{ 
+                                        width: '100%', height: '4px', background: 'var(--bg-surface)', 
+                                        borderRadius: '2px', overflow: 'hidden', marginTop: '0.3rem' 
+                                    }}>
+                                        <div style={{ width: `${pct}%`, height: '100%', background: clr, borderRadius: '2px' }}></div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {/* ══════════════════════════════════════════════════════
+                 VPN & API FINDINGS GRID
+                 ══════════════════════════════════════════════════════ */}
+            {((data.vpnFindings && data.vpnFindings.length > 0) || (data.apiFindings && data.apiFindings.length > 0)) && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1.5rem', marginBottom: '1.5rem' }}>
+                    
+                    {/* VPN Findings */}
+                    <div style={cardStyle}>
+                        <div style={cardHeader}>🔒 VPN FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— IKE / SSL-VPN</span></div>
+                        {data.vpnFindings && data.vpnFindings.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                {data.vpnFindings.map((vpn, i) => {
+                                    const sc = vpn.score ?? 0;
+                                    const clr = sc >= 80 ? '#00ff94' : sc >= 60 ? '#f59e0b' : sc >= 40 ? '#f97316' : '#ef4444';
+                                    return (
+                                        <div key={i} style={{
+                                            padding: '0.6rem',
+                                            background: 'var(--bg-main)',
+                                            borderRadius: '8px',
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'center',
+                                        }}>
+                                            <div>
+                                                <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: 500 }}>
+                                                    {vpn.hostname}
+                                                </div>
+                                                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                                                    {vpn.type} {vpn.product ? `· ${vpn.product}` : ''}
+                                                </div>
+                                            </div>
+                                            <div style={{ 
+                                                fontSize: '1.1rem', fontWeight: 700, color: clr,
+                                                fontFamily: 'var(--font-mono)',
+                                            }}>
+                                                {Math.round(sc)}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1rem' }}>
+                                No VPN endpoints discovered
+                            </div>
+                        )}
+                    </div>
+
+                    {/* API / JWT Findings */}
+                    <div style={cardStyle}>
+                        <div style={cardHeader}>🔑 API / JWT FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— OAuth / mTLS</span></div>
+                        {data.apiFindings && data.apiFindings.length > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                {data.apiFindings.map((api, i) => {
+                                    const sc = api.score ?? 0;
+                                    const clr = sc >= 80 ? '#00ff94' : sc >= 60 ? '#f59e0b' : sc >= 40 ? '#f97316' : '#ef4444';
+                                    return (
+                                        <div key={i} style={{
+                                            padding: '0.6rem',
+                                            background: 'var(--bg-main)',
+                                            borderRadius: '8px',
+                                        }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: 500 }}>
+                                                    {api.hostname}
+                                                </div>
+                                                <div style={{ 
+                                                    fontSize: '1.1rem', fontWeight: 700, color: clr,
+                                                    fontFamily: 'var(--font-mono)',
+                                                }}>
+                                                    {Math.round(sc)}
+                                                </div>
+                                            </div>
+                                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '0.2rem' }}>
+                                                {api.jwt_algorithm ? `JWT: ${api.jwt_algorithm}` : ''}
+                                                {api.oauth_signing_algs?.length > 0 ? ` · OAuth: ${api.oauth_signing_algs.join(', ')}` : ''}
+                                                {api.aa_framework ? ' · 🇮🇳 AA Framework' : ''}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1rem' }}>
+                                No API endpoints discovered
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
 
             {/* Action Buttons */}
             <div style={{ 

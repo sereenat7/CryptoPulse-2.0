@@ -28,11 +28,15 @@ from scanner.discovery import (
 from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint
 from scanner.qms_engine import (
     calculate_endpoint_qms, calculate_bank_qms, calculate_ecosystem_qms,
-    calculate_confidentiality_horizon, get_threat_attribution, get_tier, get_tier_label
+    calculate_confidentiality_horizon, get_threat_attribution, get_tier, get_tier_label,
+    calculate_confidence_interval, calculate_vpn_qms, calculate_api_qms,
+    get_migration_band, JWT_ALGORITHM_RISK
 )
 from scanner.cbom_generator import generate_cbom
 from scanner.osint_enrichment import enrich_domain as osint_enrich_domain
 from scanner.pdf_generator import generate_pdf_report
+from scanner.vpn_scanner import discover_vpn_endpoints, scan_vpn_endpoints_batch
+from scanner.api_scanner import discover_api_endpoints, scan_api_endpoints_batch
 
 # Database (optional — falls back to in-memory if Supabase not configured)
 from db.supabase_client import (
@@ -629,36 +633,144 @@ async def real_scan_pipeline(scan_id: str, domain: str):
 
         vendor_success = sum(1 for vr in vendor_tls_raw if not vr.get("error"))
         step += 1
-        yield emit(step, f"[ECOSYSTEM] {vendor_success} vendor TLS handshakes captured", 75)
+        yield emit(step, f"[ECOSYSTEM] {vendor_success} vendor TLS handshakes captured", 68)
         await asyncio.sleep(0.3)
 
     # ═══════════════════════════════════════════════════════════════
-    # LAYER 5: QMS Calculation + CBOM Generation
+    # LAYER 5: VPN Discovery & Scanning
     # ═══════════════════════════════════════════════════════════════
     step += 1
-    yield emit(step, "[QMS] Calculating Quantum Migration Score from real TLS data", 80)
+    yield emit(step, f"[VPN] Discovering VPN endpoints (IKE/SSL-VPN) for {domain}", 70)
+    await asyncio.sleep(0.3)
+
+    vpn_results = []
+    shodan_key = INTEGRATION_SETTINGS.get("shodan_api_key", os.getenv("SHODAN_API_KEY", ""))
+    try:
+        vpn_endpoints = await discover_vpn_endpoints(domain, subdomains, shodan_key)
+        if vpn_endpoints:
+            step += 1
+            yield emit(step, f"[VPN] Found {len(vpn_endpoints)} VPN candidates — scanning", 72)
+            vpn_results = await scan_vpn_endpoints_batch(vpn_endpoints[:10], max_concurrent=2)
+            vpn_success = [v for v in vpn_results if not v.get("error")]
+            step += 1
+            yield emit(step, f"[VPN] {len(vpn_success)} VPN endpoints scanned — "
+                        f"{sum(1 for v in vpn_success if v.get('ike_version'))} IKE, "
+                        f"{sum(1 for v in vpn_success if v.get('type') == 'ssl-vpn')} SSL-VPN", 74)
+        else:
+            step += 1
+            yield emit(step, f"[VPN] No VPN endpoints discovered for {domain}", 74)
+    except Exception as e:
+        logger.warning(f"[VPN] VPN scan failed: {e}")
+        step += 1
+        yield emit(step, f"[VPN] VPN scan skipped: {str(e)[:60]}", 74)
+    await asyncio.sleep(0.3)
+
+    # ═══════════════════════════════════════════════════════════════
+    # LAYER 6: API/JWT/OAuth Discovery & Scanning
+    # ═══════════════════════════════════════════════════════════════
+    step += 1
+    yield emit(step, f"[API] Discovering API endpoints (OAuth/JWT/mTLS) for {domain}", 76)
+    await asyncio.sleep(0.3)
+
+    api_results = []
+    try:
+        api_endpoints = await discover_api_endpoints(domain, subdomains)
+        if api_endpoints:
+            step += 1
+            yield emit(step, f"[API] Found {len(api_endpoints)} API candidates — scanning JWT/OAuth", 78)
+            api_results = await scan_api_endpoints_batch(api_endpoints[:10], max_concurrent=2)
+            jwt_found = [a for a in api_results if a.get("jwt_algorithm")]
+            oauth_found = [a for a in api_results if a.get("oauth_signing_algs")]
+            step += 1
+            yield emit(step, f"[API] {len(jwt_found)} JWT algorithms detected, "
+                        f"{len(oauth_found)} OAuth configs found", 80)
+        else:
+            step += 1
+            yield emit(step, f"[API] No API endpoints discovered for {domain}", 80)
+    except Exception as e:
+        logger.warning(f"[API] API scan failed: {e}")
+        step += 1
+        yield emit(step, f"[API] API scan skipped: {str(e)[:60]}", 80)
+    await asyncio.sleep(0.3)
+
+    # ═══════════════════════════════════════════════════════════════
+    # LAYER 7: QMS Calculation (6-Layer Research-Backed)
+    # ═══════════════════════════════════════════════════════════════
+    step += 1
+    yield emit(step, "[QMS] Calculating 6-layer Quantum Migration Score from real data", 82)
     await asyncio.sleep(0.3)
 
     # Bank QMS — from the target domain's own endpoints
     bank_qms_data = calculate_bank_qms(tls_results)
 
     step += 1
-    yield emit(step, f"[QMS] Bank QMS: {bank_qms_data['score']}/100 — {bank_qms_data['tier']}", 84)
+    yield emit(step, f"[QMS] Bank QMS: {bank_qms_data['score']}/100 — {get_tier_label(bank_qms_data['tier'])} "
+                f"({bank_qms_data.get('migration_band', {}).get('migration_time', '')})", 84)
     await asyncio.sleep(0.3)
 
-    # Ecosystem QMS — from vendor endpoints
-    ecosystem_qms_data = calculate_ecosystem_qms(vendor_tls_results)
+    # Ecosystem QMS — BIS penalty model
+    ecosystem_qms_data = calculate_ecosystem_qms(
+        vendor_tls_results, 
+        bank_qms=bank_qms_data["score"]
+    )
 
     step += 1
-    yield emit(step, f"[QMS] Ecosystem QMS: {ecosystem_qms_data['score']}/100 — {ecosystem_qms_data['tier']}", 88)
+    penalty = ecosystem_qms_data.get("penalty", 0)
+    yield emit(step, f"[QMS] Ecosystem QMS: {ecosystem_qms_data['score']}/100 "
+                f"(penalty: -{penalty} from {ecosystem_qms_data['vendor_count']} vendors)", 86)
     await asyncio.sleep(0.3)
 
-    # Confidentiality Horizon
-    conf_horizon = calculate_confidentiality_horizon(ecosystem_qms_data["score"])
+    # Confidentiality Horizon — Mosca's Theorem per data class
+    conf_horizon = calculate_confidentiality_horizon(
+        bank_qms_data["score"],
+        ecosystem_qms=ecosystem_qms_data["score"]
+    )
 
     step += 1
-    yield emit(step, f"[QMS] HNDL Status: {conf_horizon['hndl_status']} | CRQC estimate: {conf_horizon['crqc_estimate']}", 90)
+    at_risk_classes = [k for k, v in conf_horizon["horizon"].items() if v["status"] in ("CRITICAL", "WARNING")]
+    yield emit(step, f"[MOSCA] HNDL: {conf_horizon['hndl_status']} | CRQC: {conf_horizon['crqc_estimate']} | "
+                f"{len(at_risk_classes)} data classes at risk", 88)
     await asyncio.sleep(0.3)
+
+    # Confidence interval
+    data_sources = 1  # CT logs
+    if vpn_results:
+        data_sources += 1
+    if api_results:
+        data_sources += 1
+    if vendor_tls_results:
+        data_sources += 1
+    confidence = calculate_confidence_interval(
+        endpoint_count=len(successful_tls) + len(vpn_results) + len(api_results),
+        data_source_count=data_sources,
+        scan_age_days=0,
+    )
+
+    step += 1
+    yield emit(step, f"[CONFIDENCE] {confidence['level']} confidence ({confidence['display']} points) — "
+                f"{confidence['endpoint_count']} endpoints, {confidence['data_source_count']} sources", 90)
+    await asyncio.sleep(0.3)
+
+    # VPN QMS scoring
+    vpn_qms_results = []
+    for vr in vpn_results:
+        if not vr.get("error"):
+            vpn_qms = calculate_vpn_qms(vr)
+            vpn_qms["hostname"] = vr.get("hostname", "")
+            vpn_qms["type"] = vr.get("type", "unknown")
+            vpn_qms["product"] = vr.get("product", "")
+            vpn_qms_results.append(vpn_qms)
+
+    # API QMS scoring
+    api_qms_results = []
+    for ar in api_results:
+        if not ar.get("error"):
+            api_qms = calculate_api_qms(ar)
+            api_qms["hostname"] = ar.get("hostname", "")
+            api_qms["jwt_algorithm"] = ar.get("jwt_algorithm", "")
+            api_qms["oauth_signing_algs"] = ar.get("oauth_signing_algs", [])
+            api_qms["aa_framework"] = ar.get("aa_framework", False)
+            api_qms_results.append(api_qms)
 
     # Threat attribution
     threat_attributions = []
@@ -745,16 +857,26 @@ async def real_scan_pipeline(scan_id: str, domain: str):
             "threatActors": [t["actor"] for t in threats] if threats else [],
         })
 
+    # Migration band for the overall score
+    overall_migration = get_migration_band(bank_qms_data["score"])
+
     results = {
         "scanId": scan_id,
         "domain": domain,
         "scanDate": datetime.now(timezone.utc).isoformat(),
+        # ── Scores ──
         "bankQms": bank_qms_data["score"],
         "ecosystemQms": ecosystem_qms_data["score"],
         "tier": bank_qms_data["tier"],
         "tierLabel": bank_qms_data.get("tier_label", ""),
         "ecosystemTier": ecosystem_qms_data["tier"],
         "ecosystemTierLabel": ecosystem_qms_data.get("tier_label", ""),
+        # ── 6-Layer Breakdown ──
+        "layersSummary": bank_qms_data.get("layers_summary", {}),
+        "migrationBand": overall_migration,
+        # ── Confidence ──
+        "confidence": confidence,
+        # ── Endpoints ──
         "endpoints": {
             "total": len(tls_results),
             "successful": len(successful_tls),
@@ -763,14 +885,28 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         },
         "tlsVersions": tls_version_pcts,
         "keyAlgorithms": key_algo_pcts,
+        # ── Ecosystem ──
         "vendors": vendors_list,
         "vendorCount": len(vendor_data),
+        "ecosystemPenalty": ecosystem_qms_data.get("penalty", 0),
+        "ecosystemPenaltyFormula": ecosystem_qms_data.get("penalty_formula", ""),
+        # ── VPN Findings ──
+        "vpnFindings": vpn_qms_results,
+        "vpnEndpointCount": len(vpn_results),
+        # ── API/JWT Findings ──
+        "apiFindings": api_qms_results,
+        "apiEndpointCount": len(api_results),
+        # ── Confidentiality Horizon (Mosca per data class) ──
         "confidentialityHorizon": conf_horizon.get("horizon", {}),
         "hndlStatus": conf_horizon.get("hndl_status", "UNKNOWN"),
         "crqcEstimate": conf_horizon.get("crqc_estimate", "2032-2035"),
-        "threatAttributions": threat_attributions[:5],  # Top 5
+        "moscaPerDataClass": conf_horizon.get("per_data_class", {}),
+        # ── Threats ──
+        "threatAttributions": threat_attributions[:5],
         "deprecatedFeatures": list(set(all_deprecated)),
+        # ── Detailed breakdowns ──
         "bankQmsBreakdown": bank_qms_data.get("breakdown", {}),
+        "bankQmsFactors": bank_qms_data.get("factors", {}),
         "ecosystemQmsBreakdown": ecosystem_qms_data,
         "source": "real_scan",
     }
@@ -1162,11 +1298,14 @@ async def quick_scan(domain: str):
 
     tls_result["category"] = "web"
     endpoint_qms = calculate_endpoint_qms(tls_result)
+    migration = get_migration_band(endpoint_qms["score"])
 
     return {
         "domain": domain,
         "bankQms": endpoint_qms["score"],
         "tier": endpoint_qms["tier"],
+        "tierLabel": endpoint_qms.get("tier_label", ""),
+        "migrationBand": migration,
         "tlsVersion": tls_result.get("tls_version"),
         "cipherSuite": tls_result.get("cipher_suite"),
         "keyAlgorithm": f"{tls_result['key_info']['algorithm']}-{tls_result['key_info']['size']}" if tls_result.get("key_info") else "Unknown",
@@ -1177,6 +1316,7 @@ async def quick_scan(domain: str):
         },
         "deprecatedFeatures": tls_result.get("deprecated_features", []),
         "qmsBreakdown": endpoint_qms.get("factors", {}),
+        "layersSummary": endpoint_qms.get("layers", {}),
         "source": "real_tls_handshake",
     }
 
