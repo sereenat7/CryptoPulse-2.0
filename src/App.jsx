@@ -1,25 +1,44 @@
 import { Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
-import Landing from './pages/Landing';
+
+// Citizen Portal Pages
+import CitizenHome from './pages/CitizenHome';
+import BankVerdict from './pages/BankVerdict';
+import Leaderboard from './pages/Leaderboard';
+
+// Enterprise Portal Pages
+import Enterprise from './pages/Enterprise';
 import Scanning from './pages/Scanning';
 import Results from './pages/Results';
 import EcosystemGraph from './pages/EcosystemGraph';
 import Reports from './pages/Reports';
 
+// Other Pages
+import Pricing from './pages/Pricing';
+import Methodology from './pages/Methodology';
+
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Layout />}>
-        <Route index element={<Landing />} />
-        <Route path="scan/:domain" element={<Scanning />} />
-        <Route path="results/:domain" element={<Results />} />
-        <Route path="ecosystem/:domain" element={<EcosystemGraph />} />
-        <Route path="reports/:domain" element={<Reports />} />
-
-        {/* Placeholder Routes */}
-        <Route path="about" element={<div className="container" style={{ padding: '4rem 0' }}><h2 style={{ color: 'white' }}>About</h2><p style={{ color: 'var(--text-secondary)' }}>CryptoPulse detects post-quantum migration complexity and ecosystem risks.</p></div>} />
-        <Route path="docs" element={<div className="container" style={{ padding: '4rem 0' }}><h2 style={{ color: 'white' }}>Docs</h2><p style={{ color: 'var(--text-secondary)' }}>QMS methodology explained.</p></div>} />
-        <Route path="api" element={<div className="container" style={{ padding: '4rem 0' }}><h2 style={{ color: 'white' }}>API</h2><p style={{ color: 'var(--text-secondary)' }}>For developer evaluators.</p></div>} />
+        {/* CITIZEN PORTAL (PUBLIC) */}
+        <Route index element={<CitizenHome />} />
+        <Route path="check/:bankId" element={<BankVerdict />} />
+        <Route path="leaderboard" element={<Leaderboard />} />
+        
+        {/* ENTERPRISE PORTAL (PUBLIC) */}
+        <Route path="enterprise" element={<Enterprise />} />
+        <Route path="scan/:scanId" element={<Scanning />} />
+        <Route path="results/:scanId" element={<Results />} />
+        <Route path="ecosystem/:scanId" element={<EcosystemGraph />} />
+        <Route path="reports/:scanId" element={<Reports />} />
+        
+        {/* OTHER PUBLIC PAGES */}
+        <Route path="pricing" element={<Pricing />} />
+        <Route path="methodology" element={<Methodology />} />
+        
+        {/* DASHBOARD (AUTH REQUIRED - Future) */}
+        <Route path="dashboard" element={<div className="container" style={{ padding: '4rem 0' }}><h2 style={{ color: 'white' }}>CISO Dashboard</h2><p style={{ color: 'var(--text-secondary)' }}>Sign in required. Coming soon.</p></div>} />
       </Route>
     </Routes>
   );
