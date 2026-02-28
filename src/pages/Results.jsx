@@ -1,39 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { fetchTierConfig, getTierConfig, getTierFromQms, getTierDisplay, getTierColor, getStatusDisplay } from '../tierConfig';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
-const TIER_CONFIG = {
-    'migration-ready': { color: '#00ff94', label: 'Migration-Ready', bg: 'rgba(0, 255, 148, 0.1)', icon: '✅' },
-    'moderate':        { color: '#f59e0b', label: 'Migration-Possible', bg: 'rgba(245, 158, 11, 0.1)', icon: '🟡' },
-    'challenging':     { color: '#f97316', label: 'Migration-Challenging', bg: 'rgba(249, 115, 22, 0.1)', icon: '🟠' },
-    'at-risk':         { color: '#ef4444', label: 'Migration-At-Risk', bg: 'rgba(239, 68, 68, 0.1)', icon: '🔴' },
-    'critical':        { color: '#dc2626', label: 'Critical', bg: 'rgba(220, 38, 38, 0.1)', icon: '⛔' },
-};
-
-const LAYER_LABELS = {
-    protocol_security: 'Protocol Security',
-    algorithm_strength: 'Algorithm Strength',
-    certificate_lifecycle: 'Certificate Lifecycle',
-    cipher_hygiene: 'Cipher Hygiene',
-    crypto_agility: 'Crypto Agility',
-    pqc_adoption: 'PQC Adoption',
-};
-
-const STATUS_CONFIG = {
-    CRITICAL: { color: '#dc2626', icon: '⛔', bg: 'rgba(220,38,38,0.1)' },
-    WARNING:  { color: '#f97316', icon: '⚠️', bg: 'rgba(249,115,22,0.1)' },
-    SAFE:     { color: '#00ff94', icon: '✅', bg: 'rgba(0,255,148,0.1)' },
-    UNKNOWN:  { color: '#6b7280', icon: '❓', bg: 'rgba(107,114,128,0.1)' },
-};
-
-function getTier(qms) {
-    if (qms >= 80) return 'migration-ready';
-    if (qms >= 60) return 'moderate';
-    if (qms >= 40) return 'challenging';
-    if (qms >= 20) return 'at-risk';
-    return 'critical';
-}
+function getTier(qms) { return getTierFromQms(qms); }
 
 /* ── Shared card style ── */
 const cardStyle = {
@@ -61,7 +32,8 @@ export default function Results() {
     const domain = searchParams.get('domain') || 'example.com';
 
     useEffect(() => {
-        // Fetch REAL results from backend
+        // Load tier config from backend and fetch results
+        fetchTierConfig();
         const fetchResults = async () => {
             try {
                 const response = await fetch(`${API_BASE}/api/results/${scanId}`);
@@ -104,8 +76,9 @@ export default function Results() {
 
     const bankTier = getTier(data.bankQms);
     const ecosystemTier = getTier(data.ecosystemQms);
-    const bankTierConfig = TIER_CONFIG[bankTier];
-    const ecosystemTierConfig = TIER_CONFIG[ecosystemTier];
+    const bankTierConfig = getTierDisplay(bankTier);
+    const ecosystemTierConfig = getTierDisplay(ecosystemTier);
+    const cfg = getTierConfig();
 
     return (
         <div className="container" style={{ padding: '2rem 24px 4rem' }}>
@@ -318,28 +291,28 @@ export default function Results() {
                     <div style={cardHeader}>CONFIDENTIALITY HORIZON <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— MOSCA'S THEOREM</span></div>
                     
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        {[
-                            { label: 'Loan Signatures', key: 'loanSignatures', shelf: '20yr' },
-                            { label: 'KYC Documents', key: 'kycDocuments', shelf: '7yr' },
-                            { label: 'Transaction Records', key: 'transactionRecords', shelf: '7yr' },
-                            { label: 'UPI Transactions', key: 'upiTransactions', shelf: '7yr' },
-                            { label: 'Audit Logs', key: 'auditLogs', shelf: '7yr' },
-                            { label: 'Session Keys', key: 'sessionKeys', shelf: '0yr' },
-                        ].map(item => {
-                            const horizon = data.confidentialityHorizon?.[item.key] || data.moscaPerDataClass?.[item.key];
+                        {Object.entries(cfg.dataClasses || {
+                            loanSignatures: { label: 'Loan Signatures', shelf_life_years: 20 },
+                            kycDocuments: { label: 'KYC Documents', shelf_life_years: 7 },
+                            transactionRecords: { label: 'Transaction Records', shelf_life_years: 7 },
+                            upiTransactions: { label: 'UPI Transactions', shelf_life_years: 7 },
+                            auditLogs: { label: 'Audit Logs', shelf_life_years: 7 },
+                            sessionKeys: { label: 'Session Keys', shelf_life_years: 0 },
+                        }).map(([key, dcInfo]) => {
+                            const horizon = data.confidentialityHorizon?.[key] || data.moscaPerDataClass?.[key];
                             const status = horizon?.status || (horizon === 'SAFE' ? 'SAFE' : 'UNKNOWN');
-                            const sc = STATUS_CONFIG[status] || STATUS_CONFIG.UNKNOWN;
+                            const sc = getStatusDisplay(status);
                             const displayYear = horizon?.year || horizon || '—';
                             
                             return (
                                 <div 
-                                    key={item.key}
+                                    key={key}
                                     style={{
                                         display: 'flex',
                                         justifyContent: 'space-between',
                                         alignItems: 'center',
                                         padding: '0.5rem 0.75rem',
-                                        background: sc.bg,
+                                        background: `${sc.color}18`,
                                         borderRadius: '6px',
                                     }}
                                 >
@@ -350,8 +323,8 @@ export default function Results() {
                                         alignItems: 'center',
                                         gap: '0.4rem'
                                     }}>
-                                        {sc.icon} {item.label}
-                                        <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>({item.shelf})</span>
+                                        {sc.icon} {dcInfo.label}
+                                        <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>({dcInfo.shelf_life_years}yr)</span>
                                     </span>
                                     <span style={{ 
                                         color: sc.color,
@@ -442,12 +415,13 @@ export default function Results() {
                 <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
                     <div style={cardHeader}>6-LAYER SCORING BREAKDOWN <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— NIST IR 8547 / BIS / RBI</span></div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem' }}>
-                        {Object.entries(LAYER_LABELS).map(([key, label]) => {
-                            const val = data.layersSummary[key];
-                            if (val === undefined) return null;
+                        {Object.entries(data.layersSummary).map(([key, val]) => {
+                            const layerInfo = cfg.layers?.[key];
+                            const label = layerInfo?.label || key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                            const weightPct = layerInfo?.weight_pct ?? (typeof val === 'object' ? val.weight ?? '—' : '—');
                             const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
                             const pct = Math.min(100, Math.max(0, score));
-                            const clr = pct >= 80 ? '#00ff94' : pct >= 60 ? '#f59e0b' : pct >= 40 ? '#f97316' : '#ef4444';
+                            const clr = getTierColor(pct);
                             return (
                                 <div key={key} style={{ 
                                     padding: '0.75rem', 
@@ -456,7 +430,7 @@ export default function Results() {
                                     textAlign: 'center',
                                 }}>
                                     <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontFamily: 'var(--font-mono)' }}>
-                                        {label} ({typeof val === 'object' ? val.weight ?? '—' : '—'}%)
+                                        {label} ({weightPct}%)
                                     </div>
                                     <div style={{ fontSize: '1.5rem', fontWeight: 700, color: clr }}>
                                         {Math.round(score)}
@@ -487,7 +461,7 @@ export default function Results() {
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 {data.vpnFindings.map((vpn, i) => {
                                     const sc = vpn.score ?? 0;
-                                    const clr = sc >= 80 ? '#00ff94' : sc >= 60 ? '#f59e0b' : sc >= 40 ? '#f97316' : '#ef4444';
+                                    const clr = getTierColor(sc);
                                     return (
                                         <div key={i} style={{
                                             padding: '0.6rem',
@@ -529,7 +503,7 @@ export default function Results() {
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 {data.apiFindings.map((api, i) => {
                                     const sc = api.score ?? 0;
-                                    const clr = sc >= 80 ? '#00ff94' : sc >= 60 ? '#f59e0b' : sc >= 40 ? '#f97316' : '#ef4444';
+                                    const clr = getTierColor(sc);
                                     return (
                                         <div key={i} style={{
                                             padding: '0.6rem',

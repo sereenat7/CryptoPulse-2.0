@@ -1,5 +1,6 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
+import { fetchTierConfig, getTierFromQms, getTierDisplay, getTierColor, getTierLabel } from '../tierConfig';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -17,14 +18,6 @@ const ROLE_COLORS = {
 function getVendorIcon(role) {
   const icons = { bank: '🏦', payment: '💳', cdn: '🌐', vendor: '🔧', ca: '🔒', dns: '📡', hosting: '☁️', unknown: '⚙️' };
   return icons[role] || icons.unknown;
-}
-
-function getTierColor(qms) {
-  if (qms === null || qms === undefined) return '#6b7280';
-  if (qms >= 80) return '#00ff94';
-  if (qms >= 60) return '#f59e0b';
-  if (qms >= 40) return '#f97316';
-  return '#ef4444';
 }
 
 export default function EcosystemGraph() {
@@ -52,6 +45,7 @@ export default function EcosystemGraph() {
       }
     };
     fetchData();
+    fetchTierConfig();
   }, [scanId]);
 
   if (loading) {
@@ -257,7 +251,7 @@ export default function EcosystemGraph() {
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
                       <span style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: '10px', color: getTierColor(v.qms), background: `${getTierColor(v.qms)}18` }}>
-                        {v.tier || (v.qms !== null ? (v.qms >= 80 ? 'Ready' : v.qms >= 60 ? 'Moderate' : v.qms >= 40 ? 'Challenging' : 'At-Risk') : '—')}
+                        {v.tier || (v.qms !== null ? getTierLabel(v.qms) : '—')}
                       </span>
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>

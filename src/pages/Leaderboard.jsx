@@ -1,36 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { fetchTierConfig, getTierFromQms, getTierDisplay, getTierColor } from '../tierConfig';
 
 const API_BASE = 'http://127.0.0.1:8000';
-
-const TIER_COLORS = {
-  'migration-ready': '#00ff94',
-  'moderate': '#f59e0b',
-  'challenging': '#f97316',
-  'at-risk': '#ef4444',
-  'critical': '#dc2626',
-  'pending': '#6b7280',
-  'unknown': '#6b7280',
-};
-
-const TIER_LABELS = {
-  'migration-ready': 'Migration-Ready',
-  'moderate': 'Moderate',
-  'challenging': 'Challenging',
-  'at-risk': 'At Risk',
-  'critical': 'Critical',
-  'pending': 'Not Scanned',
-  'unknown': 'Unknown',
-};
-
-function getTierFromQms(qms) {
-  if (qms === null || qms === undefined) return 'pending';
-  if (qms >= 80) return 'migration-ready';
-  if (qms >= 60) return 'moderate';
-  if (qms >= 40) return 'challenging';
-  if (qms >= 20) return 'at-risk';
-  return 'critical';
-}
 
 export default function Leaderboard() {
   const [banks, setBanks] = useState([]);
@@ -58,6 +30,7 @@ export default function Leaderboard() {
       }
     };
     fetchBanks();
+    fetchTierConfig();
   }, []);
 
   const scannedBanks = banks.filter(b => b.bankQms !== null && b.bankQms !== undefined);
@@ -147,7 +120,7 @@ export default function Leaderboard() {
           <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Scanned</div>
         </div>
         <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '2rem', fontWeight: 700, color: avgQms >= 60 ? '#00ff94' : '#f59e0b' }}>{avgQms}</div>
+          <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgQms) }}>{avgQms}</div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Avg QMS</div>
         </div>
       </div>
@@ -198,6 +171,7 @@ export default function Leaderboard() {
               const qms = bank.bankQms;
               const tier = bank.tier && bank.tier !== 'pending' ? bank.tier : getTierFromQms(qms);
               const isScanned = qms !== null && qms !== undefined;
+              const td = getTierDisplay(tier);
               return (
                 <tr key={bank.id} style={{ borderBottom: '1px solid var(--border-color)', transition: 'background 0.15s' }}
                   onMouseEnter={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.04)'}
@@ -213,7 +187,7 @@ export default function Leaderboard() {
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center' }}>
                     {isScanned ? (
-                      <span style={{ color: TIER_COLORS[tier], fontWeight: 700, fontSize: '1.1rem' }}>{qms}</span>
+                      <span style={{ color: td.color, fontWeight: 700, fontSize: '1.1rem' }}>{qms}</span>
                     ) : (
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>—</span>
                     )}
@@ -224,9 +198,9 @@ export default function Leaderboard() {
                   <td style={{ ...tdStyle, textAlign: 'center' }}>
                     <span style={{
                       padding: '3px 10px', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 600,
-                      color: TIER_COLORS[tier], background: `${TIER_COLORS[tier]}18`, border: `1px solid ${TIER_COLORS[tier]}30`
+                      color: td.color, background: `${td.color}18`, border: `1px solid ${td.color}30`
                     }}>
-                      {TIER_LABELS[tier]}
+                      {td.label}
                     </span>
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>

@@ -1,26 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { fetchTierConfig, getTierFromQms, getTierDisplay } from '../tierConfig';
 
 const API_BASE = 'http://127.0.0.1:8000';
-
-const TIER_CONFIG = {
-  'migration-ready': { color: '#00ff94', label: '🟢 Migration-Ready', bg: 'rgba(0, 255, 148, 0.1)' },
-  'moderate': { color: '#f59e0b', label: '🟡 Moderate', bg: 'rgba(245, 158, 11, 0.1)' },
-  'challenging': { color: '#f97316', label: '🟠 Challenging', bg: 'rgba(249, 115, 22, 0.1)' },
-  'at-risk': { color: '#ef4444', label: '🔴 At Risk', bg: 'rgba(239, 68, 68, 0.1)' },
-  'critical': { color: '#dc2626', label: '⛔ Critical', bg: 'rgba(220, 38, 38, 0.1)' },
-  'pending': { color: '#6b7280', label: '⏳ Pending', bg: 'rgba(107, 114, 128, 0.1)' },
-  'unknown': { color: '#6b7280', label: '⏳ Pending', bg: 'rgba(107, 114, 128, 0.1)' },
-};
-
-function getTierFromQms(qms) {
-  if (qms === null || qms === undefined) return 'pending';
-  if (qms >= 80) return 'migration-ready';
-  if (qms >= 60) return 'moderate';
-  if (qms >= 40) return 'challenging';
-  if (qms >= 20) return 'at-risk';
-  return 'critical';
-}
 
 export default function CitizenHome() {
   const [selectedBank, setSelectedBank] = useState('');
@@ -48,6 +30,7 @@ export default function CitizenHome() {
       }
     };
     fetchBanks();
+    fetchTierConfig();
   }, []);
 
   const handleBankSelect = (bankId) => {
@@ -103,7 +86,7 @@ export default function CitizenHome() {
             }}>
               {banks.map(bank => {
                 const tier = bank.tier && bank.tier !== 'pending' ? bank.tier : getTierFromQms(bank.bankQms);
-                const tierCfg = TIER_CONFIG[tier] || TIER_CONFIG.pending;
+                const tierCfg = getTierDisplay(tier);
                 return (
                   <div key={bank.id} onClick={() => handleBankSelect(bank.id)} style={{
                     padding: '0.875rem 1.5rem', cursor: 'pointer', display: 'flex',
@@ -148,7 +131,7 @@ export default function CitizenHome() {
         <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', overflow: 'hidden' }}>
           {leaderboardBanks.length > 0 ? leaderboardBanks.map((bank, index) => {
             const tier = bank.tier && bank.tier !== 'pending' ? bank.tier : getTierFromQms(bank.bankQms);
-            const tierCfg = TIER_CONFIG[tier] || TIER_CONFIG.pending;
+            const tierCfg = getTierDisplay(tier);
             return (
               <div key={bank.id} onClick={() => handleBankSelect(bank.id)} style={{
                 padding: '1rem 1.5rem', display: 'grid', gridTemplateColumns: '40px 1fr auto auto',

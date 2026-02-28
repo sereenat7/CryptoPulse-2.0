@@ -1,25 +1,9 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { fetchTierConfig, getTierConfig, getTierFromQms, getTierDisplay, getTierColor, getTierLabel } from '../tierConfig';
 
 const API_BASE = 'http://127.0.0.1:8000';
-
-function getTierColor(qms) {
-  if (qms === null || qms === undefined) return '#6b7280';
-  if (qms >= 80) return '#00ff94';
-  if (qms >= 60) return '#f59e0b';
-  if (qms >= 40) return '#f97316';
-  return '#ef4444';
-}
-
-function getTierLabel(qms) {
-  if (qms === null || qms === undefined) return 'Unknown';
-  if (qms >= 80) return 'Migration-Ready';
-  if (qms >= 60) return 'Moderate';
-  if (qms >= 40) return 'Challenging';
-  if (qms >= 20) return 'At Risk';
-  return 'Critical';
-}
 
 export default function Reports() {
   const { scanId } = useParams();
@@ -57,6 +41,7 @@ export default function Reports() {
       }
     };
     fetchData();
+    fetchTierConfig();
   }, [scanId]);
 
   if (loading) {
@@ -79,6 +64,7 @@ export default function Reports() {
 
   const domain = results?.scanMeta?.domain || results?.domain || scanId;
   const bankQms = results?.bankQms ?? null;
+  const bankTier = getTierFromQms(bankQms);
   const ecosystemQms = results?.ecosystemQms ?? null;
   const tlsVersion = results?.tlsVersion || '—';
   const keyInfo = results?.keyInfo || {};
@@ -272,13 +258,13 @@ export default function Reports() {
               <p style={{ marginBottom: '1rem' }}>
                 The organization scored <strong style={{ color: getTierColor(bankQms) }}>{bankQms ?? '—'}/100</strong> on the
                 Quantum Migration Score (QMS), placing it in the <strong style={{ color: getTierColor(bankQms) }}>{getTierLabel(bankQms)}</strong> tier.
-                {bankQms !== null && bankQms >= 80
-                  ? ' This indicates strong readiness for post-quantum cryptography migration.'
-                  : bankQms !== null && bankQms >= 60
-                    ? ' Moderate work is needed to prepare for quantum-safe migration.'
-                    : bankQms !== null
-                      ? ' Significant infrastructure changes are needed before quantum threats materialize.'
-                      : ''}
+                {bankQms !== null
+                  ? (['migration-ready', 'leader', 'advanced'].includes(bankTier)
+                    ? ' This indicates strong readiness for post-quantum cryptography migration.'
+                    : bankTier === 'moderate'
+                      ? ' Moderate work is needed to prepare for quantum-safe migration.'
+                      : ' Significant infrastructure changes are needed before quantum threats materialize.')
+                  : ''}
               </p>
               <p style={{ marginBottom: '1rem' }}>
                 TLS configuration uses <strong>{tlsVersion}</strong> with <strong>{keyInfo.algorithm || '—'}-{keyInfo.size || '—'}</strong> keys
@@ -331,21 +317,17 @@ export default function Reports() {
           <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
             <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1rem', color: 'var(--text-primary)' }}>QMS Factor Breakdown</h2>
             <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-              Weighted across 5 factors. Higher = more quantum-ready.
+              Weighted across {Object.keys(results?.layersSummary || getTierConfig().layers || {}).length} layers. Higher = more quantum-ready.
             </div>
-            {[
-              { name: 'TLS Version', weight: '25%', desc: 'TLS 1.3 = 25, 1.2 = 15, older = 0' },
-              { name: 'Key Exchange', weight: '25%', desc: 'ECDHE/DHE = 25, static = 10, none = 0' },
-              { name: 'Public Key Algo', weight: '20%', desc: 'ECDSA-384 = 20, ECDSA-256 = 18, RSA-4096 = 15' },
-              { name: 'Cert Rotation', weight: '15%', desc: 'Based on certificate validity period' },
-              { name: 'Cipher Hygiene', weight: '15%', desc: 'AES-256-GCM preferred, deductions for weak ciphers' },
-            ].map(f => (
-              <div key={f.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0', borderBottom: '1px solid var(--border-color)' }}>
+            {(results?.layersSummary ? Object.entries(results.layersSummary) : Object.entries(getTierConfig().layers || {})).map(([key, f]) => (
+              <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0', borderBottom: '1px solid var(--border-color)' }}>
                 <div>
-                  <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{f.name}</span>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: '0.5rem' }}>({f.weight})</span>
+                  <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{f.label || key}</span>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: '0.5rem' }}>({f.weight ? `${Math.round(f.weight * 100)}%` : `${f.weight_pct || '—'}%`})</span>
                 </div>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', maxWidth: '300px', textAlign: 'right' }}>{f.desc}</span>
+                <span style={{ color: f.score != null ? 'var(--accent-cyan)' : 'var(--text-muted)', fontSize: '0.9rem', fontWeight: f.score != null ? 600 : 400 }}>
+                  {f.score != null ? f.score : '—'}
+                </span>
               </div>
             ))}
           </div>
@@ -442,11 +424,11 @@ export default function Reports() {
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <RegBlock title="NIST IR 8547" status={bankQms >= 60 ? 'partial' : 'non-compliant'}
+                <RegBlock title="NIST IR 8547" status={['migration-ready', 'advanced', 'leader', 'moderate'].includes(bankTier) ? 'partial' : 'non-compliant'}
                   desc="Transition to Post-Quantum Cryptography Standards. Organizations must inventory cryptographic assets and create migration plans." />
-                <RegBlock title="India NQM (Feb 2026)" status={bankQms >= 70 ? 'on-track' : 'at-risk'}
+                <RegBlock title="India NQM (Feb 2026)" status={['migration-ready', 'advanced', 'leader'].includes(bankTier) ? 'on-track' : 'at-risk'}
                   desc="National Quantum Mission mandates quantum-safe encryption for critical financial infrastructure by 2026." />
-                <RegBlock title="RBI Master Directions" status={bankQms >= 50 ? 'partial' : 'non-compliant'}
+                <RegBlock title="RBI Master Directions" status={bankTier !== 'critical' && bankTier !== 'at-risk' ? 'partial' : 'non-compliant'}
                   desc="RBI cyber security framework requires banks to implement controls against emerging cryptographic threats." />
                 <RegBlock title="SEBI Circular" status="monitoring"
                   desc="Securities market infrastructure operators must maintain cryptographic resilience. Quantum readiness guidelines pending." />

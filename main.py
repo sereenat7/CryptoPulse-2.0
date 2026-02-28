@@ -224,6 +224,107 @@ def responsible_scanning():
 
 
 # ============================================================================
+# TIER CONFIG ENDPOINT — single source of truth for all frontend pages
+# ============================================================================
+
+@app.get("/api/config/tiers")
+async def get_tier_config():
+    """
+    Returns tier thresholds, labels, colors, risk timelines, data classes,
+    and migration bands — all derived from the QMS engine. Frontend must
+    consume this instead of hardcoding any of these values.
+    """
+    from scanner.qms_engine import (
+        get_tier, get_tier_label, get_migration_band,
+        DATA_CLASSES, CRQC_ESTIMATE_YEAR, LAYER_WEIGHTS as ENGINE_LAYER_WEIGHTS,
+    )
+
+    tiers_ordered = ["migration-ready", "moderate", "challenging", "at-risk", "critical"]
+    thresholds = [80, 60, 40, 20, 0]
+
+    tier_config = {}
+    colors = {
+        "migration-ready": "#00ff94",
+        "moderate":        "#f59e0b",
+        "challenging":     "#f97316",
+        "at-risk":         "#ef4444",
+        "critical":        "#dc2626",
+    }
+    icons = {
+        "migration-ready": "✅",
+        "moderate":        "🟡",
+        "challenging":     "🟠",
+        "at-risk":         "🔴",
+        "critical":        "⛔",
+    }
+
+    for i, tier in enumerate(tiers_ordered):
+        band = get_migration_band(thresholds[i])
+        tier_config[tier] = {
+            "minQms":          thresholds[i],
+            "label":           get_tier_label(tier),
+            "color":           colors[tier],
+            "icon":            icons[tier],
+            "bg":              colors[tier].replace("#", "rgba(") + "0.1)" if False else
+                               f"rgba({int(colors[tier][1:3],16)},{int(colors[tier][3:5],16)},{int(colors[tier][5:7],16)},0.1)",
+            "migration_time":  band.get("migration_time", ""),
+            "description":     band.get("description", ""),
+        }
+
+    # Data classes with shelf life (from QMS engine constants)
+    data_classes = {}
+    for key, shelf_years in DATA_CLASSES.items():
+        data_classes[key] = {
+            "shelf_life_years": shelf_years,
+            "label": key.replace("_", " ").title().replace("Kyc", "KYC").replace("Upi", "UPI"),
+        }
+
+    # Layer weights from QMS engine
+    layers = {}
+    layer_labels = {
+        "protocol_security":     "Protocol Security",
+        "algorithm_strength":    "Algorithm Strength",
+        "certificate_lifecycle": "Certificate Lifecycle",
+        "cipher_hygiene":        "Cipher Hygiene",
+        "crypto_agility":        "Crypto Agility",
+        "pqc_adoption":          "PQC Adoption",
+    }
+    for layer_key, weight_frac in ENGINE_LAYER_WEIGHTS.items():
+        layers[layer_key] = {
+            "weight_pct":  round(weight_frac * 100),
+            "label":       layer_labels.get(layer_key, layer_key),
+        }
+
+    # Risk timeline per data class (derived from confidentiality horizon logic)
+    # For each QMS band midpoint, compute the horizon so frontend can look up
+    risk_timelines = {}
+    for midpoint_label, midpoint_qms in [("high", 75), ("moderate", 55), ("low", 35), ("critical", 15)]:
+        horizon = calculate_confidentiality_horizon(midpoint_qms)
+        risk_timelines[midpoint_label] = {
+            "qms_range": f"{midpoint_qms-15}-{midpoint_qms+5}",
+            "horizon": horizon.get("horizon", {}),
+        }
+
+    # Status config for horizon display
+    status_config = {
+        "CRITICAL": {"color": "#dc2626", "icon": "⛔"},
+        "WARNING":  {"color": "#f97316", "icon": "⚠️"},
+        "SAFE":     {"color": "#00ff94", "icon": "✅"},
+        "UNKNOWN":  {"color": "#6b7280", "icon": "❓"},
+    }
+
+    return {
+        "tiers":          tier_config,
+        "thresholds":     dict(zip(tiers_ordered, thresholds)),
+        "dataClasses":    data_classes,
+        "layers":         layers,
+        "crqcEstimate":   CRQC_ESTIMATE_YEAR,
+        "riskTimelines":  risk_timelines,
+        "statusConfig":   status_config,
+    }
+
+
+# ============================================================================
 # BANK ENDPOINTS (CITIZEN VIEW)
 # ============================================================================
 

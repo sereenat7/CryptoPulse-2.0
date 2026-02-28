@@ -1,29 +1,16 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
+import { fetchTierConfig, getTierFromQms, getTierDisplay, getStatusDisplay } from '../tierConfig';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
-const TIER_CONFIG = {
-  'migration-ready': { color: '#00ff94', label: 'Migration-Ready', desc: 'Ready for PQC transition', bgClass: 'rgba(0, 255, 148, 0.1)' },
-  'moderate': { color: '#f59e0b', label: 'Moderate', desc: 'Migration needs moderate work', bgClass: 'rgba(245, 158, 11, 0.1)' },
-  'challenging': { color: '#f97316', label: 'Challenging', desc: 'Migration needs significant work', bgClass: 'rgba(249, 115, 22, 0.1)' },
-  'at-risk': { color: '#ef4444', label: 'At Risk', desc: 'Migration needs major work', bgClass: 'rgba(239, 68, 68, 0.1)' },
-  'critical': { color: '#dc2626', label: 'Critical', desc: 'Immediate action required', bgClass: 'rgba(220, 38, 38, 0.1)' },
-  'pending': { color: '#6b7280', label: 'Not Scanned', desc: 'Awaiting scan', bgClass: 'rgba(107, 114, 128, 0.1)' },
-  'unknown': { color: '#6b7280', label: 'Unknown', desc: 'Scan failed', bgClass: 'rgba(107, 114, 128, 0.1)' },
-};
-
-function getTierFromQms(qms) {
-  if (qms === null || qms === undefined) return 'pending';
-  if (qms >= 80) return 'migration-ready';
-  if (qms >= 60) return 'moderate';
-  if (qms >= 40) return 'challenging';
-  if (qms >= 20) return 'at-risk';
-  return 'critical';
-}
-
-function getRiskTimelines(qms) {
-  if (qms === null || qms === undefined) {
+/**
+ * Risk timelines are now derived from the bank's real confidentialityHorizon
+ * data returned by the backend. This mapper converts backend horizon format
+ * to the display format used in the verdict page.
+ */
+function mapHorizonToRiskTimelines(horizon) {
+  if (!horizon || Object.keys(horizon).length === 0) {
     return {
       moneyToday: { status: 'unknown', icon: '❓', year: null },
       upi: { status: 'unknown', icon: '❓', year: null },
@@ -32,39 +19,24 @@ function getRiskTimelines(qms) {
       fd: { status: 'unknown', icon: '❓', year: null },
     };
   }
-  if (qms >= 70) {
+  const map = (key) => {
+    const h = horizon[key];
+    if (!h) return { status: 'unknown', icon: '❓', year: null };
+    const s = h.status || (h === 'SAFE' ? 'SAFE' : 'UNKNOWN');
+    const sd = getStatusDisplay(s);
     return {
-      moneyToday: { status: 'safe', icon: '✅', year: null },
-      upi: { status: 'safe', icon: '✅', year: 2033 },
-      loanDocs: { status: 'warning', icon: '⚠️', year: 2031 },
-      kyc: { status: 'warning', icon: '⚠️', year: 2032 },
-      fd: { status: 'safe', icon: '✅', year: 2033 },
+      status: s === 'SAFE' ? 'safe' : s === 'WARNING' ? 'warning' : s === 'CRITICAL' ? 'danger' : 'unknown',
+      icon: sd.icon,
+      year: h.year || null,
     };
-  } else if (qms >= 50) {
-    return {
-      moneyToday: { status: 'safe', icon: '✅', year: null },
-      upi: { status: 'warning', icon: '⚠️', year: 2031 },
-      loanDocs: { status: 'danger', icon: '⛔', year: 2029 },
-      kyc: { status: 'warning', icon: '⚠️', year: 2031 },
-      fd: { status: 'warning', icon: '⚠️', year: 2031 },
-    };
-  } else if (qms >= 30) {
-    return {
-      moneyToday: { status: 'safe', icon: '✅', year: null },
-      upi: { status: 'warning', icon: '⚠️', year: 2030 },
-      loanDocs: { status: 'danger', icon: '⛔', year: 2028 },
-      kyc: { status: 'warning', icon: '⚠️', year: 2030 },
-      fd: { status: 'warning', icon: '⚠️', year: 2030 },
-    };
-  } else {
-    return {
-      moneyToday: { status: 'safe', icon: '✅', year: null },
-      upi: { status: 'danger', icon: '⛔', year: 2029 },
-      loanDocs: { status: 'danger', icon: '⛔', year: 2027 },
-      kyc: { status: 'danger', icon: '⛔', year: 2029 },
-      fd: { status: 'danger', icon: '⛔', year: 2029 },
-    };
-  }
+  };
+  return {
+    moneyToday: { status: 'safe', icon: '✅', year: null }, // Session keys — always safe
+    upi: map('upiTransactions'),
+    loanDocs: map('loanSignatures'),
+    kyc: map('kycDocuments'),
+    fd: map('transactionRecords'),
+  };
 }
 
 export default function BankVerdict() {
@@ -92,6 +64,7 @@ export default function BankVerdict() {
       }
     };
     fetchBank();
+    fetchTierConfig();
   }, [bankId]);
 
   if (loading) {
@@ -120,12 +93,12 @@ export default function BankVerdict() {
 
   const qms = bank.bankQms;
   const tier = bank.tier && bank.tier !== 'pending' && bank.tier !== 'unknown' ? bank.tier : getTierFromQms(qms);
-  const tierConfig = TIER_CONFIG[tier] || TIER_CONFIG.pending;
-  const risks = getRiskTimelines(qms);
+  const tierConfig = getTierDisplay(tier);
+  const risks = mapHorizonToRiskTimelines(bank.confidentialityHorizon || {});
   const isScanned = qms !== null && qms !== undefined;
 
   const handleShare = () => {
-    const text = `I just checked ${bank.name}'s quantum security score on CryptoPulse.\n\nScore: ${isScanned ? `${qms}/100` : 'Not yet scanned'} ${tier === 'critical' ? '⛔' : tier === 'at-risk' ? '🔴' : '🟡'} ${tierConfig.label}\n${isScanned ? `My loan documents could be at risk by ${risks.loanDocs.year || '?'}.` : ''}\n\nCheck your bank 👇\nhttps://cryptopulse.in/check/${bank.id}`;
+    const text = `I just checked ${bank.name}'s quantum security score on CryptoPulse.\n\nScore: ${isScanned ? `${qms}/100` : 'Not yet scanned'} ${tierConfig.icon} ${tierConfig.label}\n${isScanned ? `My loan documents could be at risk by ${risks.loanDocs.year || '?'}.` : ''}\n\nCheck your bank 👇\nhttps://cryptopulse.in/check/${bank.id}`;
     if (navigator.share) {
       navigator.share({ text });
     } else {
@@ -177,10 +150,10 @@ export default function BankVerdict() {
             </div>
             <div style={{
               display: 'inline-flex', alignItems: 'center', padding: '0.5rem 1.25rem',
-              background: tierConfig.bgClass, border: `1px solid ${tierConfig.color}40`,
+              background: tierConfig.bg, border: `1px solid ${tierConfig.color}40`,
               borderRadius: '20px', color: tierConfig.color, fontWeight: 600, fontSize: '1rem'
             }}>
-              {tier === 'critical' ? '⛔' : tier === 'at-risk' ? '🔴' : tier === 'moderate' ? '🟡' : '🟠'} {tierConfig.label} — {tierConfig.desc}
+              {tierConfig.icon} {tierConfig.label}
             </div>
             {bank.tlsVersion && (
               <div style={{ marginTop: '1rem', color: 'var(--text-muted)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
@@ -253,7 +226,7 @@ export default function BankVerdict() {
             making your loan agreement legally questionable.
           </p>
           <p style={{ color: tierConfig.color, fontWeight: 500, fontSize: '0.95rem' }}>
-            Based on their current TLS configuration ({bank.tlsVersion || 'unknown'}), they are {qms >= 60 ? 'making progress' : 'not on track'}.
+            Based on their current TLS configuration ({bank.tlsVersion || 'unknown'}), they are {tier !== 'critical' && tier !== 'at-risk' && tier !== 'challenging' ? 'making progress' : 'not on track'}.
           </p>
         </div>
       )}
