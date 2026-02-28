@@ -39,7 +39,7 @@ const PLANS = [
       'No CBOM download',
       'No API access',
     ],
-    cta: 'Start trial →',
+    cta: 'Start trial',
     ctaLink: '/enterprise',
   },
   {

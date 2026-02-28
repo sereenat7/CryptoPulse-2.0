@@ -2,6 +2,7 @@ import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { fetchTierConfig, getTierConfig, getTierFromQms, getTierDisplay, getTierColor, getTierLabel } from '../tierConfig';
+import { ArrowLeft, Download, FileText, Wrench, Package, Scale, ShieldAlert, ShieldCheck, AlertTriangle, CheckCircle2, Network, Loader } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -55,9 +56,12 @@ export default function Reports() {
   if (error || (!results && !cbom)) {
     return (
       <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
-        <h2 style={{ color: 'var(--text-primary)', marginBottom: '1rem' }}>⚠️ No Report Data</h2>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+          <AlertTriangle size={22} color="#f59e0b" />
+          <h2 style={{ color: 'var(--text-primary)', margin: 0 }}>No Report Data</h2>
+        </div>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>{error}</p>
-        <Link to="/enterprise" style={{ color: 'var(--accent-cyan)' }}>← Run a new scan</Link>
+        <Link to="/enterprise" style={{ color: 'var(--accent-cyan)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none' }}><ArrowLeft size={14} /> Run a new scan</Link>
       </div>
     );
   }
@@ -165,23 +169,23 @@ export default function Reports() {
   };
 
   const tabs = [
-    { id: 'executive', label: '📋 Executive Brief' },
-    { id: 'technical', label: '🔧 Technical Report' },
-    { id: 'cbom', label: '📦 CBOM JSON' },
-    { id: 'regulatory', label: '⚖️ Regulatory' },
+    { id: 'executive', label: 'Executive Brief', icon: FileText },
+    { id: 'technical', label: 'Technical Report', icon: Wrench },
+    { id: 'cbom', label: 'CBOM JSON', icon: Package },
+    { id: 'regulatory', label: 'Regulatory', icon: Scale },
   ];
 
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1000px' }}>
-      <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-block', marginBottom: '2rem' }}>
-        ← Back to results
+      <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', marginBottom: '2rem' }}>
+        <ArrowLeft size={14} /> Back to results
       </Link>
 
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-            📄 Scan Report — {domain}
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <FileText size={22} color="var(--accent-cyan)" /> Scan Report — {domain}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
             Scanned {scanDate} · Duration: {scanTime}
@@ -190,16 +194,16 @@ export default function Reports() {
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <button onClick={handleDownloadPdf} disabled={pdfLoading}
             style={{ padding: '0.5rem 1rem', background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.3)', borderRadius: '6px', color: '#c4b5fd', cursor: 'pointer', fontSize: '0.85rem', opacity: pdfLoading ? 0.5 : 1 }}>
-            {pdfLoading ? '⏳ Generating...' : '📥 PDF Report'}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>{pdfLoading ? <><Loader size={14} /> Generating...</> : <><Download size={14} /> PDF Report</>}</span>
           </button>
           <button onClick={handleDownloadReport}
-            style={{ padding: '0.5rem 1rem', background: 'rgba(0, 180, 255, 0.1)', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.85rem' }}>
-            ⬇ Download Report
+            style={{ padding: '0.5rem 1rem', background: 'rgba(0, 180, 255, 0.1)', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            <Download size={14} /> Download Report
           </button>
           {cbom && (
             <button onClick={handleDownloadCbom}
-              style={{ padding: '0.5rem 1rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '6px', color: '#00ff94', cursor: 'pointer', fontSize: '0.85rem' }}>
-              ⬇ Download CBOM
+              style={{ padding: '0.5rem 1rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '6px', color: '#00ff94', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              <Download size={14} /> Download CBOM
             </button>
           )}
         </div>
@@ -215,8 +219,9 @@ export default function Reports() {
               color: activeTab === tab.id ? 'var(--accent-cyan)' : 'var(--text-muted)',
               borderBottom: activeTab === tab.id ? '2px solid var(--accent-cyan)' : '2px solid transparent',
               borderRadius: '8px 8px 0 0',
+              display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
             }}>
-            {tab.label}
+            <tab.icon size={15} /> {tab.label}
           </button>
         ))}
       </div>
@@ -236,8 +241,8 @@ export default function Reports() {
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Ecosystem QMS</div>
             </div>
             <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', textAlign: 'center' }}>
-              <div style={{ fontSize: '2.5rem', fontWeight: 700, color: hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94' }}>
-                {hndlStatus === 'OPEN' ? '⛔' : '✅'}
+              <div style={{ fontSize: '2.5rem', fontWeight: 700, color: hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', display: 'flex', justifyContent: 'center' }}>
+                {hndlStatus === 'OPEN' ? <ShieldAlert size={36} /> : <ShieldCheck size={36} />}
               </div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>HNDL Status</div>
               <div style={{ color: hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', fontSize: '0.85rem', fontWeight: 600, marginTop: '0.25rem' }}>
@@ -284,15 +289,15 @@ export default function Reports() {
           <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem' }}>
             <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1rem', color: 'var(--text-primary)' }}>Key Findings</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <Finding icon={tlsVersion === 'TLSv1.3' ? '✅' : '⚠️'} label="TLS Version" value={tlsVersion}
+              <Finding good={tlsVersion === 'TLSv1.3'} label="TLS Version" value={tlsVersion}
                 desc={tlsVersion === 'TLSv1.3' ? 'Using latest TLS version' : 'Upgrade recommended'} />
-              <Finding icon={keyInfo.size >= 256 ? '✅' : '⚠️'} label="Key Strength"
+              <Finding good={keyInfo.size >= 256} label="Key Strength"
                 value={`${keyInfo.algorithm || '—'}-${keyInfo.size || '—'}`}
                 desc={keyInfo.size >= 256 ? 'Strong key size' : 'Consider upgrading key size'} />
-              <Finding icon={vendors.length <= 5 ? '✅' : '⚠️'} label="Ecosystem Size"
+              <Finding good={vendors.length <= 5} label="Ecosystem Size"
                 value={`${vendors.length} vendors`}
                 desc={vendors.length <= 5 ? 'Manageable supply chain' : 'Large supply chain — audit recommended'} />
-              <Finding icon={hndlStatus === 'OPEN' ? '⛔' : '✅'} label="HNDL Risk"
+              <Finding good={hndlStatus !== 'OPEN'} critical={hndlStatus === 'OPEN'} label="HNDL Risk"
                 value={hndlStatus}
                 desc={hndlStatus === 'OPEN' ? 'Harvest Now Decrypt Later risk window is OPEN' : 'HNDL risk monitored'} />
             </div>
@@ -382,8 +387,8 @@ export default function Reports() {
               </button>
               {cbom && (
                 <button onClick={handleDownloadCbom}
-                  style={{ padding: '0.4rem 1rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '6px', color: '#00ff94', cursor: 'pointer', fontSize: '0.8rem' }}>
-                  ⬇ Download
+                  style={{ padding: '0.4rem 1rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '6px', color: '#00ff94', cursor: 'pointer', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                  <Download size={13} /> Download
                 </button>
               )}
             </div>
@@ -440,21 +445,23 @@ export default function Reports() {
 
       {/* Navigation */}
       <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '2rem', flexWrap: 'wrap' }}>
-        <Link to={`/results/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: 'var(--accent-cyan)', textDecoration: 'none', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px', fontSize: '0.9rem' }}>
-          ← Results Dashboard
+        <Link to={`/results/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: 'var(--accent-cyan)', textDecoration: 'none', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <ArrowLeft size={14} /> Results Dashboard
         </Link>
-        <Link to={`/ecosystem/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: '#a78bfa', textDecoration: 'none', border: '1px solid rgba(167, 139, 250, 0.3)', borderRadius: '8px', fontSize: '0.9rem' }}>
-          🕸️ Ecosystem Graph
+        <Link to={`/ecosystem/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: '#a78bfa', textDecoration: 'none', border: '1px solid rgba(167, 139, 250, 0.3)', borderRadius: '8px', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <Network size={14} /> Ecosystem Graph
         </Link>
       </div>
     </div>
   );
 }
 
-function Finding({ icon, label, value, desc }) {
+function Finding({ good, critical, label, value, desc }) {
+  const Icon = critical ? ShieldAlert : good ? CheckCircle2 : AlertTriangle;
+  const color = critical ? '#ef4444' : good ? '#00ff94' : '#f59e0b';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderRadius: '8px', background: 'rgba(0, 180, 255, 0.03)' }}>
-      <span style={{ fontSize: '1.25rem' }}>{icon}</span>
+      <Icon size={20} color={color} style={{ flexShrink: 0 }} />
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: '0.9rem' }}>{label}: {value}</div>
         <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{desc}</div>

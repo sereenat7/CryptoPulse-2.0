@@ -1,5 +1,6 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
+import { ArrowLeft, ArrowRight, Maximize, AlertTriangle } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -76,13 +77,13 @@ export default function Presentation() {
     <div style={containerStyle}>
       {!isFullscreen && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-          <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem' }}>
-            ← Back to results
+          <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+            <ArrowLeft size={14} /> Back to results
           </Link>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Press F for fullscreen · Arrow keys to navigate</span>
-            <button onClick={() => setIsFullscreen(true)} style={{ padding: '0.5rem 1rem', background: 'rgba(0, 180, 255, 0.1)', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.85rem' }}>
-              ⛶ Present
+            <button onClick={() => setIsFullscreen(true)} style={{ padding: '0.5rem 1rem', background: 'rgba(0, 180, 255, 0.1)', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              <Maximize size={14} /> Present
             </button>
           </div>
         </div>
@@ -148,8 +149,8 @@ export default function Presentation() {
               <div style={{ marginTop: '1.5rem', padding: '1rem', background: 'rgba(239, 68, 68, 0.08)', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
                 <div style={{ fontWeight: 600, color: '#ef4444', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Critical Vendors:</div>
                 {slide.criticalVendors.map((v, i) => (
-                  <div key={i} style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', padding: '0.25rem 0' }}>
-                    ⚠️ {v.name} — QMS: {v.qms}, Role: {v.role}
+                  <div key={i} style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', padding: '0.25rem 0', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <AlertTriangle size={13} color="#f59e0b" /> {v.name} — QMS: {v.qms}, Role: {v.role}
                   </div>
                 ))}
               </div>
@@ -174,7 +175,7 @@ export default function Presentation() {
 
         <button onClick={() => setCurrentSlide(s => Math.min(s + 1, slides.length - 1))} disabled={currentSlide === slides.length - 1}
           style={{ padding: '0.75rem 1.5rem', background: currentSlide === slides.length - 1 ? 'var(--bg-surface)' : 'rgba(0, 180, 255, 0.1)', border: '1px solid var(--border-color)', borderRadius: '8px', color: currentSlide === slides.length - 1 ? 'var(--text-muted)' : 'var(--accent-cyan)', cursor: currentSlide === slides.length - 1 ? 'default' : 'pointer', fontSize: '0.9rem' }}>
-          Next →
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>Next <ArrowRight size={13} /></span>
         </button>
       </div>
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { CheckCircle2, AlertTriangle, ArrowRight, FileText, DollarSign, BookOpen, Search } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -107,7 +108,7 @@ export default function Enterprise() {
                 opacity: isValidating ? 0.7 : 1
               }}
             >
-              {isValidating ? 'Validating...' : 'RUN SCAN →'}
+              {isValidating ? 'Validating...' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>RUN SCAN <ArrowRight size={16} /></span>}
             </button>
           </div>
         </form>
@@ -162,16 +163,16 @@ export default function Enterprise() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           {[
-            { icon: '✅', text: 'Migration complexity score — not just "vulnerable/safe"' },
-            { icon: '✅', text: 'Ecosystem vendor graph — every third party you depend on' },
-            { icon: '✅', text: 'Cross-bank contamination — vendors shared with 5+ banks' },
-            { icon: '✅', text: 'Confidentiality Horizon — when YOUR specific data is at risk' },
-            { icon: '✅', text: 'CBOM (CycloneDX 1.5) — India NQM Feb 2026 compliant' },
-            { icon: '✅', text: 'Threat actor attribution — Salt Typhoon / Volt Typhoon profiles' },
-          ].map((item, i) => (
+            'Migration complexity score — not just "vulnerable" or "safe"',
+            'Ecosystem vendor graph — every third party you depend on',
+            'Cross-bank contamination — vendors shared with 5+ banks',
+            'Confidentiality Horizon — when YOUR specific data is at risk',
+            'CBOM (CycloneDX 1.5) — India NQM Feb 2026 compliant',
+            'Threat actor attribution — Salt Typhoon / Volt Typhoon profiles',
+          ].map((text, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <span style={{ color: '#00ff94', fontSize: '1.1rem' }}>{item.icon}</span>
-              <span style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>{item.text}</span>
+              <CheckCircle2 size={18} color="#00ff94" style={{ flexShrink: 0 }} />
+              <span style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>{text}</span>
             </div>
           ))}
         </div>
@@ -297,7 +298,7 @@ export default function Enterprise() {
               BANK QMS
             </div>
             <div style={{ fontSize: '3rem', fontWeight: 700, color: '#f59e0b' }}>74</div>
-            <div style={{ color: '#f59e0b', fontSize: '0.9rem' }}>🟡 Migration-Possible</div>
+            <div style={{ color: '#f59e0b', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}><div style={{width: 8, height:8, borderRadius: '50%', background: '#f59e0b'}}></div> Migration-Possible</div>
           </div>
 
           {/* Ecosystem QMS */}
@@ -313,16 +314,22 @@ export default function Enterprise() {
               top: '0.5rem',
               right: '0.75rem',
               color: '#ef4444',
-              fontSize: '0.7rem',
-              fontFamily: 'var(--font-mono)'
+              fontSize: '0.65rem',
+              fontFamily: 'var(--font-mono)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              background: 'rgba(239,68,68,0.1)',
+              padding: '3px 8px',
+              borderRadius: '10px'
             }}>
-              ◄ READ THIS
+              <AlertTriangle size={11} /> KEY RISK
             </div>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.75rem', fontFamily: 'var(--font-mono)' }}>
               ECOSYSTEM QMS
             </div>
             <div style={{ fontSize: '3rem', fontWeight: 700, color: '#ef4444' }}>39</div>
-            <div style={{ color: '#ef4444', fontSize: '0.9rem' }}>🔴 Migration-At-Risk</div>
+            <div style={{ color: '#ef4444', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}><div style={{width: 8, height:8, borderRadius: '50%', background: '#ef4444'}}></div> Migration-At-Risk</div>
             <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '0.5rem' }}>
               35 points weaker than your own systems
             </div>
@@ -340,44 +347,50 @@ export default function Enterprise() {
         <Link 
           to="/results/sample-demo"
           style={{
+            display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
             background: 'transparent',
             border: '1px solid var(--border-color)',
             borderRadius: '8px',
             color: 'var(--text-secondary)',
             textDecoration: 'none',
-            fontSize: '0.9rem'
+            fontSize: '0.9rem',
+            fontWeight: 500
           }}
         >
-          View sample report →
+          <FileText size={16} /> View Sample Report
         </Link>
         <Link 
           to="/pricing"
           style={{
+            display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
             background: 'transparent',
             border: '1px solid var(--border-color)',
             borderRadius: '8px',
             color: 'var(--text-secondary)',
             textDecoration: 'none',
-            fontSize: '0.9rem'
+            fontSize: '0.9rem',
+            fontWeight: 500
           }}
         >
-          See pricing →
+          <DollarSign size={16} /> See Pricing
         </Link>
         <Link 
           to="/methodology"
           style={{
+            display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
             background: 'transparent',
             border: '1px solid var(--border-color)',
             borderRadius: '8px',
             color: 'var(--text-secondary)',
             textDecoration: 'none',
-            fontSize: '0.9rem'
+            fontSize: '0.9rem',
+            fontWeight: 500
           }}
         >
-          API docs →
+          <BookOpen size={16} /> Methodology
         </Link>
       </div>
     </div>

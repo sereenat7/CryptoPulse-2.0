@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { Shield, Layers, Search, Globe, Network, AlertTriangle, Clock, ArrowRight } from 'lucide-react';
 
 export default function Methodology() {
   return (
@@ -19,6 +20,186 @@ export default function Methodology() {
           to migrate from current cryptographic standards to post-quantum safe alternatives.
         </p>
       </div>
+
+      {/* 5-Layer Scanning Pipeline */}
+      <section style={{ marginBottom: '3rem' }}>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '0.75rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <Layers size={20} color="var(--accent-cyan)" /> 5-Layer Scanning Pipeline
+        </h2>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.7, marginBottom: '1.5rem' }}>
+          CryptoPulse uses five layers of discovery running in parallel to build a complete picture 
+          of an institution's cryptographic posture in approximately 65 seconds.
+        </p>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {[
+            {
+              layer: '1',
+              title: 'Certificate Transparency Logs',
+              desc: 'Every SSL certificate ever issued is publicly logged. We query crt.sh, Google CT, and Cloudflare CT to find every subdomain a bank has ever secured — including internal APIs, third-party integrations, and decommissioned services.',
+              result: '200–400 subdomains per bank',
+              icon: Shield,
+            },
+            {
+              layer: '2',
+              title: 'Passive DNS Databases',
+              desc: 'Historical DNS records from SecurityTrails, CIRCL, and RiskIQ reveal CNAME chains that expose vendor relationships — e.g. payments.sbi.co.in → sbi.billdesk.com reveals BillDesk integration without SBI disclosing it.',
+              result: 'Vendor relationships via CNAME chains',
+              icon: Search,
+            },
+            {
+              layer: '3',
+              title: 'Active Reconnaissance',
+              desc: 'Industry-standard tools (subfinder, dnsx, httpx from ProjectDiscovery) query 50+ sources simultaneously, resolve live hosts, and categorise endpoints as API, Web, Internal, or Legacy.',
+              result: '200–400 live endpoints confirmed',
+              icon: Globe,
+            },
+            {
+              layer: '4',
+              title: 'Internet-Wide Scan Databases',
+              desc: 'Shodan and Censys have already scanned the entire internet. We query their existing TLS data — cipher suites, certificate metadata, key algorithms — rather than rescanning.',
+              result: 'TLS fingerprints without active scanning',
+              icon: Layers,
+            },
+            {
+              layer: '5',
+              title: 'Ecosystem-Specific Discovery',
+              desc: 'Unique to CryptoPulse. We cross-reference RBI Payment Aggregator Registry, NPCI member lists, URLScan third-party call maps, and annual report disclosures to identify every vendor in the bank\'s critical path.',
+              result: 'Complete vendor dependency map',
+              icon: Network,
+            },
+          ].map((item, i) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={i}
+                style={{
+                  padding: '1.25rem 1.5rem',
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '12px',
+                  display: 'flex',
+                  gap: '1rem',
+                  alignItems: 'flex-start',
+                }}
+              >
+                <div style={{ 
+                  minWidth: 36, height: 36, borderRadius: '8px', 
+                  background: 'rgba(0, 180, 255, 0.1)', 
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)',
+                }}>
+                  <Icon size={16} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+                      Layer {item.layer} — {item.title}
+                    </h3>
+                  </div>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.6, margin: 0, marginBottom: '0.5rem' }}>
+                    {item.desc}
+                  </p>
+                  <span style={{ fontSize: '0.8rem', fontFamily: 'var(--font-mono)', color: 'var(--accent-cyan)' }}>
+                    {item.result}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Pipeline timing */}
+        <div style={{
+          marginTop: '1rem',
+          padding: '1rem 1.5rem',
+          background: 'var(--bg-main)',
+          border: '1px solid var(--border-color)',
+          borderRadius: '8px',
+          fontFamily: 'var(--font-mono)',
+          fontSize: '0.8rem',
+          color: 'var(--text-secondary)',
+          lineHeight: 1.8,
+        }}>
+          <div style={{ color: 'var(--text-muted)', marginBottom: '0.5rem', fontWeight: 600 }}>PIPELINE PHASES</div>
+          Discovery (parallel, ~15s) <ArrowRight size={12} style={{ verticalAlign: 'middle', margin: '0 4px' }} />
+          Resolution (dnsx, ~5s) <ArrowRight size={12} style={{ verticalAlign: 'middle', margin: '0 4px' }} />
+          Fingerprinting (httpx, ~10s) <ArrowRight size={12} style={{ verticalAlign: 'middle', margin: '0 4px' }} />
+          TLS Scan (sslyze, ~20s) <ArrowRight size={12} style={{ verticalAlign: 'middle', margin: '0 4px' }} />
+          Ecosystem + QMS (~15s)
+          <div style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>Total: ~60–75 seconds</div>
+        </div>
+      </section>
+
+      {/* HNDL Threat Section */}
+      <section style={{ marginBottom: '3rem' }}>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '0.75rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <AlertTriangle size={20} color="#f59e0b" /> Harvest Now, Decrypt Later (HNDL)
+        </h2>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.7, marginBottom: '1.5rem' }}>
+          The most immediate quantum threat isn't future — it's happening now. Nation-state actors 
+          are intercepting and storing encrypted data today, waiting for quantum computers to decrypt it later.
+        </p>
+
+        <div style={{
+          padding: '1.5rem',
+          background: 'rgba(239, 68, 68, 0.05)',
+          border: '1px solid rgba(239, 68, 68, 0.2)',
+          borderRadius: '12px',
+          marginBottom: '1rem',
+        }}>
+          <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: '#ef4444', marginBottom: '0.75rem' }}>
+            Salt Typhoon — Why This Matters for Indian Banks
+          </h3>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.6, margin: 0 }}>
+            Chinese state-sponsored hackers infiltrated critical infrastructure and global telecommunications 
+            networks in a campaign known as Salt Typhoon. They used long-term persistence, traffic mirroring, 
+            and embedded packet capture — quietly siphoning data for years. U.S. investigators determined 
+            Salt Typhoon targeted some 80 nations, with at least 600 organizations notified by the FBI. 
+            They exploited backdoors in telecommunications systems, then used trust relationships to laterally 
+            access banking and financial infrastructure.
+          </p>
+        </div>
+
+        <div style={{
+          padding: '1.5rem',
+          background: 'var(--bg-surface)',
+          border: '1px solid var(--border-color)',
+          borderRadius: '12px',
+          marginBottom: '1rem',
+        }}>
+          <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.75rem' }}>
+            Who Is Harvesting Data?
+          </h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {[
+              { actor: 'NSA / GCHQ', desc: 'Open long-term encrypted data storage for future exploitation' },
+              { actor: 'China (MSS)', desc: 'Aggressive HNDL targeting strategic technological and military intelligence' },
+              { actor: 'North Korea / Iran', desc: 'Strategically harvest encrypted financial records, anticipating future quantum capabilities' },
+              { actor: 'Cybercriminals', desc: 'Stealing and holding encrypted financial records, credentials, and personal data' },
+            ].map((row, i) => (
+              <div key={i} style={{ display: 'flex', gap: '1rem', padding: '0.5rem 0', borderBottom: i < 3 ? '1px solid var(--border-color)' : 'none' }}>
+                <span style={{ minWidth: 130, fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>{row.actor}</span>
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{row.desc}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{
+          padding: '1rem 1.5rem',
+          background: 'rgba(245, 158, 11, 0.08)',
+          border: '1px solid rgba(245, 158, 11, 0.2)',
+          borderRadius: '8px',
+        }}>
+          <p style={{ color: 'var(--text-primary)', fontSize: '0.9rem', margin: 0 }}>
+            <strong>Key context:</strong> The Federal Reserve Board published "Harvest Now Decrypt Later: 
+            Examining Post-Quantum Cryptography Risk in Financial Services" (FEDS 2025-093). Early 2025 
+            research showed RSA-2048 breaking needs under a million physical qubits, with runtime of hours 
+            to days — not the centuries previously assumed.
+          </p>
+        </div>
+      </section>
 
       {/* What We Measure */}
       <section style={{ marginBottom: '3rem' }}>
@@ -153,16 +334,44 @@ export default function Methodology() {
         </div>
       </section>
 
+      {/* Role of LLM */}
+      <section style={{ marginBottom: '3rem' }}>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '0.75rem', color: 'var(--text-primary)' }}>
+          Where AI fits — and where it doesn't
+        </h2>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.7, marginBottom: '1rem' }}>
+          The scanning, parsing, scoring, and CBOM generation are all deterministic operations. TLS handshakes 
+          return exact data. Certificate OIDs map to exact algorithms. QMS is weighted math. An LLM is not used 
+          for any measurement or scoring.
+        </p>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.7, marginBottom: '1rem' }}>
+          AI is used in three places only:
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {[
+            { title: 'Annual report parsing', desc: 'Extracting vendor names from unstructured PDF text that rule-based parsing would miss.' },
+            { title: 'Migration roadmap generation', desc: 'Turning QMS data and CBOM findings into a contextual, specific migration roadmap — not a template.' },
+            { title: 'Executive brief writing', desc: 'Translating cryptographic findings into board-level business language automatically for each scan.' },
+          ].map((item, i) => (
+            <div key={i} style={{ padding: '0.75rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
+              <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.9rem' }}>{item.title}</span>
+              <span style={{ color: 'var(--text-muted)', margin: '0 0.5rem' }}>—</span>
+              <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{item.desc}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Confidentiality Horizon */}
       <section style={{ marginBottom: '3rem' }}>
-        <h2 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
-          Confidentiality Horizon
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '0.75rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <Clock size={20} color="var(--accent-cyan)" /> Confidentiality Horizon
         </h2>
         
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.7, marginBottom: '1.5rem' }}>
           The Confidentiality Horizon calculates when specific types of data will become vulnerable 
           based on their retention requirements and expected CRQC (Cryptographically Relevant Quantum Computer) 
-          arrival timelines.
+          arrival timelines. Most experts expect CRQC between 2030 and 2034.
         </p>
 
         <div style={{
@@ -316,7 +525,7 @@ export default function Methodology() {
             fontWeight: 600
           }}
         >
-          Run a scan →
+          Run a scan
         </Link>
       </div>
     </div>

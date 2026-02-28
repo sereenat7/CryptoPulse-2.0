@@ -1,6 +1,7 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { fetchTierConfig, getTierFromQms, getTierDisplay, getTierColor, getTierLabel } from '../tierConfig';
+import { AlertTriangle, ArrowLeft, FileText, Network, Building2, CreditCard, Globe, Wrench, Lock, Radio, Cloud, Settings } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -15,10 +16,9 @@ const ROLE_COLORS = {
   unknown: '#6b7280',
 };
 
-function getVendorIcon(role) {
-  const icons = { bank: '🏦', payment: '💳', cdn: '🌐', vendor: '🔧', ca: '🔒', dns: '📡', hosting: '☁️', unknown: '⚙️' };
-  return icons[role] || icons.unknown;
-}
+const ROLE_ICONS = {
+  bank: Building2, payment: CreditCard, cdn: Globe, vendor: Wrench, ca: Lock, dns: Radio, hosting: Cloud, unknown: Settings,
+};
 
 export default function EcosystemGraph() {
   const { scanId } = useParams();
@@ -59,9 +59,12 @@ export default function EcosystemGraph() {
   if (error || !data) {
     return (
       <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
-        <h2 style={{ color: 'var(--text-primary)', marginBottom: '1rem' }}>⚠️ No Data Available</h2>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+          <AlertTriangle size={22} color="#f59e0b" />
+          <h2 style={{ color: 'var(--text-primary)', margin: 0 }}>No Data Available</h2>
+        </div>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>{error || 'Scan results not available'}</p>
-        <Link to="/enterprise" style={{ color: 'var(--accent-cyan)' }}>← Run a new scan</Link>
+        <Link to="/enterprise" style={{ color: 'var(--accent-cyan)', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none' }}><ArrowLeft size={14} /> Run a new scan</Link>
       </div>
     );
   }
@@ -89,15 +92,15 @@ export default function EcosystemGraph() {
 
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1100px' }}>
-      <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-block', marginBottom: '2rem' }}>
-        ← Back to results
+      <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', marginBottom: '2rem' }}>
+        <ArrowLeft size={14} /> Back to results
       </Link>
 
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-            🕸️ Ecosystem Map — {domain}
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Network size={22} color="#a78bfa" /> Ecosystem Map — {domain}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
             {vendors.length} vendor{vendors.length !== 1 ? 's' : ''} discovered via CNAME chains, CT logs & DNS
@@ -124,7 +127,7 @@ export default function EcosystemGraph() {
           background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)',
           display: 'flex', alignItems: 'center', gap: '1rem'
         }}>
-          <span style={{ fontSize: '1.5rem' }}>⚠️</span>
+          <AlertTriangle size={24} color="#ef4444" />
           <div>
             <div style={{ fontWeight: 600, color: '#ef4444', marginBottom: '0.25rem' }}>SYSTEMIC RISK DETECTED</div>
             <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
@@ -171,7 +174,7 @@ export default function EcosystemGraph() {
 
             {/* Center node (bank) */}
             <circle cx={centerX} cy={centerY} r={40} fill="url(#centerGlow)" stroke="#00b4ff" strokeWidth={2} />
-            <text x={centerX} y={centerY - 8} textAnchor="middle" fill="#00b4ff" fontSize="22">🏦</text>
+            <text x={centerX} y={centerY - 8} textAnchor="middle" fill="#00b4ff" fontSize="22">◉</text>
             <text x={centerX} y={centerY + 16} textAnchor="middle" fill="var(--text-primary, #e2e8f0)" fontSize="11" fontWeight="600">
               {domain.length > 18 ? domain.slice(0, 16) + '...' : domain}
             </text>
@@ -185,7 +188,7 @@ export default function EcosystemGraph() {
                 <g key={i} style={{ cursor: 'pointer' }} onClick={() => setSelectedNode(isSelected ? null : i)}>
                   <circle cx={node.x} cy={node.y} r={isSelected ? 32 : 26} fill={`${color}15`} stroke={color}
                     strokeWidth={isSelected ? 2.5 : 1.5} strokeOpacity={selectedNode === null || isSelected ? 1 : 0.4} />
-                  <text x={node.x} y={node.y - 4} textAnchor="middle" fontSize="16">{getVendorIcon(role)}</text>
+                  <text x={node.x} y={node.y - 4} textAnchor="middle" fontSize="14" fill={color}>●</text>
                   <text x={node.x} y={node.y + 14} textAnchor="middle" fill={color} fontSize="9" fontWeight="600">
                     {(node.name || 'Unknown').length > 14 ? (node.name || 'Unknown').slice(0, 12) + '...' : node.name || 'Unknown'}
                   </text>
@@ -236,7 +239,7 @@ export default function EcosystemGraph() {
                     onMouseEnter={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.04)'}
                     onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                     <td style={tdStyle}>
-                      <span style={{ marginRight: '0.5rem' }}>{getVendorIcon(role)}</span>
+                      {(() => { const RoleIcon = ROLE_ICONS[role] || ROLE_ICONS.unknown; return <RoleIcon size={14} color={ROLE_COLORS[role]} style={{ marginRight: '0.5rem', verticalAlign: 'middle' }} />; })()}
                       <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{v.name || 'Unknown'}</span>
                       {v.domain && <div style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginLeft: '1.75rem' }}>{v.domain}</div>}
                     </td>
@@ -276,8 +279,9 @@ export default function EcosystemGraph() {
       {selectedNode !== null && vendors[selectedNode] && (
         <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <h3 style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-              {getVendorIcon(vendors[selectedNode].role || 'unknown')} {vendors[selectedNode].name || 'Unknown Vendor'}
+            <h3 style={{ color: 'var(--text-primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              {(() => { const RoleIcon = ROLE_ICONS[vendors[selectedNode].role || 'unknown'] || ROLE_ICONS.unknown; return <RoleIcon size={18} color={ROLE_COLORS[vendors[selectedNode].role || 'unknown']} />; })()}
+              {vendors[selectedNode].name || 'Unknown Vendor'}
             </h3>
             <button onClick={() => setSelectedNode(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.2rem' }}>✕</button>
           </div>
@@ -318,11 +322,11 @@ export default function EcosystemGraph() {
 
       {/* Links */}
       <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-        <Link to={`/results/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: 'var(--accent-cyan)', textDecoration: 'none', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px', fontSize: '0.9rem' }}>
-          ← Results Dashboard
+        <Link to={`/results/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: 'var(--accent-cyan)', textDecoration: 'none', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <ArrowLeft size={14} /> Results Dashboard
         </Link>
-        <Link to={`/reports/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: '#00ff94', textDecoration: 'none', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', fontSize: '0.9rem' }}>
-          📄 Full Report
+        <Link to={`/reports/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: '#00ff94', textDecoration: 'none', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <FileText size={14} /> Full Report
         </Link>
       </div>
 

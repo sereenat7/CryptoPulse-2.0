@@ -112,7 +112,7 @@ BANK_DATA = [
     {"id": "sbi", "name": "State Bank of India", "domain": "sbi.co.in"},
     {"id": "axis", "name": "Axis Bank", "domain": "axisbank.com"},
     {"id": "kotak", "name": "Kotak Mahindra", "domain": "kotak.com"},
-    {"id": "yesbank", "name": "Yes Bank", "domain": "yesbank.in"},
+    {"id": "yesbank", "name": "Yes Bank", "domain": "www.yesbank.in"},
     {"id": "pnb", "name": "Punjab National Bank", "domain": "pnbindia.in"},
     {"id": "bob", "name": "Bank of Baroda", "domain": "bankofbaroda.in"},
     {"id": "idfc", "name": "IDFC First Bank", "domain": "idfcfirstbank.com"},
@@ -273,10 +273,11 @@ async def get_tier_config():
 
     # Data classes with shelf life (from QMS engine constants)
     data_classes = {}
-    for key, shelf_years in DATA_CLASSES.items():
+    for key, dc_info in DATA_CLASSES.items():
         data_classes[key] = {
-            "shelf_life_years": shelf_years,
-            "label": key.replace("_", " ").title().replace("Kyc", "KYC").replace("Upi", "UPI"),
+            "shelf_life_years": dc_info["shelf_life_years"],
+            "label": dc_info["label"],
+            "citation": dc_info.get("citation", ""),
         }
 
     # Layer weights from QMS engine
@@ -340,10 +341,10 @@ async def get_all_banks():
         if cached:
             banks_with_scores.append({
                 **bank,
-                "bankQms": cached.get("bankQms", 0),
-                "ecosystemQms": cached.get("ecosystemQms", 0),
-                "tier": get_tier(cached.get("bankQms", 0)),
-                "ecosystemTier": get_tier(cached.get("ecosystemQms", 0)),
+                "bankQms": cached.get("bankQms") or 0,
+                "ecosystemQms": cached.get("ecosystemQms") or 0,
+                "tier": get_tier(cached.get("bankQms") or 0),
+                "ecosystemTier": get_tier(cached.get("ecosystemQms") or 0),
                 "lastScan": cached.get("scanDate"),
                 "trend": "stable",
                 "scanned": True,
@@ -1012,17 +1013,24 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "source": "real_scan",
     }
 
-    # Store results
-    if scan_id in SCAN_STORE:
-        SCAN_STORE[scan_id]["status"] = "completed"
-        SCAN_STORE[scan_id]["progress"] = 100
-        SCAN_STORE[scan_id]["results"] = results
-        SCAN_STORE[scan_id]["cbom"] = cbom
-        SCAN_STORE[scan_id]["completedTime"] = datetime.now(timezone.utc).isoformat()
+    # Store results (always create entry if missing)
+    if scan_id not in SCAN_STORE:
+        SCAN_STORE[scan_id] = {
+            "scanId": scan_id,
+            "domain": domain,
+            "status": "scanning",
+            "progress": 0,
+            "startTime": datetime.now(timezone.utc).isoformat(),
+        }
+    SCAN_STORE[scan_id]["status"] = "completed"
+    SCAN_STORE[scan_id]["progress"] = 100
+    SCAN_STORE[scan_id]["results"] = results
+    SCAN_STORE[scan_id]["cbom"] = cbom
+    SCAN_STORE[scan_id]["completedTime"] = datetime.now(timezone.utc).isoformat()
 
     # Persist to Supabase if configured
     if db_configured():
-        await db_save_scan(scan_id, SCAN_STORE.get(scan_id, {}))
+        await db_save_scan(scan_id, SCAN_STORE[scan_id])
         await db_save_bank_scan(domain, results)
 
     # Also cache for bank leaderboard
@@ -1057,6 +1065,9 @@ async def scan_stream(domain: str, scan_id: Optional[str] = None):
 
     if not scan_id:
         scan_id = generate_scan_id(domain)
+
+    # Always ensure SCAN_STORE entry exists (may have been lost on server restart)
+    if scan_id not in SCAN_STORE:
         SCAN_STORE[scan_id] = {
             "scanId": scan_id,
             "domain": domain,
@@ -1093,14 +1104,105 @@ def add_watcher(scan_id: str):
 
 
 # ============================================================================
+# SAMPLE DEMO RESULTS  — used by Enterprise page "View sample report" link
+# ============================================================================
+
+_SAMPLE_DEMO_RESULTS = {
+    "scanId": "sample-demo",
+    "domain": "demo-bank.example.com",
+    "scanDate": "2026-02-28T10:00:00Z",
+    "source": "sample_demo",
+    "bankQms": 47,
+    "ecosystemQms": 29,
+    "tier": "challenging",
+    "tierLabel": "Migration-Challenging",
+    "ecosystemTier": "at-risk",
+    "ecosystemTierLabel": "Migration-At-Risk",
+    "layersSummary": {
+        "protocol_security": {"average_score": 68, "weight": 25},
+        "algorithm_strength": {"average_score": 52, "weight": 25},
+        "certificate_lifecycle": {"average_score": 43, "weight": 15},
+        "cipher_hygiene": {"average_score": 38, "weight": 15},
+        "crypto_agility": {"average_score": 25, "weight": 10},
+        "pqc_adoption": {"average_score": 5, "weight": 10},
+    },
+    "migrationBand": {
+        "label": "challenging",
+        "migration_time": "3-5 years",
+        "description": "Significant legacy infrastructure requires phased migration planning.",
+    },
+    "confidence": {
+        "level": "HIGH",
+        "margin": 4,
+        "endpoint_count": 31,
+        "data_source_count": 3,
+    },
+    "endpoints": {"total": 35, "successful": 31, "failed": 4, "web": 25, "api": 4, "vpn": 6},
+    "tlsVersions": {"TLSv1.3": 62, "TLSv1.2": 35, "TLSv1.1": 3},
+    "keyAlgorithms": {"RSA-2048": 55, "ECDSA-P256": 40, "RSA-4096": 5},
+    "vendors": [
+        {"name": "cdn-vendor.example.com", "qms": 22, "tier": "at-risk", "role": "CDN Provider", "endpoint_count": 8, "sharedBanks": None, "threatActors": ["APT41"]},
+        {"name": "payment-gw.example.com", "qms": 35, "tier": "at-risk", "role": "Payment Gateway", "endpoint_count": 4, "sharedBanks": None, "threatActors": []},
+        {"name": "analytics.example.com", "qms": 61, "tier": "moderate", "role": "Analytics", "endpoint_count": 2, "sharedBanks": None, "threatActors": []},
+    ],
+    "vendorCount": 3,
+    "ecosystemPenalty": 18,
+    "ecosystemPenaltyFormula": "avg_vendor_qms_deficit × vendor_weight",
+    "vpnFindings": [
+        {"hostname": "vpn.demo-bank.example.com", "type": "IKEv2", "product": "StrongSwan", "score": 55},
+        {"hostname": "ssl-vpn.demo-bank.example.com", "type": "SSL-VPN", "product": "FortiGate", "score": 42},
+    ],
+    "vpnEndpointCount": 2,
+    "apiFindings": [
+        {"hostname": "api.demo-bank.example.com", "score": 48, "jwt_algorithm": "RS256", "oauth_signing_algs": ["RS256"], "aa_framework": False},
+    ],
+    "apiEndpointCount": 1,
+    "confidentialityHorizon": {
+        "kycDocuments": {"label": "KYC Documents", "status": "WARNING", "risk": "high", "x_years": 7, "y_years": 4, "z_years": 5, "mosca_sum": 11, "mosca_threshold": 5, "mosca_result": "AT_RISK", "action_deadline": 2027, "citation": "RBI KYC Direction 2016"},
+        "loanSignatures": {"label": "Loan Agreements", "status": "CRITICAL", "risk": "critical", "x_years": 20, "y_years": 4, "z_years": 5, "mosca_sum": 24, "mosca_threshold": 5, "mosca_result": "AT_RISK", "action_deadline": 2026, "citation": "Limitation Act 1963"},
+        "transactionRecords": {"label": "Transaction Records", "status": "WARNING", "risk": "high", "x_years": 7, "y_years": 4, "z_years": 5, "mosca_sum": 11, "mosca_threshold": 5, "mosca_result": "AT_RISK", "action_deadline": 2027, "citation": "RBI Master Direction July 2024"},
+        "auditLogs": {"label": "Audit Logs", "status": "WARNING", "risk": "high", "x_years": 7, "y_years": 4, "z_years": 5, "mosca_sum": 11, "mosca_threshold": 5, "mosca_result": "AT_RISK", "action_deadline": 2027, "citation": "RBI Cyber Security Framework"},
+        "upiTransactions": {"label": "UPI Transactions", "status": "WARNING", "risk": "high", "x_years": 7, "y_years": 4, "z_years": 5, "mosca_sum": 11, "mosca_threshold": 5, "mosca_result": "AT_RISK", "action_deadline": 2027, "citation": "NPCI Guidelines"},
+        "sessionKeys": {"label": "Session Keys", "status": "SAFE", "risk": "low", "x_years": 0, "y_years": 4, "z_years": 5, "mosca_sum": 4, "mosca_threshold": 5, "mosca_result": "SAFE", "action_deadline": None, "citation": "Ephemeral"},
+    },
+    "hndlStatus": "OPEN",
+    "crqcEstimate": "2031",
+    "moscaPerDataClass": {},
+    "threatAttributions": [
+        {"actor": "APT41", "country": "CN", "target_sector": "Financial", "ttps": ["Supply chain compromise"]},
+    ],
+    "deprecatedFeatures": ["TLSv1.1", "3DES", "SHA-1 certificates"],
+    "bankQmsBreakdown": {},
+    "bankQmsFactors": {},
+    "ecosystemQmsBreakdown": {},
+}
+
+
+# ============================================================================
 # RESULTS ENDPOINT — Return REAL scan data
 # ============================================================================
 
 @app.get("/api/results/{scan_id}")
-def get_results(scan_id: str):
-    """Get scan results. Only returns real data, never generates fake results."""
+async def get_results(scan_id: str):
+    """Get scan results. Returns real data, or sample demo for the demo link."""
+    # Serve sample demo data for the Enterprise page link
+    if scan_id == "sample-demo":
+        return _SAMPLE_DEMO_RESULTS
+
+    # Try in-memory store first
     if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("results"):
         return SCAN_STORE[scan_id]["results"]
+
+    # Fallback: try loading from Supabase DB
+    if db_configured():
+        try:
+            db_scan = await db_get_scan(scan_id)
+            if db_scan and db_scan.get("results"):
+                # Re-hydrate in-memory store so subsequent requests are fast
+                SCAN_STORE[scan_id] = db_scan
+                return db_scan["results"]
+        except Exception as e:
+            logger.warning(f"DB lookup for scan {scan_id} failed: {e}")
 
     raise HTTPException(
         status_code=404,
@@ -1113,10 +1215,20 @@ def get_results(scan_id: str):
 # ============================================================================
 
 @app.get("/api/cbom/{scan_id}")
-def get_cbom(scan_id: str):
+async def get_cbom(scan_id: str):
     """Get the CycloneDX 1.5 CBOM generated from real scan data."""
     if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
         return SCAN_STORE[scan_id]["cbom"]
+
+    # Fallback: try Supabase DB
+    if db_configured():
+        try:
+            db_scan = await db_get_scan(scan_id)
+            if db_scan and db_scan.get("cbom"):
+                SCAN_STORE[scan_id] = db_scan
+                return db_scan["cbom"]
+        except Exception as e:
+            logger.warning(f"DB lookup for CBOM {scan_id} failed: {e}")
 
     raise HTTPException(
         status_code=404,
@@ -1423,12 +1535,12 @@ async def quick_scan(domain: str):
 
 
 # ============================================================================
-# LLM INTEGRATION — Migration roadmap + Executive brief via OpenAI / Claude
+# LLM INTEGRATION — Migration roadmap + Executive brief via Google Gemini
 # ============================================================================
 
 class LLMRoadmapRequest(BaseModel):
     scan_id: str
-    provider: str = "openai"        # "openai" or "anthropic"
+    provider: str = "gemini"        # "gemini"
     api_key: Optional[str] = None   # User's API key or env var
 
 
@@ -1491,8 +1603,7 @@ Return valid JSON with this exact structure:
 @app.post("/api/llm/roadmap")
 async def generate_llm_roadmap(request: LLMRoadmapRequest):
     """
-    Generate a migration roadmap and executive brief using LLM.
-    Supports OpenAI (GPT-4) and Anthropic (Claude) APIs.
+    Generate a migration roadmap and executive brief using Google Gemini.
     """
     if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
         raise HTTPException(status_code=404, detail="Scan not found or incomplete")
@@ -1501,9 +1612,7 @@ async def generate_llm_roadmap(request: LLMRoadmapRequest):
     prompt = _build_llm_prompt(results)
 
     # Resolve API key: request body > env var
-    api_key = request.api_key or os.environ.get(
-        "ANTHROPIC_API_KEY" if request.provider == "anthropic" else "OPENAI_API_KEY"
-    )
+    api_key = request.api_key or os.environ.get("GEMINI_API_KEY")
 
     if not api_key:
         # Return a structured fallback roadmap without LLM
@@ -1511,48 +1620,29 @@ async def generate_llm_roadmap(request: LLMRoadmapRequest):
 
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
-            if request.provider == "anthropic":
-                resp = await client.post(
-                    "https://api.anthropic.com/v1/messages",
-                    json={
-                        "model": "claude-sonnet-4-20250514",
-                        "max_tokens": 4096,
-                        "messages": [{"role": "user", "content": prompt}],
-                    },
-                    headers={
-                        "x-api-key": api_key,
-                        "anthropic-version": "2023-06-01",
-                        "content-type": "application/json",
-                    },
-                )
-                if resp.status_code == 200:
-                    content = resp.json()["content"][0]["text"]
-                else:
-                    logger.error(f"Anthropic API error: {resp.status_code} {resp.text[:200]}")
-                    return _generate_fallback_roadmap(results, error=f"Anthropic API error: {resp.status_code}")
-            else:
-                # OpenAI
-                resp = await client.post(
-                    "https://api.openai.com/v1/chat/completions",
-                    json={
-                        "model": "gpt-4o",
-                        "messages": [
-                            {"role": "system", "content": "You are a cryptography consultant. Return valid JSON only."},
-                            {"role": "user", "content": prompt},
-                        ],
-                        "response_format": {"type": "json_object"},
+            # Google Gemini API
+            resp = await client.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
+                json={
+                    "contents": [{
+                        "parts": [{
+                            "text": "You are a cryptography consultant. Return valid JSON only.\n\n" + prompt
+                        }]
+                    }],
+                    "generationConfig": {
                         "temperature": 0.3,
+                        "maxOutputTokens": 4096,
+                        "responseMimeType": "application/json",
                     },
-                    headers={
-                        "Authorization": f"Bearer {api_key}",
-                        "Content-Type": "application/json",
-                    },
-                )
-                if resp.status_code == 200:
-                    content = resp.json()["choices"][0]["message"]["content"]
-                else:
-                    logger.error(f"OpenAI API error: {resp.status_code} {resp.text[:200]}")
-                    return _generate_fallback_roadmap(results, error=f"OpenAI API error: {resp.status_code}")
+                },
+                headers={"Content-Type": "application/json"},
+            )
+            if resp.status_code == 200:
+                resp_data = resp.json()
+                content = resp_data["candidates"][0]["content"]["parts"][0]["text"]
+            else:
+                logger.error(f"Gemini API error: {resp.status_code} {resp.text[:200]}")
+                return _generate_fallback_roadmap(results, error=f"Gemini API error: {resp.status_code}")
 
         # Parse LLM response
         try:
@@ -1568,7 +1658,7 @@ async def generate_llm_roadmap(request: LLMRoadmapRequest):
 
         return {
             "status": "generated",
-            "provider": request.provider,
+            "provider": "gemini",
             "domain": results.get("domain", "unknown"),
             "bankQms": results.get("bankQms"),
             "data": llm_data,
@@ -1576,7 +1666,7 @@ async def generate_llm_roadmap(request: LLMRoadmapRequest):
         }
 
     except Exception as e:
-        logger.error(f"LLM request failed: {e}")
+        logger.error(f"Gemini request failed: {e}")
         return _generate_fallback_roadmap(results, error=str(e))
 
 
@@ -1645,7 +1735,7 @@ def _generate_fallback_roadmap(results: dict, error: str = None) -> dict:
         "provider": "rule-based",
         "domain": domain,
         "bankQms": bank_qms,
-        "note": error or "No LLM API key provided. Set OPENAI_API_KEY or ANTHROPIC_API_KEY env var, or pass api_key in request.",
+        "note": error or "No LLM API key provided. Set GEMINI_API_KEY env var, or pass api_key in request.",
         "data": {
             "executiveBrief": brief,
             "roadmap": roadmap,
@@ -1871,7 +1961,7 @@ class IntegrationSettings(BaseModel):
     jira_api_token: Optional[str] = None
     jira_project_key: Optional[str] = None
     slack_webhook_url: Optional[str] = None
-    llm_provider: Optional[str] = "openai"
+    llm_provider: Optional[str] = "gemini"
     llm_api_key: Optional[str] = None
     urlscan_api_key: Optional[str] = None
     shodan_api_key: Optional[str] = None

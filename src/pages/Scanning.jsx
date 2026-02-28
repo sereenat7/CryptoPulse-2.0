@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Eye, Loader, CheckCircle2, Share2, AlertTriangle } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -123,7 +124,7 @@ export default function Scanning() {
                     borderRadius: '20px',
                     fontSize: '0.85rem'
                 }}>
-                    <span style={{ color: 'var(--accent-cyan)' }}>👁</span>
+                    <Eye size={16} color="var(--accent-cyan)" />
                     <span style={{ color: 'var(--text-secondary)' }}>{watchers} watching</span>
                 </div>
             </div>
@@ -181,8 +182,11 @@ export default function Scanning() {
                     marginBottom: '1.5rem',
                     color: '#ef4444',
                     fontSize: '0.9rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
                 }}>
-                    ⚠ {error}
+                    <AlertTriangle size={16} /> {error}
                 </div>
             )}
 
@@ -240,9 +244,7 @@ export default function Scanning() {
                                 {step.timestamp || '--:--:--'}
                             </span>
                             <span style={{ color: '#00ff94' }}>✓</span>
-                            <span style={{ 
-                                color: step.text?.includes('⚠') ? '#f59e0b' : 'var(--text-secondary)' 
-                            }}>
+                            <span style={{ color: step.text?.includes('⚠') ? '#f59e0b' : 'var(--text-secondary)' }}>
                                 {step.text}
                             </span>
                         </div>
@@ -257,7 +259,7 @@ export default function Scanning() {
                             <span style={{ color: 'var(--text-muted)', minWidth: '70px' }}>
                                 {currentStep.timestamp || '--:--:--'}
                             </span>
-                            <span style={{ color: '#f59e0b' }}>⏳</span>
+                            <Loader size={14} color="#f59e0b" style={{ animation: 'spin 1s linear infinite' }} />
                             <span style={{ color: 'var(--text-primary)' }}>{currentStep.text}</span>
                         </div>
                     )}
@@ -271,7 +273,7 @@ export default function Scanning() {
                             background: 'rgba(0, 255, 148, 0.1)',
                             borderRadius: '8px'
                         }}>
-                            <span style={{ color: '#00ff94', fontSize: '1.25rem' }}>✅</span>
+                            <CheckCircle2 size={20} color="#00ff94" />
                             <span style={{ color: '#00ff94', fontWeight: 600 }}>Scan complete — Redirecting to results...</span>
                         </div>
                     )}
@@ -321,7 +323,7 @@ export default function Scanning() {
                         fontSize: '0.9rem'
                     }}
                 >
-                    📤 Copy Link
+                    <Share2 size={15} /> Copy Link
                 </button>
             </div>
         </div>

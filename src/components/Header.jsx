@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import LanguageToggle from './LanguageToggle';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
+import { Settings, Users, Building2, ArrowLeft } from 'lucide-react';
 
 export default function Header() {
     const location = useLocation();
@@ -17,6 +18,18 @@ export default function Header() {
                          location.pathname.startsWith('/presentation/') ||
                          location.pathname.startsWith('/settings') ||
                          location.pathname.startsWith('/dashboard');
+
+    const isActive = (path) => location.pathname === path;
+    
+    const navLinkStyle = (path) => ({
+        color: isActive(path) ? 'var(--text-primary)' : 'var(--text-secondary)', 
+        textDecoration: 'none', 
+        fontSize: '0.9rem',
+        fontWeight: isActive(path) ? 600 : 400,
+        padding: '0.4rem 0',
+        borderBottom: isActive(path) ? '2px solid var(--accent-cyan)' : '2px solid transparent',
+        transition: 'all 0.15s',
+    });
 
     return (
         <header style={{
@@ -51,35 +64,39 @@ export default function Header() {
                     }}>
                         CryptoPulse
                     </span>
+                    {/* Section indicator */}
+                    {isEnterprise && (
+                        <span style={{
+                            fontSize: '0.7rem',
+                            fontFamily: 'var(--font-mono)',
+                            color: 'var(--accent-cyan)',
+                            background: 'rgba(0, 180, 255, 0.1)',
+                            border: '1px solid rgba(0, 180, 255, 0.25)',
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            letterSpacing: '0.04em',
+                            marginLeft: '0.25rem'
+                        }}>
+                            ENTERPRISE
+                        </span>
+                    )}
                 </Link>
 
                 {/* Citizen Navigation (Default) */}
                 {!isEnterprise && (
-                    <nav style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
-                        <Link 
-                            to="/leaderboard" 
-                            style={{ 
-                                color: location.pathname === '/leaderboard' ? 'var(--text-primary)' : 'var(--text-secondary)', 
-                                textDecoration: 'none', 
-                                fontSize: '0.9rem',
-                                fontWeight: location.pathname === '/leaderboard' ? 500 : 400
-                            }}
-                        >
+                    <nav style={{ display: 'flex', gap: '1.75rem', alignItems: 'center' }}>
+                        <Link to="/leaderboard" style={navLinkStyle('/leaderboard')}>
                             Leaderboard
                         </Link>
-                        <Link 
-                            to="/methodology" 
-                            style={{ 
-                                color: location.pathname === '/methodology' ? 'var(--text-primary)' : 'var(--text-secondary)', 
-                                textDecoration: 'none', 
-                                fontSize: '0.9rem' 
-                            }}
-                        >
+                        <Link to="/methodology" style={navLinkStyle('/methodology')}>
                             How It Works
                         </Link>
                         <Link 
                             to="/enterprise" 
                             style={{ 
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.4rem',
                                 padding: '0.5rem 1rem',
                                 background: 'rgba(0, 180, 255, 0.1)',
                                 border: '1px solid rgba(0, 180, 255, 0.3)',
@@ -90,7 +107,7 @@ export default function Header() {
                                 fontWeight: 500
                             }}
                         >
-                            For Banks →
+                            <Building2 size={15} /> Enterprise Scan
                         </Link>
                         <LanguageToggle />
                         {user ? (
@@ -107,57 +124,38 @@ export default function Header() {
 
                 {/* Enterprise/CISO Navigation */}
                 {isEnterprise && (
-                    <nav style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
-                        <Link 
-                            to="/enterprise" 
-                            style={{ 
-                                color: location.pathname === '/enterprise' ? 'var(--text-primary)' : 'var(--text-secondary)', 
-                                textDecoration: 'none', 
-                                fontSize: '0.9rem',
-                                fontWeight: location.pathname === '/enterprise' ? 500 : 400
-                            }}
-                        >
+                    <nav style={{ display: 'flex', gap: '1.75rem', alignItems: 'center' }}>
+                        <Link to="/enterprise" style={navLinkStyle('/enterprise')}>
                             New Scan
                         </Link>
-                        <Link 
-                            to="/pricing" 
-                            style={{ 
-                                color: location.pathname === '/pricing' ? 'var(--text-primary)' : 'var(--text-secondary)', 
-                                textDecoration: 'none', 
-                                fontSize: '0.9rem' 
-                            }}
-                        >
+                        <Link to="/pricing" style={navLinkStyle('/pricing')}>
                             Pricing
                         </Link>
-                        <Link 
-                            to="/methodology" 
-                            style={{ 
-                                color: location.pathname === '/methodology' ? 'var(--text-primary)' : 'var(--text-secondary)', 
-                                textDecoration: 'none', 
-                                fontSize: '0.9rem' 
-                            }}
-                        >
+                        <Link to="/methodology" style={navLinkStyle('/methodology')}>
                             Methodology
                         </Link>
-                        <Link 
-                            to="/settings" 
-                            style={{ 
-                                color: location.pathname === '/settings' ? 'var(--text-primary)' : 'var(--text-secondary)', 
-                                textDecoration: 'none', 
-                                fontSize: '0.9rem' 
-                            }}
-                        >
-                            ⚙️ Settings
+                        <Link to="/settings" style={{
+                            ...navLinkStyle('/settings'),
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem'
+                        }}>
+                            <Settings size={15} /> Settings
                         </Link>
                         <Link 
                             to="/" 
                             style={{ 
-                                color: 'var(--text-secondary)', 
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                color: 'var(--text-muted)', 
                                 textDecoration: 'none', 
-                                fontSize: '0.85rem' 
+                                fontSize: '0.85rem',
+                                opacity: 0.8,
+                                transition: 'opacity 0.15s',
                             }}
                         >
-                            ← Citizen Portal
+                            <Users size={14} /> Public Portal
                         </Link>
                         <LanguageToggle />
                         {user ? (

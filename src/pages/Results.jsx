@@ -1,6 +1,22 @@
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { fetchTierConfig, getTierConfig, getTierFromQms, getTierDisplay, getTierColor, getStatusDisplay } from '../tierConfig';
+import { 
+    ArrowLeft, 
+    Download, 
+    AlertTriangle, 
+    Search,
+    ShieldAlert, 
+    CheckCircle2, 
+    Shield, 
+    Key, 
+    FileText, 
+    BarChart,
+    Lock,
+    Globe,
+    Network,
+    ShieldCheck
+} from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -57,17 +73,22 @@ export default function Results() {
 
     if (loading || !data) {
         return (
-            <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
+            <div className="container" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <div style={{ color: 'var(--text-secondary)' }}>
                     {error ? (
-                        <div>
-                            <div style={{ color: '#ef4444', marginBottom: '1rem' }}>⚠ {error}</div>
-                            <Link to="/enterprise" style={{ color: 'var(--accent-cyan)', textDecoration: 'none' }}>
-                                ← Run a new scan
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
+                            <AlertTriangle size={48} color="#ef4444" style={{ opacity: 0.8 }} />
+                            <div style={{ color: '#ef4444', fontSize: '1.1rem', fontWeight: 500 }}>{error}</div>
+                            <Link to="/enterprise" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', textDecoration: 'none', borderRadius: '8px', fontWeight: 500 }}>
+                                <ArrowLeft size={16} /> Run a new scan
                             </Link>
                         </div>
                     ) : (
-                        'Loading real scan results...'
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+                            <Search size={48} className="animate-pulse" style={{ color: 'var(--accent-cyan)', opacity: 0.8 }} />
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 500, color: 'var(--text-primary)', margin: 0 }}>Compiling Enterprise Scan Results...</h2>
+                            <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Retrieving deep cryptography intelligence.</p>
+                        </div>
                     )}
                 </div>
             </div>
@@ -90,20 +111,34 @@ export default function Results() {
                 alignItems: 'center',
                 marginBottom: '2rem',
                 flexWrap: 'wrap',
-                gap: '1rem'
+                gap: '1.5rem'
             }}>
-                <div>
-                    <h1 style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
-                        {data.domain}
-                    </h1>
-                    <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontFamily: 'var(--font-mono)' }}>
-                        Scanned {data.scanDate ? new Date(data.scanDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'N/A'} · ID: {data.scanId || scanId} · Source: {data.source || 'real_scan'}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                    <div style={{ width: '48px', height: '48px', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Globe size={24} style={{ color: 'var(--accent-cyan)' }} />
+                    </div>
+                    <div>
+                        <h1 style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            {data.domain}
+                        </h1>
+                        <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontFamily: 'var(--font-mono)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <span>Scanned {data.scanDate ? new Date(data.scanDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'N/A'}</span>
+                            <span style={{ opacity: 0.5 }}>|</span>
+                            <span>ID: {data.scanId || scanId}</span>
+                            <span style={{ opacity: 0.5 }}>|</span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#00ff94', background: 'rgba(0,255,148,0.1)', padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem' }}>
+                                <CheckCircle2 size={12} /> {data.source === 'real_scan' ? 'Live Scan' : String(data.source || 'real_scan').replace('_', ' ')}
+                            </span>
+                        </div>
                     </div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.75rem' }}>
                     <Link
                         to={`/reports/${scanId}?domain=${encodeURIComponent(domain)}`}
                         style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.5rem',
                             padding: '0.625rem 1.25rem',
                             background: 'var(--accent-cyan)',
                             color: '#000',
@@ -113,7 +148,7 @@ export default function Results() {
                             fontSize: '0.85rem'
                         }}
                     >
-                        ↓ Download Report
+                        <Download size={16} /> Download Report
                     </Link>
                 </div>
             </div>
@@ -161,9 +196,14 @@ export default function Results() {
                         <div style={{ 
                             color: bankTierConfig.color,
                             fontWeight: 600,
-                            fontSize: '0.95rem'
+                            fontSize: '0.95rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '0.4rem'
                         }}>
-                            {bankTierConfig.icon} {bankTierConfig.label}
+                            <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: bankTierConfig.color }}></div> 
+                            {bankTierConfig.label}
                         </div>
                     </div>
                     {/* Migration Band */}
@@ -188,13 +228,22 @@ export default function Results() {
                     {/* Confidence badge */}
                     {data.confidence && (
                         <div style={{
-                            marginTop: '0.5rem',
+                            marginTop: '0.75rem',
                             textAlign: 'center',
                             fontSize: '0.7rem',
                             fontFamily: 'var(--font-mono)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '0.5rem',
                             color: data.confidence.level === 'HIGH' ? '#00ff94' : data.confidence.level === 'MEDIUM' ? '#f59e0b' : '#ef4444',
                         }}>
-                            {data.confidence.level} CONFIDENCE · {data.confidence.endpoint_count} endpoints · {data.confidence.data_source_count} sources
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-main)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
+                                {data.confidence.level === 'HIGH' ? <CheckCircle2 size={12}/> : <AlertTriangle size={12}/>} 
+                                {data.confidence.level} CONFIDENCE
+                            </span>
+                            <span style={{ color: 'var(--text-muted)' }}>{data.confidence.endpoint_count} endpoints</span>
+                            <span style={{ color: 'var(--text-muted)' }}>{data.confidence.data_source_count} sources</span>
                         </div>
                     )}
                     <p style={{ 
@@ -202,9 +251,9 @@ export default function Results() {
                         fontSize: '0.8rem', 
                         textAlign: 'center',
                         lineHeight: 1.5,
-                        marginTop: '0.5rem',
+                        marginTop: '0.75rem',
                     }}>
-                        {data.endpoints?.total || 0} endpoints scanned · {data.endpoints?.successful || 0} successful
+                        {data.endpoints?.total || 0} endpoints scanned • {data.endpoints?.successful || 0} successful
                     </p>
                 </div>
 
@@ -222,9 +271,15 @@ export default function Results() {
                         fontSize: '0.65rem',
                         fontFamily: 'var(--font-mono)',
                         fontWeight: 600,
-                        animation: 'pulse 2s infinite'
+                        animation: 'pulse 2s infinite',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        background: 'rgba(239, 68, 68, 0.1)',
+                        padding: '4px 8px',
+                        borderRadius: '12px'
                     }}>
-                        ◄ READ THIS
+                        <AlertTriangle size={12} /> ACTION REQUIRED
                     </div>
                     
                     <div style={cardHeader}>ECOSYSTEM QMS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— BIS PENALTY MODEL</span></div>
@@ -255,9 +310,14 @@ export default function Results() {
                         <div style={{ 
                             color: ecosystemTierConfig.color,
                             fontWeight: 600,
-                            fontSize: '0.95rem'
+                            fontSize: '0.95rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '0.4rem'
                         }}>
-                            {ecosystemTierConfig.icon} {ecosystemTierConfig.label}
+                            <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: ecosystemTierConfig.color }}></div>
+                            {ecosystemTierConfig.label}
                         </div>
                     </div>
                     {/* Penalty breakdown */}
@@ -271,19 +331,30 @@ export default function Results() {
                             fontFamily: 'var(--font-mono)',
                             color: '#ef4444',
                             marginBottom: '0.5rem',
+                            display: 'flex',
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                            gap: '0.5rem'
                         }}>
-                            Penalty: −{data.ecosystemPenalty} pts from {data.vendorCount} vendors
+                            <Network size={14} /> Penalty: −{data.ecosystemPenalty} pts from {data.vendorCount} vendors
                         </div>
                     )}
-                    <p style={{ 
+                    <div style={{ 
                         color: 'var(--text-secondary)', 
                         fontSize: '0.85rem', 
                         textAlign: 'center',
-                        lineHeight: 1.5
+                        lineHeight: 1.5,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '0.25rem'
                     }}>
-                        ⚠️ <strong>{Math.abs(data.bankQms - data.ecosystemQms)} points weaker</strong> than your own infrastructure.<br/>
-                        The risk is in your vendor chain.
-                    </p>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <AlertTriangle size={16} color="#ef4444" />
+                            <strong>{Math.abs(data.bankQms - data.ecosystemQms)} points weaker</strong> than your own infrastructure.
+                        </div>
+                        <div style={{ opacity: 0.8 }}>The risk originates in your vendor chain.</div>
+                    </div>
                 </div>
 
                 {/* Quadrant 3: Confidentiality Horizon — Mosca per data class */}
@@ -300,9 +371,11 @@ export default function Results() {
                             sessionKeys: { label: 'Session Keys', shelf_life_years: 0 },
                         }).map(([key, dcInfo]) => {
                             const horizon = data.confidentialityHorizon?.[key] || data.moscaPerDataClass?.[key];
-                            const status = horizon?.status || (horizon === 'SAFE' ? 'SAFE' : 'UNKNOWN');
+                            const status = (typeof horizon === 'object' ? horizon?.status : horizon) || 'UNKNOWN';
                             const sc = getStatusDisplay(status);
-                            const displayYear = horizon?.year || horizon || '—';
+                            const displayYear = (typeof horizon === 'object'
+                                ? (horizon?.action_deadline ?? horizon?.year ?? '—')
+                                : (horizon || '—'));
                             
                             return (
                                 <div 
@@ -318,18 +391,20 @@ export default function Results() {
                                 >
                                     <span style={{ 
                                         color: 'var(--text-primary)', 
-                                        fontSize: '0.8rem',
+                                        fontSize: '0.85rem',
                                         display: 'flex',
                                         alignItems: 'center',
-                                        gap: '0.4rem'
+                                        gap: '0.5rem',
+                                        fontWeight: 500
                                     }}>
-                                        {sc.icon} {dcInfo.label}
-                                        <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>({dcInfo.shelf_life_years}yr)</span>
+                                        {status === 'SAFE' ? <CheckCircle2 size={16} color={sc.color} /> : status === 'WARNING' ? <AlertTriangle size={16} color={sc.color} /> : <ShieldAlert size={16} color={sc.color} />}
+                                        {dcInfo.label}
+                                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 400 }}>({dcInfo.shelf_life_years}yr)</span>
                                     </span>
                                     <span style={{ 
                                         color: sc.color,
                                         fontFamily: 'var(--font-mono)',
-                                        fontSize: '0.8rem',
+                                        fontSize: '0.85rem',
                                         fontWeight: 600
                                     }}>
                                         {status === 'SAFE' ? 'SAFE' : displayYear}
@@ -340,18 +415,23 @@ export default function Results() {
                     </div>
 
                     <div style={{
-                        marginTop: '0.75rem',
-                        padding: '0.6rem',
+                        marginTop: '1rem',
+                        padding: '0.75rem',
                         background: data.hndlStatus === 'OPEN' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0, 255, 148, 0.1)',
                         borderRadius: '8px',
-                        textAlign: 'center'
+                        textAlign: 'center',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.5rem'
                     }}>
+                        {data.hndlStatus === 'OPEN' ? <AlertTriangle size={16} color="#ef4444" /> : <CheckCircle2 size={16} color="#00ff94" />}
                         <span style={{ 
                             color: data.hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', 
                             fontWeight: 600, 
-                            fontSize: '0.8rem' 
+                            fontSize: '0.85rem' 
                         }}>
-                            HNDL: {data.hndlStatus === 'OPEN' ? '⛔ OPEN NOW' : '✅ MONITORED'} · CRQC: {data.crqcEstimate || '2031'}
+                            HNDL: {data.hndlStatus === 'OPEN' ? 'WINDOW OPEN' : 'MONITORED'} <span style={{opacity: 0.5, margin: '0 4px'}}>|</span> CRQC: {data.crqcEstimate || '2031'}
                         </span>
                     </div>
                 </div>
@@ -362,20 +442,23 @@ export default function Results() {
                     background: 'rgba(220, 38, 38, 0.05)',
                     border: '1px solid rgba(220, 38, 38, 0.3)',
                 }}>
-                    <div style={cardHeader}>⛔ CRITICAL FINDING</div>
+                    <div style={{...cardHeader, display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#ef4444'}}>
+                        <AlertTriangle size={14} /> CRITICAL FINDING
+                    </div>
                     
                     <div style={{ marginBottom: '1rem' }}>
                         <h3 style={{ 
                             color: 'var(--text-primary)', 
-                            fontSize: '1rem', 
+                            fontSize: '1.1rem', 
                             fontWeight: 600,
-                            marginBottom: '0.4rem'
+                            marginBottom: '0.5rem'
                         }}>
                             {data.vendors?.[0]?.name || 'No critical vendor found'}
                         </h3>
                         {data.vendors?.[0] && (
                             <>
-                                <div style={{ color: '#ef4444', fontFamily: 'var(--font-mono)', marginBottom: '0.4rem', fontSize: '0.85rem' }}>
+                                <div style={{ color: '#ef4444', fontFamily: 'var(--font-mono)', marginBottom: '0.5rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    <div style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: '#ef4444' }}></div>
                                     QMS: {data.vendors[0].qms} — {getTier(data.vendors[0].qms).toUpperCase()}
                                 </div>
                                 <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
@@ -388,21 +471,37 @@ export default function Results() {
                     <div style={{ 
                         display: 'flex', 
                         flexDirection: 'column', 
-                        gap: '0.35rem',
-                        fontSize: '0.8rem',
-                        color: 'var(--text-secondary)'
+                        gap: '0.5rem',
+                        fontSize: '0.85rem',
+                        color: 'var(--text-secondary)',
+                        background: 'var(--bg-main)',
+                        padding: '1rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)'
                     }}>
                         {data.vendors?.[0] && (
                             <>
-                                <div>● Role: <strong>{data.vendors[0].role}</strong></div>
-                                <div>● {data.vendors[0].endpoint_count || 0} endpoints scanned</div>
+                                <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '0.5rem' }}>
+                                    <span style={{color: 'var(--text-muted)'}}>Role:</span> 
+                                    <strong style={{color: 'var(--text-primary)'}}>{data.vendors[0].role}</strong>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '0.5rem' }}>
+                                    <span style={{color: 'var(--text-muted)'}}>Endpoints:</span> 
+                                    <strong style={{color: 'var(--text-primary)'}}>{data.vendors[0].endpoint_count || 0} scanned</strong>
+                                </div>
                             </>
                         )}
                         {data.threatAttributions?.[0] && (
-                            <div>● Threat actor: <strong>{data.threatAttributions[0].actor}</strong></div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '0.5rem' }}>
+                                <span style={{color: 'var(--text-muted)'}}>Threat actor:</span>
+                                <strong style={{color: 'var(--text-primary)'}}>{data.threatAttributions[0].actor}</strong>
+                            </div>
                         )}
                         {data.deprecatedFeatures?.length > 0 && (
-                            <div>● Deprecated: <strong>{data.deprecatedFeatures.slice(0, 2).join(', ')}</strong></div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '0.5rem' }}>
+                                <span style={{color: 'var(--text-muted)'}}>Deprecated:</span>
+                                <strong style={{color: 'var(--text-primary)'}}>{data.deprecatedFeatures.slice(0, 2).join(', ')}</strong>
+                            </div>
                         )}
                     </div>
                 </div>
@@ -456,7 +555,9 @@ export default function Results() {
                     
                     {/* VPN Findings */}
                     <div style={cardStyle}>
-                        <div style={cardHeader}>🔒 VPN FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— IKE / SSL-VPN</span></div>
+                        <div style={{...cardHeader, display: 'flex', alignItems: 'center', gap: '0.4rem'}}>
+                            <Shield size={14} style={{ color: 'var(--accent-cyan)' }} /> VPN FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— IKE / SSL-VPN</span>
+                        </div>
                         {data.vpnFindings && data.vpnFindings.length > 0 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 {data.vpnFindings.map((vpn, i) => {
@@ -464,24 +565,28 @@ export default function Results() {
                                     const clr = getTierColor(sc);
                                     return (
                                         <div key={i} style={{
-                                            padding: '0.6rem',
+                                            padding: '0.75rem',
                                             background: 'var(--bg-main)',
                                             borderRadius: '8px',
+                                            border: '1px solid var(--border-color)',
                                             display: 'flex',
                                             justifyContent: 'space-between',
                                             alignItems: 'center',
                                         }}>
                                             <div>
-                                                <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: 500 }}>
+                                                <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 500 }}>
                                                     {vpn.hostname}
                                                 </div>
-                                                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                                                     {vpn.type} {vpn.product ? `· ${vpn.product}` : ''}
                                                 </div>
                                             </div>
                                             <div style={{ 
                                                 fontSize: '1.1rem', fontWeight: 700, color: clr,
                                                 fontFamily: 'var(--font-mono)',
+                                                background: `${clr}15`,
+                                                padding: '4px 8px',
+                                                borderRadius: '6px'
                                             }}>
                                                 {Math.round(sc)}
                                             </div>
@@ -490,7 +595,7 @@ export default function Results() {
                                 })}
                             </div>
                         ) : (
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1rem' }}>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px dashed var(--border-color)' }}>
                                 No VPN endpoints discovered
                             </div>
                         )}
@@ -498,7 +603,9 @@ export default function Results() {
 
                     {/* API / JWT Findings */}
                     <div style={cardStyle}>
-                        <div style={cardHeader}>🔑 API / JWT FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— OAuth / mTLS</span></div>
+                        <div style={{...cardHeader, display: 'flex', alignItems: 'center', gap: '0.4rem'}}>
+                            <Key size={14} style={{ color: 'var(--accent-cyan)' }} /> API / JWT FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— OAuth / mTLS</span>
+                        </div>
                         {data.apiFindings && data.apiFindings.length > 0 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 {data.apiFindings.map((api, i) => {
@@ -506,32 +613,36 @@ export default function Results() {
                                     const clr = getTierColor(sc);
                                     return (
                                         <div key={i} style={{
-                                            padding: '0.6rem',
+                                            padding: '0.75rem',
                                             background: 'var(--bg-main)',
                                             borderRadius: '8px',
+                                            border: '1px solid var(--border-color)',
                                         }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                                <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: 500 }}>
+                                                <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 500 }}>
                                                     {api.hostname}
                                                 </div>
                                                 <div style={{ 
                                                     fontSize: '1.1rem', fontWeight: 700, color: clr,
                                                     fontFamily: 'var(--font-mono)',
+                                                    background: `${clr}15`,
+                                                    padding: '4px 8px',
+                                                    borderRadius: '6px'
                                                 }}>
                                                     {Math.round(sc)}
                                                 </div>
                                             </div>
-                                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '0.2rem' }}>
+                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '0.4rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.4rem' }}>
                                                 {api.jwt_algorithm ? `JWT: ${api.jwt_algorithm}` : ''}
                                                 {api.oauth_signing_algs?.length > 0 ? ` · OAuth: ${api.oauth_signing_algs.join(', ')}` : ''}
-                                                {api.aa_framework ? ' · 🇮🇳 AA Framework' : ''}
+                                                {api.aa_framework ? ' · India AA Framework' : ''}
                                             </div>
                                         </div>
                                     );
                                 })}
                             </div>
                         ) : (
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1rem' }}>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px dashed var(--border-color)' }}>
                                 No API endpoints discovered
                             </div>
                         )}
@@ -545,11 +656,14 @@ export default function Results() {
                 justifyContent: 'center', 
                 gap: '1rem',
                 flexWrap: 'wrap',
-                marginBottom: '2rem'
+                marginBottom: '3rem'
             }}>
                 <Link 
                     to={`/ecosystem/${scanId}?domain=${encodeURIComponent(domain)}`}
                     style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
                         padding: '0.875rem 1.5rem',
                         background: 'transparent',
                         border: '1px solid var(--border-color)',
@@ -557,14 +671,20 @@ export default function Results() {
                         color: 'var(--text-secondary)',
                         textDecoration: 'none',
                         fontSize: '0.9rem',
-                        fontWeight: 500
+                        fontWeight: 500,
+                        transition: 'all 0.2s',
                     }}
+                    onMouseOver={e => e.currentTarget.style.background = 'var(--bg-main)'}
+                    onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
-                    Ecosystem Graph
+                    <Network size={16} /> Ecosystem Graph
                 </Link>
                 <Link 
                     to={`/reports/${scanId}?domain=${encodeURIComponent(domain)}`}
                     style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
                         padding: '0.875rem 1.5rem',
                         background: 'transparent',
                         border: '1px solid var(--border-color)',
@@ -572,14 +692,20 @@ export default function Results() {
                         color: 'var(--text-secondary)',
                         textDecoration: 'none',
                         fontSize: '0.9rem',
-                        fontWeight: 500
+                        fontWeight: 500,
+                        transition: 'all 0.2s',
                     }}
+                    onMouseOver={e => e.currentTarget.style.background = 'var(--bg-main)'}
+                    onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
-                    Migration Roadmap
+                    <FileText size={16} /> Migration Roadmap
                 </Link>
                 <Link 
                     to={`/reports/${scanId}?domain=${encodeURIComponent(domain)}`}
                     style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
                         padding: '0.875rem 1.5rem',
                         background: 'transparent',
                         border: '1px solid var(--border-color)',
@@ -587,14 +713,20 @@ export default function Results() {
                         color: 'var(--text-secondary)',
                         textDecoration: 'none',
                         fontSize: '0.9rem',
-                        fontWeight: 500
+                        fontWeight: 500,
+                        transition: 'all 0.2s',
                     }}
+                    onMouseOver={e => e.currentTarget.style.background = 'var(--bg-main)'}
+                    onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
-                    Full CBOM
+                    <ShieldCheck size={16} /> Full CBOM
                 </Link>
                 <Link 
                     to={`/presentation/${scanId}`}
                     style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
                         padding: '0.875rem 1.5rem',
                         background: 'rgba(0, 180, 255, 0.1)',
                         border: '1px solid rgba(0, 180, 255, 0.3)',
@@ -602,59 +734,78 @@ export default function Results() {
                         color: 'var(--accent-cyan)',
                         textDecoration: 'none',
                         fontSize: '0.9rem',
-                        fontWeight: 500
+                        fontWeight: 500,
+                        transition: 'all 0.2s',
                     }}
+                    onMouseOver={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.15)'}
+                    onMouseOut={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.1)'}
                 >
-                    📊 Board Presentation
+                    <BarChart size={16} /> Board Presentation
                 </Link>
             </div>
 
             {/* Locked Features Teaser */}
             <div style={{
-                padding: '1.5rem',
+                padding: '2rem',
                 background: 'var(--bg-surface)',
                 border: '1px dashed var(--border-color)',
-                borderRadius: '12px',
-                opacity: 0.7
+                borderRadius: '16px',
+                opacity: 0.8
             }}>
                 <div style={{ 
                     color: 'var(--text-muted)', 
-                    fontSize: '0.8rem', 
+                    fontSize: '0.85rem', 
                     textAlign: 'center',
-                    marginBottom: '1rem'
+                    marginBottom: '1.5rem',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem'
                 }}>
-                    ── LOCKED — Sign up to access ──
+                    <Lock size={14} /> Professional Edition Features
                 </div>
                 <div style={{ 
                     display: 'flex', 
                     justifyContent: 'center', 
-                    gap: '2rem',
+                    gap: '2.5rem',
                     flexWrap: 'wrap'
                 }}>
                     {['Continuous Monitoring', 'Jira Integration', 'Drift History'].map(feature => (
                         <span 
                             key={feature}
                             style={{ 
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.5rem',
                                 color: 'var(--text-muted)', 
-                                fontSize: '0.85rem',
-                                filter: 'blur(1px)'
+                                fontSize: '0.95rem',
+                                opacity: 0.7,
+                                filter: 'blur(0.5px)'
                             }}
                         >
-                            {feature}
+                            <span style={{width: 6, height: 6, borderRadius: '50%', backgroundColor: 'var(--text-muted)'}}></span> {feature}
                         </span>
                     ))}
                 </div>
-                <div style={{ textAlign: 'center', marginTop: '1rem' }}>
+                <div style={{ textAlign: 'center', marginTop: '2rem' }}>
                     <Link 
                         to="/pricing"
                         style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.5rem',
+                            padding: '0.75rem 1.5rem',
                             color: 'var(--accent-cyan)',
                             textDecoration: 'none',
-                            fontSize: '0.9rem',
-                            fontWeight: 500
+                            fontSize: '0.95rem',
+                            fontWeight: 500,
+                            border: '1px solid rgba(0, 180, 255, 0.3)',
+                            borderRadius: '8px'
                         }}
                     >
-                        Upgrade to Professional →
+                        Upgrade to Professional <ArrowLeft size={16} style={{ transform: 'rotate(180deg)' }} />
                     </Link>
                 </div>
             </div>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchTierConfig, getTierFromQms, getTierDisplay, getTierColor } from '../tierConfig';
+import { AlertTriangle, Trophy, Share2, ArrowRight } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -19,7 +20,7 @@ export default function Leaderboard() {
         const response = await fetch(`${API_BASE}/api/banks`);
         if (response.ok) {
           const data = await response.json();
-          setBanks(data);
+          setBanks(data.banks || data || []);
         } else {
           setError('Failed to load bank data');
         }
@@ -71,7 +72,7 @@ export default function Leaderboard() {
 
   const handleShare = () => {
     const top5 = scannedBanks.sort((a, b) => (b.bankQms ?? 0) - (a.bankQms ?? 0)).slice(0, 5);
-    const text = `🏦 India's Bank Quantum Security Leaderboard\n\nIndustry Average: ${avgQms}/100\n\n${top5.map((b, i) => `${i + 1}. ${b.name}: ${b.bankQms}/100`).join('\n')}\n\nCheck your bank's score → https://cryptopulse.in/leaderboard`;
+    const text = `India's Bank Quantum Security Leaderboard\n\nIndustry Average: ${avgQms}/100\n\n${top5.map((b, i) => `${i + 1}. ${b.name}: ${b.bankQms}/100`).join('\n')}\n\nCheck your bank's score: https://cryptopulse.in/leaderboard`;
     if (navigator.share) {
       navigator.share({ text });
     } else {
@@ -91,7 +92,10 @@ export default function Leaderboard() {
   if (error) {
     return (
       <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
-        <h2 style={{ color: 'var(--text-primary)', marginBottom: '1rem' }}>⚠️ Connection Error</h2>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+          <AlertTriangle size={22} color="#f59e0b" />
+          <h2 style={{ color: 'var(--text-primary)', margin: 0 }}>Connection Error</h2>
+        </div>
         <p style={{ color: 'var(--text-secondary)' }}>{error}</p>
       </div>
     );
@@ -101,8 +105,8 @@ export default function Leaderboard() {
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1100px' }}>
       {/* Header */}
       <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-        <h1 style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-          🏆 Quantum Security Leaderboard
+        <h1 style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
+          <Trophy size={24} color="#f59e0b" /> Quantum Security Leaderboard
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '1rem' }}>
           Real-time cryptographic health of India's banks — data from live TLS scans
@@ -141,8 +145,8 @@ export default function Leaderboard() {
           <option value="critical">Critical</option>
           <option value="pending">Not Scanned</option>
         </select>
-        <button onClick={handleShare} style={{ padding: '0.6rem 1.25rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', color: '#00ff94', cursor: 'pointer', fontWeight: 500, fontSize: '0.85rem' }}>
-          📤 Share
+        <button onClick={handleShare} style={{ padding: '0.6rem 1.25rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', color: '#00ff94', cursor: 'pointer', fontWeight: 500, fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <Share2 size={14} /> Share
         </button>
       </div>
 
@@ -207,8 +211,8 @@ export default function Leaderboard() {
                     {bank.keyInfo ? `${bank.keyInfo.algorithm}-${bank.keyInfo.size}` : '—'}
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center' }}>
-                    <Link to={`/check/${bank.id}`} style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontSize: '0.8rem' }}>
-                      View →
+                    <Link to={`/check/${bank.id}`} style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                      View <ArrowRight size={12} />
                     </Link>
                   </td>
                 </tr>

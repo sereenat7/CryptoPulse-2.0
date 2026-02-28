@@ -418,6 +418,8 @@ def calculate_endpoint_qms(tls_result: Dict) -> Dict[str, Any]:
 # ============================================================================
 
 def get_tier(qms: int) -> str:
+    if qms is None:
+        qms = 0
     if qms >= 80:
         return "migration-ready"
     elif qms >= 60:
@@ -597,7 +599,7 @@ def calculate_bank_qms(tls_results: List[Dict]) -> Dict[str, Any]:
 
 def _classify_endpoint_weight_category(tls_result: Dict) -> str:
     """Classify endpoint for weight factor based on hostname patterns."""
-    hostname = tls_result.get("hostname", "").lower()
+    hostname = (tls_result.get("hostname") or "").lower()
     category = tls_result.get("category", "web")
 
     if any(x in hostname for x in ["api.", "rest.", "gateway.", "service."]):
@@ -875,7 +877,7 @@ def calculate_vpn_qms(vpn_result: Dict) -> Dict[str, Any]:
         "classical_risk": "CRITICAL" if dh_group <= 2 else "SAFE",
     }
 
-    encryption = vpn_result.get("encryption", "").upper()
+    encryption = (vpn_result.get("encryption") or "").upper()
     if "AES-256-GCM" in encryption or "AES_256_GCM" in encryption:
         enc_score = 20
     elif "AES-128-GCM" in encryption or "AES_128_GCM" in encryption:
@@ -889,7 +891,7 @@ def calculate_vpn_qms(vpn_result: Dict) -> Dict[str, Any]:
     score += enc_score
     factors["encryption"] = {"score": enc_score, "max": 20, "value": encryption or "Unknown"}
 
-    auth = vpn_result.get("authentication", "").upper()
+    auth = (vpn_result.get("authentication") or "").upper()
     if "ECDSA" in auth:
         auth_score = 10
     elif "RSA" in auth:
@@ -954,7 +956,7 @@ def calculate_api_qms(api_result: Dict) -> Dict[str, Any]:
     }
     score += min(tls_score * 0.4, 40)
 
-    jwt_alg = api_result.get("jwt_algorithm", "").upper()
+    jwt_alg = (api_result.get("jwt_algorithm") or "").upper()
     if jwt_alg and jwt_alg in JWT_ALGORITHM_RISK:
         jwt_info = JWT_ALGORITHM_RISK[jwt_alg]
         jwt_score = jwt_info["score"]
@@ -983,7 +985,7 @@ def calculate_api_qms(api_result: Dict) -> Dict[str, Any]:
         score += 7
 
     mtls = api_result.get("mtls_required", False)
-    mtls_algo = api_result.get("mtls_algorithm", "")
+    mtls_algo = api_result.get("mtls_algorithm") or ""
     if mtls:
         mtls_score = 15 if "ECDSA" in mtls_algo.upper() else 10
         factors["mtls"] = {"score": mtls_score, "max": 15, "value": mtls_algo or "Required"}

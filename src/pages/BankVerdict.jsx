@@ -1,6 +1,20 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { fetchTierConfig, getTierFromQms, getTierDisplay, getStatusDisplay } from '../tierConfig';
+import { 
+  ShieldCheck, 
+  ShieldAlert, 
+  HelpCircle,
+  Search,
+  ArrowLeft,
+  Mail,
+  Share2,
+  Bell,
+  CheckCircle2,
+  AlertTriangle,
+  Building2,
+  Info
+} from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -10,28 +24,30 @@ const API_BASE = 'http://127.0.0.1:8000';
  * to the display format used in the verdict page.
  */
 function mapHorizonToRiskTimelines(horizon) {
-  if (!horizon || Object.keys(horizon).length === 0) {
+  const unknown = { status: 'unknown', year: null };
+  if (!horizon || typeof horizon !== 'object' || Object.keys(horizon).length === 0) {
     return {
-      moneyToday: { status: 'unknown', icon: '❓', year: null },
-      upi: { status: 'unknown', icon: '❓', year: null },
-      loanDocs: { status: 'unknown', icon: '❓', year: null },
-      kyc: { status: 'unknown', icon: '❓', year: null },
-      fd: { status: 'unknown', icon: '❓', year: null },
+      moneyToday: unknown,
+      upi: unknown,
+      loanDocs: unknown,
+      kyc: unknown,
+      fd: unknown,
     };
   }
   const map = (key) => {
     const h = horizon[key];
-    if (!h) return { status: 'unknown', icon: '❓', year: null };
-    const s = h.status || (h === 'SAFE' ? 'SAFE' : 'UNKNOWN');
+    if (!h || typeof h !== 'object') return unknown;
+    const s = (typeof h.status === 'string' ? h.status : 'UNKNOWN').toUpperCase();
     const sd = getStatusDisplay(s);
+    // Backend uses "action_deadline" not "year"
+    const year = h.action_deadline ?? h.year ?? null;
     return {
       status: s === 'SAFE' ? 'safe' : s === 'WARNING' ? 'warning' : s === 'CRITICAL' ? 'danger' : 'unknown',
-      icon: sd.icon,
-      year: h.year || null,
+      year: typeof year === 'number' ? year : null,
     };
   };
   return {
-    moneyToday: { status: 'safe', icon: '✅', year: null }, // Session keys — always safe
+    moneyToday: { status: 'safe', year: null }, // Session keys — always safe
     upi: map('upiTransactions'),
     loanDocs: map('loanSignatures'),
     kyc: map('kycDocuments'),
@@ -69,12 +85,12 @@ export default function BankVerdict() {
 
   if (loading) {
     return (
-      <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
-        <div style={{ color: 'var(--text-secondary)' }}>
-          <div style={{ marginBottom: '1rem', fontSize: '1.5rem' }}>🔍</div>
-          Scanning {bankId}'s TLS configuration...
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: '0.5rem' }}>
-            Performing real TLS handshake via backend
+      <div className="container" style={{ padding: '6rem 24px', textAlign: 'center' }}>
+        <div style={{ color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <Search size={48} style={{ marginBottom: '1.5rem', color: 'var(--accent-cyan)', opacity: 0.8 }} className="animate-pulse" />
+          <h2 style={{ fontSize: '1.5rem', fontWeight: 500, color: 'var(--text-primary)' }}>Scanning {bankId}'s Configuration</h2>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.75rem' }}>
+            Performing live real-time analysis
           </div>
         </div>
       </div>
@@ -83,10 +99,13 @@ export default function BankVerdict() {
 
   if (error || !bank) {
     return (
-      <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
-        <h2 style={{ color: 'var(--text-primary)', marginBottom: '1rem' }}>Bank not found</h2>
-        <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>{error || 'We don\'t have data for this bank yet.'}</p>
-        <Link to="/" style={{ color: 'var(--accent-cyan)' }}>← Check another bank</Link>
+      <div className="container" style={{ padding: '6rem 24px', textAlign: 'center' }}>
+        <AlertTriangle size={48} style={{ marginBottom: '1.5rem', color: 'var(--text-muted)', margin: '0 auto' }} />
+        <h2 style={{ color: 'var(--text-primary)', marginBottom: '1rem', fontSize: '1.5rem' }}>Bank Not Found</h2>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: '2.5rem' }}>{error || 'We do not have verifiable security data for this institution yet.'}</p>
+        <Link to="/" style={{ color: 'var(--accent-cyan)', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none', fontWeight: 500 }}>
+          <ArrowLeft size={16} /> Check another bank
+        </Link>
       </div>
     );
   }
@@ -94,7 +113,14 @@ export default function BankVerdict() {
   const qms = bank.bankQms;
   const tier = bank.tier && bank.tier !== 'pending' && bank.tier !== 'unknown' ? bank.tier : getTierFromQms(qms);
   const tierConfig = getTierDisplay(tier);
-  const risks = mapHorizonToRiskTimelines(bank.confidentialityHorizon || {});
+  // confidentialityHorizon may be { horizon: { ... } } or flat { kycDocuments: ... }
+  const rawHorizon = bank.confidentialityHorizon || {};
+  const horizonData = (rawHorizon.horizon && typeof rawHorizon.horizon === 'object')
+    ? rawHorizon.horizon
+    : rawHorizon;
+  const risks = mapHorizonToRiskTimelines(horizonData);
+  // Safety: ensure hndlStatus is a string, not an object
+  const hndlStatus = typeof bank.hndlStatus === 'string' ? bank.hndlStatus : null;
   const isScanned = qms !== null && qms !== undefined;
 
   const handleShare = () => {
@@ -123,49 +149,57 @@ export default function BankVerdict() {
 
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '720px' }}>
-      <Link to="/" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-block', marginBottom: '2rem' }}>
-        ← Back to all banks
+      <Link to="/" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '2rem' }}>
+        <ArrowLeft size={16} /> Back to all banks
       </Link>
 
       {/* Source Badge */}
       {bank.source && (
-        <div style={{ marginBottom: '1rem', textAlign: 'center' }}>
-          <span style={{ fontSize: '0.7rem', fontFamily: 'var(--font-mono)', padding: '4px 10px', borderRadius: '12px', background: 'rgba(0, 255, 148, 0.1)', color: '#00ff94', border: '1px solid rgba(0, 255, 148, 0.25)' }}>
-            Source: {bank.source === 'quick_scan' ? 'Live TLS Handshake' : bank.source === 'real_scan' ? 'Full Scan' : bank.source}
+        <div style={{ marginBottom: '1.5rem', textAlign: 'center' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', padding: '4px 12px', borderRadius: '12px', background: 'rgba(0, 255, 148, 0.1)', color: '#00ff94', border: '1px solid rgba(0, 255, 148, 0.25)' }}>
+            <ShieldCheck size={14} />
+            Source: {bank.source === 'quick_scan' ? 'Live TLS Handshake' : bank.source === 'real_scan' ? 'Full Scan' : String(bank.source || 'Unknown')}
           </span>
         </div>
       )}
 
       {/* Bank Header */}
-      <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
-        <h1 style={{ fontSize: '1.75rem', marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
-          🏦 {bank.name}
-        </h1>
+      <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
+          <Building2 size={32} style={{ color: 'var(--text-primary)' }} />
+          <h1 style={{ fontSize: '2rem', color: 'var(--text-primary)', margin: 0 }}>
+            {bank.name}
+          </h1>
+        </div>
 
         {isScanned ? (
           <>
-            <div style={{ marginBottom: '1rem' }}>
-              <span style={{ fontSize: '4rem', fontWeight: 700, color: tierConfig.color, lineHeight: 1 }}>{qms}</span>
+            <div style={{ marginBottom: '1.25rem' }}>
+              <span style={{ fontSize: '4.5rem', fontWeight: 700, color: tierConfig.color, lineHeight: 1 }}>{qms}</span>
               <span style={{ fontSize: '1.5rem', color: 'var(--text-muted)', marginLeft: '4px' }}>/100</span>
             </div>
             <div style={{
-              display: 'inline-flex', alignItems: 'center', padding: '0.5rem 1.25rem',
+              display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.5rem',
               background: tierConfig.bg, border: `1px solid ${tierConfig.color}40`,
-              borderRadius: '20px', color: tierConfig.color, fontWeight: 600, fontSize: '1rem'
+              borderRadius: '24px', color: tierConfig.color, fontWeight: 600, fontSize: '1.05rem'
             }}>
-              {tierConfig.icon} {tierConfig.label}
+              {/* Fallback to simple circle if tierConfig has emoji */}
+              <div style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: tierConfig.color }}></div> 
+              {tierConfig.label}
             </div>
             {bank.tlsVersion && (
-              <div style={{ marginTop: '1rem', color: 'var(--text-muted)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
-                TLS: {bank.tlsVersion} · Key: {bank.keyInfo?.algorithm || '?'}-{bank.keyInfo?.size || '?'} · Cipher: {bank.cipherSuite || '?'}
+              <div style={{ marginTop: '1.5rem', color: 'var(--text-muted)', fontSize: '0.85rem', fontFamily: 'var(--font-mono)', background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: '8px', display: 'inline-block' }}>
+                <span style={{ opacity: 0.8 }}>TLS:</span> <span style={{ color: 'var(--text-secondary)' }}>{bank.tlsVersion}</span> <span style={{ margin: '0 0.5rem', opacity: 0.5 }}>|</span>
+                <span style={{ opacity: 0.8 }}>Key:</span> <span style={{ color: 'var(--text-secondary)' }}>{bank.keyInfo?.algorithm || '?'}-{bank.keyInfo?.size || '?'}</span> <span style={{ margin: '0 0.5rem', opacity: 0.5 }}>|</span>
+                <span style={{ opacity: 0.8 }}>Cipher:</span> <span style={{ color: 'var(--text-secondary)' }}>{bank.cipherSuite || '?'}</span>
               </div>
             )}
           </>
         ) : (
           <div style={{ padding: '2rem', background: 'var(--bg-surface)', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
-            <p style={{ color: 'var(--text-secondary)' }}>This bank hasn't been fully scanned yet.</p>
-            <Link to="/enterprise" style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontWeight: 500 }}>
-              Run a full scan →
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>This bank hasn't been fully scanned yet.</p>
+            <Link to="/enterprise" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'var(--accent-cyan)', color: '#000', borderRadius: '8px', textDecoration: 'none', fontWeight: 600 }}>
+              Run a full scan <ArrowLeft size={16} style={{ transform: 'rotate(180deg)' }} />
             </Link>
           </div>
         )}
@@ -173,10 +207,14 @@ export default function BankVerdict() {
 
       {/* WHAT THIS MEANS FOR YOUR MONEY */}
       {isScanned && (
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
-            What this means for your money
-          </h2>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2rem', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem' }}>
+            <ShieldCheck size={20} style={{ color: 'var(--accent-cyan)' }} />
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+              Your Information Security Posture
+            </h2>
+          </div>
+          
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             {[
               { label: 'Your money today', ...risks.moneyToday },
@@ -185,11 +223,16 @@ export default function BankVerdict() {
               { label: 'Your Aadhaar-linked KYC', ...risks.kyc },
               { label: 'Your fixed deposits', ...risks.fd },
             ].map(item => (
-              <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 0', borderBottom: '1px solid var(--border-color)' }}>
-                <span style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>{item.label}</span>
-                <span style={{ color: item.status === 'safe' ? '#00ff94' : item.status === 'warning' ? '#f59e0b' : '#ef4444', fontSize: '0.9rem', fontWeight: 500 }}>
-                  {item.icon} {item.year ? `At risk from ${item.year}` : item.status === 'safe' ? 'Safe and protected' : 'Unknown'}
-                </span>
+              <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem', background: 'var(--bg-main)', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+                <span style={{ color: 'var(--text-primary)', fontSize: '0.95rem', fontWeight: 500 }}>{item.label}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  {item.status === 'safe' && <CheckCircle2 size={18} color="#00ff94" />}
+                  {item.status === 'warning' && <AlertTriangle size={18} color="#f59e0b" />}
+                  {(item.status === 'danger' || item.status === 'unknown') && <ShieldAlert size={18} color={item.status === 'danger' ? '#ef4444' : '#6b7280'} />}
+                  <span style={{ color: item.status === 'safe' ? '#00ff94' : item.status === 'warning' ? '#f59e0b' : item.status === 'danger' ? '#ef4444' : '#6b7280', fontSize: '0.9rem', fontWeight: 600 }}>
+                    {item.year ? `At risk from ${item.year}` : item.status === 'safe' ? 'Safe and protected' : 'Status Unknown'}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -197,100 +240,120 @@ export default function BankVerdict() {
       )}
 
       {/* HNDL Status */}
-      {bank.hndlStatus && (
+      {hndlStatus && (
         <div style={{
-          padding: '1rem 1.5rem', marginBottom: '2rem', borderRadius: '8px',
-          background: bank.hndlStatus === 'OPEN' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0, 255, 148, 0.1)',
-          border: `1px solid ${bank.hndlStatus === 'OPEN' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(0, 255, 148, 0.3)'}`,
-          textAlign: 'center'
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem',
+          padding: '1.25rem 1.5rem', marginBottom: '2.5rem', borderRadius: '12px',
+          background: (hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0, 255, 148, 0.1)',
+          border: `1px solid ${(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'rgba(239, 68, 68, 0.3)' : 'rgba(0, 255, 148, 0.3)'}`
         }}>
-          <span style={{ color: bank.hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', fontWeight: 600, fontSize: '0.9rem' }}>
-            Harvest Now, Decrypt Later: {bank.hndlStatus === 'OPEN' ? '⛔ WINDOW OPEN — Data harvestable now' : '✅ Monitored'}
+          {(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? <AlertTriangle size={20} color="#ef4444" /> : <CheckCircle2 size={20} color="#00ff94" />}
+          <span style={{ color: (hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? '#ef4444' : '#00ff94', fontWeight: 600, fontSize: '0.95rem' }}>
+            Harvest Now, Decrypt Later: {(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'WINDOW OPEN — Data natively harvestable' : 'Securely Monitored'}
           </span>
         </div>
       )}
 
       {/* WHY THIS YEAR? */}
       {isScanned && risks.loanDocs.year && (
-        <div style={{ background: 'rgba(245, 158, 11, 0.05)', border: '1px solid rgba(245, 158, 11, 0.2)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1rem', color: 'var(--text-primary)' }}>
-            Why {risks.loanDocs.year}?
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, fontSize: '0.95rem', marginBottom: '1rem' }}>
-            {bank.name} holds your home loan agreement with a digital signature. 
-            That signature uses encryption that quantum computers will break. 
-            The RBI requires {bank.name} to keep that document for 20 years.
+        <div style={{ background: 'rgba(245, 158, 11, 0.05)', border: '1px solid rgba(245, 158, 11, 0.2)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
+            <Info size={20} style={{ color: '#f59e0b' }} />
+            <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+              Understanding the Timeline ({risks.loanDocs.year})
+            </h2>
+          </div>
+          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, fontSize: '0.95rem', marginBottom: '1.25rem' }}>
+            {bank.name} handles critical long-term documentation such as home loan agreements. 
+            Currently, these documents are protected using encryption standards that quantum computers will eventually break. 
+            Regulatory bodies mandate the retention of these records for extended periods (typically 20 years).
           </p>
-          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, fontSize: '0.95rem', marginBottom: '1rem' }}>
-            A quantum computer in {risks.loanDocs.year + 3} could forge that signature — 
-            making your loan agreement legally questionable.
+          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, fontSize: '0.95rem', marginBottom: '1.25rem' }}>
+            Advances in quantum computing by {risks.loanDocs.year + 3} could permit adversarial systems to digitally forge these signatures — 
+            rendering historic agreements legally questionable.
           </p>
-          <p style={{ color: tierConfig.color, fontWeight: 500, fontSize: '0.95rem' }}>
-            Based on their current TLS configuration ({bank.tlsVersion || 'unknown'}), they are {tier !== 'critical' && tier !== 'at-risk' && tier !== 'challenging' ? 'making progress' : 'not on track'}.
-          </p>
+          <div style={{ background: 'var(--bg-main)', padding: '1rem', borderRadius: '8px', borderLeft: `4px solid ${tierConfig.color}` }}>
+            <span style={{ color: 'var(--text-primary)', fontWeight: 500, fontSize: '0.95rem' }}>
+              Conclusion:
+            </span>
+            <span style={{ color: 'var(--text-secondary)', marginLeft: '0.5rem', fontSize: '0.95rem' }}>
+              Based on the detected TLS configuration ({bank.tlsVersion || 'unknown'}), this institution is {tier !== 'critical' && tier !== 'at-risk' && tier !== 'challenging' ? 'progressing well proactively' : 'currently trailing behind recommended post-quantum targets'}.
+            </span>
+          </div>
         </div>
       )}
 
       {/* WHAT YOU CAN DO */}
-      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
-        <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
-          What you can do
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2.5rem' }}>
+        <h2 style={{ fontSize: '1.15rem', fontWeight: 600, marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
+          Recommended Actions
         </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
           <button
             onClick={() => {
               const subject = encodeURIComponent(`Question about ${bank.name}'s quantum security readiness`);
               const body = encodeURIComponent(`Dear ${bank.name} Team,\n\nI am a customer concerned about quantum computing security. I recently learned that quantum computers may be able to break current banking encryption by 2030-2034.\n\nCould you please share information about:\n1. Your bank's plan for post-quantum cryptography migration\n2. Timeline for upgrading encryption on customer-facing services\n3. How long-term documents like loan agreements will be protected\n\nThank you for your time.\n\nBest regards`);
               window.open(`mailto:customercare@${bank.domain}?subject=${subject}&body=${body}`);
             }}
-            style={{ padding: '1rem', background: 'rgba(0, 180, 255, 0.1)', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px', cursor: 'pointer', textAlign: 'center', color: 'var(--text-primary)' }}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '1.5rem', background: 'rgba(0, 180, 255, 0.05)', border: '1px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', color: 'var(--text-primary)' }}
+            onMouseOver={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.1)'}
+            onMouseOut={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.05)'}
           >
-            <span style={{ fontSize: '1.5rem', display: 'block', marginBottom: '0.5rem' }}>📧</span>
-            <span style={{ fontWeight: 500 }}>Write to {bank.name.split(' ')[0]}</span>
+            <Mail size={28} color="var(--accent-cyan)" />
+            <span style={{ fontWeight: 500 }}>Contact {bank.name.split(' ')[0]}</span>
           </button>
-          <button onClick={handleShare} style={{ padding: '1rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', cursor: 'pointer', textAlign: 'center', color: 'var(--text-primary)' }}>
-            <span style={{ fontSize: '1.5rem', display: 'block', marginBottom: '0.5rem' }}>📤</span>
-            <span style={{ fontWeight: 500 }}>Share this</span>
+          <button 
+            onClick={handleShare} 
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '1.5rem', background: 'rgba(0, 255, 148, 0.05)', border: '1px solid rgba(0, 255, 148, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', color: 'var(--text-primary)' }}
+            onMouseOver={e => e.currentTarget.style.background = 'rgba(0, 255, 148, 0.1)'}
+            onMouseOut={e => e.currentTarget.style.background = 'rgba(0, 255, 148, 0.05)'}
+          >
+            <Share2 size={28} color="#00ff94" />
+            <span style={{ fontWeight: 500 }}>Share Report</span>
           </button>
         </div>
       </div>
 
       {/* TRACK PROGRESS */}
-      <div style={{ background: 'linear-gradient(135deg, rgba(0, 180, 255, 0.08), rgba(0, 255, 148, 0.05))', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
-        <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
-          🔔 Track {bank.name.split(' ')[0]}'s progress
-        </h2>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1rem' }}>
-          Get notified when their security score changes.
+      <div style={{ background: 'linear-gradient(135deg, rgba(0, 180, 255, 0.05), rgba(0, 255, 148, 0.05))', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '3rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <Bell size={20} style={{ color: 'var(--accent-cyan)' }} />
+          <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+            Track Progress
+          </h2>
+        </div>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginBottom: '1.5rem' }}>
+          Receive an automated notification when {bank.name.split(' ')[0]}'s cryptographic posture improves.
         </p>
         {!alertSet ? (
-          <form onSubmit={handleSetAlert} style={{ display: 'flex', gap: '0.75rem' }}>
-            <input type="email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)}
-              style={{ flex: 1, padding: '0.75rem 1rem', background: 'var(--bg-main)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '0.9rem' }}
+          <form onSubmit={handleSetAlert} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <input type="email" placeholder="Enter your email address" value={email} onChange={(e) => setEmail(e.target.value)}
+              style={{ flex: '1 1 200px', padding: '0.85rem 1.25rem', background: 'var(--bg-main)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '0.95rem' }}
               required />
-            <button type="submit" style={{ padding: '0.75rem 1.5rem', background: 'var(--accent-cyan)', border: 'none', borderRadius: '8px', color: '#000', fontWeight: 600, cursor: 'pointer' }}>
-              Set Alert
+            <button type="submit" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.85rem 1.5rem', background: 'var(--text-primary)', border: 'none', borderRadius: '8px', color: 'var(--bg-main)', fontWeight: 600, cursor: 'pointer' }}>
+              Subscribe
             </button>
           </form>
         ) : (
-          <div style={{ padding: '1rem', background: 'rgba(0, 255, 148, 0.1)', borderRadius: '8px', color: '#00ff94' }}>
-            ✅ Alert set! We'll notify you when {bank.name.split(' ')[0]}'s score changes.
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '1.25rem', background: 'rgba(0, 255, 148, 0.1)', borderRadius: '8px', color: '#00ff94', border: '1px solid rgba(0, 255, 148, 0.2)' }}>
+            <CheckCircle2 size={20} /> Alert configuration saved. You will be notified of any updates.
           </div>
         )}
       </div>
 
       <div style={{ textAlign: 'center' }}>
-        <Link to="/" style={{ display: 'inline-block', padding: '0.75rem 1.5rem', color: 'var(--accent-cyan)', textDecoration: 'none', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px', fontSize: '0.9rem' }}>
-          🏦 Check another bank
+        <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.85rem 1.75rem', color: 'var(--text-primary)', background: 'var(--bg-surface)', textDecoration: 'none', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '0.95rem', fontWeight: 500 }}>
+          <Building2 size={18} /> Evaluate Another Institution
         </Link>
       </div>
 
-      <div style={{ marginTop: '3rem', padding: '1.5rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', textAlign: 'center' }}>
-        <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          Want the full technical breakdown with ecosystem graph?
+      <div style={{ marginTop: '4rem', padding: '2rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', textAlign: 'center' }}>
+        <ShieldCheck size={32} style={{ color: 'var(--text-muted)', marginBottom: '1rem', opacity: 0.5 }} />
+        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.95rem' }}>
+          Require an extensive technical review and system graph analysis?
         </p>
-        <Link to="/enterprise" style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontWeight: 500 }}>
-          View technical scan report →
+        <Link to="/enterprise" style={{ display: 'inline-block', padding: '0.75rem 1.5rem', background: 'transparent', color: 'var(--accent-cyan)', textDecoration: 'none', fontWeight: 500, border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px' }}>
+          View comprehensive enterprise scan
         </Link>
       </div>
     </div>

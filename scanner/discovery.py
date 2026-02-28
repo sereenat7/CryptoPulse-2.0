@@ -80,7 +80,7 @@ async def ct_log_search(domain: str, timeout: int = 30) -> Set[str]:
                 if resp.status == 200:
                     certs = await resp.json(content_type=None)
                     for cert in certs:
-                        names = cert.get('name_value', '').split('\n')
+                        names = (cert.get('name_value') or '').split('\n')
                         for name in names:
                             name = name.strip().lstrip('*.')
                             if name and domain in name and DOMAIN_REGEX.match(name):
