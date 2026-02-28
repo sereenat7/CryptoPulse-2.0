@@ -447,6 +447,21 @@ export default function Results() {
                 >
                     Full CBOM
                 </Link>
+                <Link 
+                    to={`/presentation/${scanId}`}
+                    style={{
+                        padding: '0.875rem 1.5rem',
+                        background: 'rgba(0, 180, 255, 0.1)',
+                        border: '1px solid rgba(0, 180, 255, 0.3)',
+                        borderRadius: '8px',
+                        color: 'var(--accent-cyan)',
+                        textDecoration: 'none',
+                        fontSize: '0.9rem',
+                        fontWeight: 500
+                    }}
+                >
+                    📊 Board Presentation
+                </Link>
             </div>
 
             {/* Locked Features Teaser */}

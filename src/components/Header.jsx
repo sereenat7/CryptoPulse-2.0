@@ -9,6 +9,8 @@ export default function Header() {
                          location.pathname.startsWith('/results/') ||
                          location.pathname.startsWith('/ecosystem/') ||
                          location.pathname.startsWith('/reports/') ||
+                         location.pathname.startsWith('/presentation/') ||
+                         location.pathname.startsWith('/settings') ||
                          location.pathname.startsWith('/dashboard');
 
     return (
@@ -121,6 +123,16 @@ export default function Header() {
                             }}
                         >
                             Methodology
+                        </Link>
+                        <Link 
+                            to="/settings" 
+                            style={{ 
+                                color: location.pathname === '/settings' ? 'var(--text-primary)' : 'var(--text-secondary)', 
+                                textDecoration: 'none', 
+                                fontSize: '0.9rem' 
+                            }}
+                        >
+                            ⚙️ Settings
                         </Link>
                         <Link 
                             to="/" 

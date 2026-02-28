@@ -12,6 +12,8 @@ import Scanning from './pages/Scanning';
 import Results from './pages/Results';
 import EcosystemGraph from './pages/EcosystemGraph';
 import Reports from './pages/Reports';
+import Presentation from './pages/Presentation';
+import Settings from './pages/Settings';
 
 // Other Pages
 import Pricing from './pages/Pricing';
@@ -32,6 +34,8 @@ export default function App() {
         <Route path="results/:scanId" element={<Results />} />
         <Route path="ecosystem/:scanId" element={<EcosystemGraph />} />
         <Route path="reports/:scanId" element={<Reports />} />
+        <Route path="presentation/:scanId" element={<Presentation />} />
+        <Route path="settings" element={<Settings />} />
         
         {/* OTHER PUBLIC PAGES */}
         <Route path="pricing" element={<Pricing />} />

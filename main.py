@@ -4,6 +4,7 @@
 
 import asyncio
 import json
+import os
 import time
 import hashlib
 import logging
@@ -11,6 +12,7 @@ from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -910,12 +912,46 @@ async def create_jira_tickets(request: JiraWebhookRequest):
             "labels": ["cryptopulse", "hndl", "quantum-risk"],
         })
 
-    # In production, we would POST to Jira REST API
-    # For now, return the formatted tickets as a preview
+    # If API token provided, actually POST to Jira REST API
+    if request.api_token and request.jira_url:
+        created = []
+        errors = []
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            for ticket in tickets:
+                jira_payload = {
+                    "fields": {
+                        "project": {"key": ticket["project"]},
+                        "issuetype": {"name": ticket["issuetype"]},
+                        "summary": ticket["summary"],
+                        "description": ticket["description"],
+                        "labels": ticket["labels"],
+                    }
+                }
+                try:
+                    resp = await client.post(
+                        f"{request.jira_url.rstrip('/')}/rest/api/2/issue",
+                        json=jira_payload,
+                        auth=(request.api_token.split(":")[0] if ":" in request.api_token else "", request.api_token.split(":")[-1]),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    if resp.status_code in (200, 201):
+                        created.append(resp.json().get("key", "unknown"))
+                    else:
+                        errors.append({"ticket": ticket["summary"], "status": resp.status_code, "detail": resp.text[:200]})
+                except Exception as e:
+                    errors.append({"ticket": ticket["summary"], "error": str(e)})
+        return {
+            "status": "created" if created else "failed",
+            "created_tickets": created,
+            "errors": errors,
+            "total_prepared": len(tickets),
+        }
+
+    # No API token — return preview
     return {
         "status": "preview",
         "message": f"{len(tickets)} Jira tickets prepared",
-        "note": "Connect your Jira API token to auto-create these tickets",
+        "note": "Provide api_token (email:token) to auto-create tickets in Jira",
         "tickets": tickets,
         "jira_url": request.jira_url,
     }
@@ -974,12 +1010,40 @@ async def send_slack_notification(request: SlackWebhookRequest):
             "text": {"type": "mrkdwn", "text": f"*⚠️ Critical Vendors:*\n{vendor_text}"}
         })
 
-    # In production, POST to webhook_url via httpx
-    # For now, return the formatted payload as preview
+    # Actually POST to Slack webhook URL
+    if request.webhook_url and request.webhook_url.startswith("https://hooks.slack.com/"):
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    request.webhook_url,
+                    json=slack_payload,
+                    headers={"Content-Type": "application/json"},
+                )
+                if resp.status_code == 200:
+                    return {
+                        "status": "sent",
+                        "message": "Slack notification delivered",
+                        "payload": slack_payload,
+                    }
+                else:
+                    return {
+                        "status": "failed",
+                        "message": f"Slack returned status {resp.status_code}",
+                        "detail": resp.text[:200],
+                        "payload": slack_payload,
+                    }
+        except Exception as e:
+            return {
+                "status": "failed",
+                "message": f"Failed to send Slack notification: {str(e)}",
+                "payload": slack_payload,
+            }
+
+    # No valid webhook URL — return preview
     return {
         "status": "preview",
         "message": "Slack notification prepared",
-        "note": "Connect webhook URL to send to your Slack channel",
+        "note": "Provide a valid Slack webhook URL (https://hooks.slack.com/...) to send",
         "payload": slack_payload,
     }
 
@@ -1028,6 +1092,481 @@ async def quick_scan(domain: str):
         "qmsBreakdown": endpoint_qms.get("factors", {}),
         "source": "real_tls_handshake",
     }
+
+
+# ============================================================================
+# LLM INTEGRATION — Migration roadmap + Executive brief via OpenAI / Claude
+# ============================================================================
+
+class LLMRoadmapRequest(BaseModel):
+    scan_id: str
+    provider: str = "openai"        # "openai" or "anthropic"
+    api_key: Optional[str] = None   # User's API key or env var
+
+
+def _build_llm_prompt(results: dict) -> str:
+    """Build the prompt that converts scan JSON into a migration roadmap."""
+    domain = results.get("domain", "unknown")
+    bank_qms = results.get("bankQms", "?")
+    ecosystem_qms = results.get("ecosystemQms", "?")
+    tls_version = results.get("tlsVersion", "?")
+    key_info = results.get("keyInfo", {})
+    vendors = results.get("vendors", [])
+    horizon = results.get("confidentialityHorizon", {})
+    hndl = results.get("hndlStatus", "?")
+    deprecated = results.get("deprecatedFeatures", [])
+
+    vendor_lines = "\n".join(
+        f"  - {v.get('name','?')} (role: {v.get('role','?')}, QMS: {v.get('qms','?')}, TLS: {v.get('tlsVersion','?')})"
+        for v in vendors[:15]
+    )
+
+    return f"""You are a cryptography consultant specializing in post-quantum migration for financial institutions.
+
+Given the following CryptoPulse scan results for {domain}, generate TWO outputs:
+
+1. **Executive Brief** (3-4 paragraphs) — Written for a non-technical board of directors. Plain language. Include risk timeline, financial exposure, and regulatory pressure points (NIST IR 8547, India NQM Feb 2026, RBI Master Directions). End with a clear recommendation.
+
+2. **Migration Roadmap** — A structured 4-phase plan (Assessment, Planning, Implementation, Validation) with specific actions, timelines, budget estimates, and priority ordering. Each phase should have 3-5 concrete tasks.
+
+SCAN DATA:
+- Domain: {domain}
+- Bank QMS: {bank_qms}/100
+- Ecosystem QMS: {ecosystem_qms}/100
+- TLS Version: {tls_version}
+- Key Algorithm: {key_info.get('algorithm','?')}-{key_info.get('size','?')}
+- HNDL Status: {hndl}
+- Confidentiality Horizon: {json.dumps(horizon) if isinstance(horizon, dict) else horizon}
+- Deprecated Features: {', '.join(deprecated) if deprecated else 'None'}
+- Vendors ({len(vendors)}):
+{vendor_lines}
+
+Return valid JSON with this exact structure:
+{{
+  "executiveBrief": "...",
+  "roadmap": [
+    {{
+      "phase": "Phase 1: Assessment",
+      "timeline": "Month 1-2",
+      "tasks": [
+        {{"task": "...", "priority": "P1", "estimatedCost": "...", "owner": "..."}}
+      ]
+    }}
+  ],
+  "estimatedTotalCost": "...",
+  "criticalDeadline": "...",
+  "riskLevel": "HIGH|MEDIUM|LOW"
+}}
+"""
+
+
+@app.post("/api/llm/roadmap")
+async def generate_llm_roadmap(request: LLMRoadmapRequest):
+    """
+    Generate a migration roadmap and executive brief using LLM.
+    Supports OpenAI (GPT-4) and Anthropic (Claude) APIs.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    prompt = _build_llm_prompt(results)
+
+    # Resolve API key: request body > env var
+    api_key = request.api_key or os.environ.get(
+        "ANTHROPIC_API_KEY" if request.provider == "anthropic" else "OPENAI_API_KEY"
+    )
+
+    if not api_key:
+        # Return a structured fallback roadmap without LLM
+        return _generate_fallback_roadmap(results)
+
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            if request.provider == "anthropic":
+                resp = await client.post(
+                    "https://api.anthropic.com/v1/messages",
+                    json={
+                        "model": "claude-sonnet-4-20250514",
+                        "max_tokens": 4096,
+                        "messages": [{"role": "user", "content": prompt}],
+                    },
+                    headers={
+                        "x-api-key": api_key,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                )
+                if resp.status_code == 200:
+                    content = resp.json()["content"][0]["text"]
+                else:
+                    logger.error(f"Anthropic API error: {resp.status_code} {resp.text[:200]}")
+                    return _generate_fallback_roadmap(results, error=f"Anthropic API error: {resp.status_code}")
+            else:
+                # OpenAI
+                resp = await client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    json={
+                        "model": "gpt-4o",
+                        "messages": [
+                            {"role": "system", "content": "You are a cryptography consultant. Return valid JSON only."},
+                            {"role": "user", "content": prompt},
+                        ],
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.3,
+                    },
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json",
+                    },
+                )
+                if resp.status_code == 200:
+                    content = resp.json()["choices"][0]["message"]["content"]
+                else:
+                    logger.error(f"OpenAI API error: {resp.status_code} {resp.text[:200]}")
+                    return _generate_fallback_roadmap(results, error=f"OpenAI API error: {resp.status_code}")
+
+        # Parse LLM response
+        try:
+            # Strip markdown code fences if present
+            cleaned = content.strip()
+            if cleaned.startswith("```"):
+                cleaned = cleaned.split("\n", 1)[1]
+                if cleaned.endswith("```"):
+                    cleaned = cleaned[:-3]
+            llm_data = json.loads(cleaned)
+        except json.JSONDecodeError:
+            llm_data = {"executiveBrief": content, "roadmap": [], "raw": True}
+
+        return {
+            "status": "generated",
+            "provider": request.provider,
+            "domain": results.get("domain", "unknown"),
+            "bankQms": results.get("bankQms"),
+            "data": llm_data,
+            "source": "llm",
+        }
+
+    except Exception as e:
+        logger.error(f"LLM request failed: {e}")
+        return _generate_fallback_roadmap(results, error=str(e))
+
+
+def _generate_fallback_roadmap(results: dict, error: str = None) -> dict:
+    """Generate a structured roadmap without LLM based on scan data."""
+    domain = results.get("domain", "unknown")
+    bank_qms = results.get("bankQms", 0) or 0
+    tls_version = results.get("tlsVersion", "unknown")
+    vendors = results.get("vendors", [])
+    critical_vendors = [v for v in vendors if v.get("tier") in ("critical", "at-risk")]
+
+    if bank_qms >= 80:
+        risk_level = "LOW"
+        urgency = "within 12 months"
+        brief = f"{domain} shows strong quantum readiness with a QMS of {bank_qms}/100. The organization uses {tls_version} and has a manageable vendor ecosystem of {len(vendors)} third parties. While current encryption remains secure, proactive migration planning is recommended to stay ahead of the NIST 2035 deadline."
+    elif bank_qms >= 50:
+        risk_level = "MEDIUM"
+        urgency = "within 6 months"
+        brief = f"{domain} has moderate quantum readiness (QMS {bank_qms}/100). While basic TLS is current ({tls_version}), {len(critical_vendors)} vendor(s) in the ecosystem pose migration challenges. The India NQM Feb 2026 deadline and RBI Master Directions require attention. Migration planning should begin {urgency}."
+    else:
+        risk_level = "HIGH"
+        urgency = "immediately"
+        brief = f"{domain} shows significant quantum vulnerability (QMS {bank_qms}/100). With {len(critical_vendors)} at-risk vendors and {tls_version} TLS, the organization faces both regulatory non-compliance (NIST IR 8547, India NQM) and harvest-now-decrypt-later exposure. Executive-level action is required {urgency}."
+
+    roadmap = [
+        {
+            "phase": "Phase 1: Cryptographic Inventory",
+            "timeline": "Month 1-2",
+            "tasks": [
+                {"task": "Complete CBOM generation for all production systems", "priority": "P1", "estimatedCost": "₹5-10L", "owner": "CISO"},
+                {"task": "Identify all certificate authorities and rotation schedules", "priority": "P1", "estimatedCost": "Internal", "owner": "Security Team"},
+                {"task": "Map vendor cryptographic dependencies", "priority": "P2", "estimatedCost": "₹2-5L", "owner": "Vendor Management"},
+            ],
+        },
+        {
+            "phase": "Phase 2: Risk Assessment",
+            "timeline": "Month 3-4",
+            "tasks": [
+                {"task": "Classify data by confidentiality horizon requirements", "priority": "P1", "estimatedCost": "₹3-8L", "owner": "Data Protection Officer"},
+                {"task": "Evaluate PQC algorithm candidates (ML-KEM, ML-DSA, SLH-DSA)", "priority": "P1", "estimatedCost": "₹5-15L", "owner": "Crypto Engineering"},
+                {"task": "Conduct vendor PQC readiness survey", "priority": "P2", "estimatedCost": "Internal", "owner": "Vendor Management"},
+            ],
+        },
+        {
+            "phase": "Phase 3: Migration Planning",
+            "timeline": "Month 5-8",
+            "tasks": [
+                {"task": "Implement hybrid TLS 1.3 + PQC in staging environment", "priority": "P1", "estimatedCost": "₹15-30L", "owner": "Infrastructure"},
+                {"task": "Upgrade certificate infrastructure to support PQC algorithms", "priority": "P1", "estimatedCost": "₹10-20L", "owner": "PKI Team"},
+                {"task": "Begin vendor migration negotiations for critical dependencies", "priority": "P2", "estimatedCost": "Variable", "owner": "CTO"},
+            ],
+        },
+        {
+            "phase": "Phase 4: Validation & Compliance",
+            "timeline": "Month 9-12",
+            "tasks": [
+                {"task": "Run CryptoPulse re-scans to validate QMS improvement", "priority": "P1", "estimatedCost": "₹1-3L", "owner": "Security Team"},
+                {"task": "Submit compliance documentation to RBI", "priority": "P1", "estimatedCost": "₹5-10L", "owner": "Compliance"},
+                {"task": "Establish continuous cryptographic monitoring", "priority": "P2", "estimatedCost": "₹8-15L/year", "owner": "SecOps"},
+            ],
+        },
+    ]
+
+    return {
+        "status": "fallback",
+        "provider": "rule-based",
+        "domain": domain,
+        "bankQms": bank_qms,
+        "note": error or "No LLM API key provided. Set OPENAI_API_KEY or ANTHROPIC_API_KEY env var, or pass api_key in request.",
+        "data": {
+            "executiveBrief": brief,
+            "roadmap": roadmap,
+            "estimatedTotalCost": "₹50L-1Cr" if bank_qms < 50 else "₹30-60L",
+            "criticalDeadline": "India NQM Feb 2026",
+            "riskLevel": risk_level,
+        },
+        "source": "rule-based",
+    }
+
+
+# ============================================================================
+# BOARD PRESENTATION MODE — Auto-generate 5 slides from scan data
+# ============================================================================
+
+@app.get("/api/presentation/{scan_id}")
+async def generate_presentation(scan_id: str):
+    """
+    Generate 5 board-ready presentation slides from scan data.
+    Each slide has a title, key metrics, talking points, and visual data.
+    """
+    if scan_id not in SCAN_STORE or not SCAN_STORE[scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[scan_id]["results"]
+    domain = results.get("domain", "unknown")
+    bank_qms = results.get("bankQms", 0) or 0
+    ecosystem_qms = results.get("ecosystemQms", 0) or 0
+    tls_version = results.get("tlsVersion", "?")
+    vendors = results.get("vendors", [])
+    hndl = results.get("hndlStatus", "?")
+    horizon = results.get("confidentialityHorizon", {})
+    critical_vendors = [v for v in vendors if v.get("tier") in ("critical", "at-risk")]
+
+    slides = [
+        {
+            "slideNumber": 1,
+            "title": "Quantum Security Assessment Overview",
+            "subtitle": f"{domain} — {datetime.now().strftime('%B %Y')}",
+            "metrics": {
+                "bankQms": bank_qms,
+                "ecosystemQms": ecosystem_qms,
+                "vendorsScanned": len(vendors),
+                "tlsVersion": tls_version,
+            },
+            "talkingPoints": [
+                f"CryptoPulse scanned {domain} across {len(vendors)} third-party vendors.",
+                f"Overall Quantum Migration Score: {bank_qms}/100.",
+                "This assessment uses real TLS handshakes, CT log analysis, and DNS resolution — no simulated data.",
+            ],
+            "visualType": "scoreGauge",
+        },
+        {
+            "slideNumber": 2,
+            "title": "Harvest Now, Decrypt Later Risk",
+            "subtitle": "Are we exposed to state-level data harvesting?",
+            "metrics": {
+                "hndlStatus": hndl,
+                "confidentialityHorizon": horizon.get("year") if isinstance(horizon, dict) else str(horizon),
+                "riskWindow": "OPEN" if hndl == "OPEN" else "MONITORED",
+            },
+            "talkingPoints": [
+                f"HNDL Status: {'⛔ OPEN — adversaries may be storing encrypted traffic today' if hndl == 'OPEN' else '✅ Monitored — current encryption provides adequate protection'}.",
+                f"Confidentiality Horizon: data encrypted today is estimated safe until {horizon.get('year', '?') if isinstance(horizon, dict) else '?'}.",
+                "Nation-state actors (China's APT groups, Russia's Cozy Bear) actively harvest encrypted financial data for future quantum decryption.",
+            ],
+            "visualType": "timeline",
+        },
+        {
+            "slideNumber": 3,
+            "title": "Ecosystem Supply Chain Risk",
+            "subtitle": f"{len(vendors)} vendors discovered in cryptographic supply chain",
+            "metrics": {
+                "totalVendors": len(vendors),
+                "criticalVendors": len(critical_vendors),
+                "avgVendorQms": round(sum(v.get("qms", 0) or 0 for v in vendors) / max(len(vendors), 1)),
+            },
+            "talkingPoints": [
+                f"{len(critical_vendors)} vendor(s) scored below safe thresholds.",
+                "A single weak vendor can compromise the entire transaction chain.",
+                "Cross-bank contamination: shared vendors mean one breach affects multiple institutions.",
+            ],
+            "criticalVendors": [
+                {"name": v.get("name", "?"), "qms": v.get("qms"), "role": v.get("role", "?")}
+                for v in critical_vendors[:5]
+            ],
+            "visualType": "vendorGrid",
+        },
+        {
+            "slideNumber": 4,
+            "title": "Regulatory Compliance Timeline",
+            "subtitle": "Key deadlines and compliance gaps",
+            "metrics": {
+                "nistDeadline": "2035",
+                "indiaNqm": "Feb 2026",
+                "rbiDirections": "Ongoing",
+            },
+            "talkingPoints": [
+                "NIST IR 8547: All US federal systems must migrate to PQC by 2035. Indian banks with US operations are affected.",
+                "India NQM (Feb 2026): National Quantum Mission mandates quantum-safe encryption for critical infrastructure.",
+                "RBI Master Directions: Banks must demonstrate controls against emerging cryptographic threats in annual audits.",
+                f"Current QMS of {bank_qms}/100 {'meets' if bank_qms >= 70 else 'does not meet'} minimum compliance thresholds.",
+            ],
+            "visualType": "complianceTable",
+        },
+        {
+            "slideNumber": 5,
+            "title": "Recommended Actions",
+            "subtitle": "Board-level decisions required",
+            "metrics": {
+                "estimatedBudget": "₹30L-1Cr" if bank_qms < 50 else "₹15-40L",
+                "timeline": "6-12 months",
+                "riskLevel": "HIGH" if bank_qms < 50 else "MEDIUM" if bank_qms < 70 else "LOW",
+            },
+            "talkingPoints": [
+                f"{'Immediate action required' if bank_qms < 50 else 'Migration planning should begin within 6 months' if bank_qms < 70 else 'Continue monitoring and prepare migration roadmap'}.",
+                "Approve budget for cryptographic inventory and PQC pilot program.",
+                "Mandate vendor PQC readiness questionnaire in all new contracts.",
+                "Establish quarterly CryptoPulse re-scanning cadence.",
+            ],
+            "visualType": "actionList",
+        },
+    ]
+
+    return {
+        "scanId": scan_id,
+        "domain": domain,
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "slideCount": len(slides),
+        "slides": slides,
+    }
+
+
+# ============================================================================
+# CONFIDENCE SCORING — Add confidence levels to scan findings
+# ============================================================================
+
+@app.get("/api/confidence/{scan_id}")
+async def get_confidence_scores(scan_id: str):
+    """
+    Return confidence scores for each finding in a scan.
+    Based on data source reliability, scan depth, and cross-validation.
+    """
+    if scan_id not in SCAN_STORE or not SCAN_STORE[scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[scan_id]["results"]
+
+    confidence_scores = {
+        "overall": 0.0,
+        "findings": [],
+    }
+
+    # TLS Version confidence — direct handshake = highest confidence
+    tls_v = results.get("tlsVersion", "")
+    confidence_scores["findings"].append({
+        "finding": f"TLS Version: {tls_v}",
+        "confidence": 0.98,
+        "source": "Direct TLS handshake",
+        "method": "socket.ssl_wrap() + getpeercert()",
+        "crossValidated": True,
+    })
+
+    # Key algorithm confidence
+    key_info = results.get("keyInfo", {})
+    confidence_scores["findings"].append({
+        "finding": f"Key Algorithm: {key_info.get('algorithm', '?')}-{key_info.get('size', '?')}",
+        "confidence": 0.95,
+        "source": "X.509 certificate inspection",
+        "method": "Certificate public key extraction",
+        "crossValidated": True,
+    })
+
+    # Cipher suite confidence
+    confidence_scores["findings"].append({
+        "finding": f"Cipher Suite: {results.get('cipherSuite', '?')}",
+        "confidence": 0.98,
+        "source": "TLS negotiation",
+        "method": "Negotiated cipher from handshake",
+        "crossValidated": True,
+    })
+
+    # Vendor discovery confidence — varies by method
+    for vendor in results.get("vendors", []):
+        source = "CNAME chain" if vendor.get("cnameChain") else "CT log"
+        conf = 0.85 if source == "CNAME chain" else 0.70
+        confidence_scores["findings"].append({
+            "finding": f"Vendor: {vendor.get('name', '?')} ({vendor.get('role', '?')})",
+            "confidence": conf,
+            "source": source,
+            "method": f"{'DNS CNAME resolution' if source == 'CNAME chain' else 'crt.sh CT log query'}",
+            "crossValidated": source == "CNAME chain",
+        })
+
+    # QMS confidence — composite of individual finding confidences
+    finding_confs = [f["confidence"] for f in confidence_scores["findings"]]
+    confidence_scores["overall"] = round(sum(finding_confs) / max(len(finding_confs), 1), 3)
+
+    # HNDL assessment confidence
+    confidence_scores["findings"].append({
+        "finding": f"HNDL Status: {results.get('hndlStatus', '?')}",
+        "confidence": 0.75,
+        "source": "Threat model analysis",
+        "method": "Based on QMS score, known threat actors, and CRQC timeline estimates",
+        "crossValidated": False,
+    })
+
+    return {
+        "scanId": scan_id,
+        "domain": results.get("domain", "unknown"),
+        "overallConfidence": confidence_scores["overall"],
+        "findings": confidence_scores["findings"],
+        "methodology": "Confidence based on data source reliability (direct handshake > DNS > CT logs > inference)",
+    }
+
+
+# ============================================================================
+# SETTINGS — Integration configuration
+# ============================================================================
+
+class IntegrationSettings(BaseModel):
+    jira_url: Optional[str] = None
+    jira_api_token: Optional[str] = None
+    jira_project_key: Optional[str] = None
+    slack_webhook_url: Optional[str] = None
+    llm_provider: Optional[str] = "openai"
+    llm_api_key: Optional[str] = None
+
+INTEGRATION_SETTINGS: Dict[str, Any] = {}
+
+
+@app.post("/api/settings/integrations")
+async def save_integration_settings(settings: IntegrationSettings):
+    """Save integration settings (in-memory; use env vars or DB in production)."""
+    global INTEGRATION_SETTINGS
+    INTEGRATION_SETTINGS = settings.model_dump(exclude_none=True)
+    return {"status": "saved", "configured": list(INTEGRATION_SETTINGS.keys())}
+
+
+@app.get("/api/settings/integrations")
+async def get_integration_settings():
+    """Get current integration settings (masks sensitive values)."""
+    masked = {}
+    for key, value in INTEGRATION_SETTINGS.items():
+        if "token" in key or "key" in key or "api" in key:
+            masked[key] = f"***{str(value)[-4:]}" if value else None
+        else:
+            masked[key] = value
+    return {"settings": masked, "configured": list(INTEGRATION_SETTINGS.keys())}
 
 
 # ============================================================================

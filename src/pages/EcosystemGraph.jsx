@@ -1,200 +1,349 @@
-import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Server, ShieldAlert, Activity } from 'lucide-react';
+import { useState, useEffect } from 'react';
+
+const API_BASE = 'http://127.0.0.1:8000';
+
+const ROLE_COLORS = {
+  bank: '#00b4ff',
+  payment: '#00ff94',
+  cdn: '#f59e0b',
+  vendor: '#a78bfa',
+  ca: '#f97316',
+  dns: '#ec4899',
+  hosting: '#06b6d4',
+  unknown: '#6b7280',
+};
+
+function getVendorIcon(role) {
+  const icons = { bank: '🏦', payment: '💳', cdn: '🌐', vendor: '🔧', ca: '🔒', dns: '📡', hosting: '☁️', unknown: '⚙️' };
+  return icons[role] || icons.unknown;
+}
+
+function getTierColor(qms) {
+  if (qms === null || qms === undefined) return '#6b7280';
+  if (qms >= 80) return '#00ff94';
+  if (qms >= 60) return '#f59e0b';
+  if (qms >= 40) return '#f97316';
+  return '#ef4444';
+}
 
 export default function EcosystemGraph() {
-    const { domain } = useParams();
-    const [activeNode, setActiveNode] = useState(null);
+  const { scanId } = useParams();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [selectedNode, setSelectedNode] = useState(null);
+  const [viewMode, setViewMode] = useState('graph'); // graph | list
 
-    const nodes = {
-        bank: { id: 'bank', label: domain || 'HDFC.COM', qms: 74, status: 'warning', role: 'Core Banking API' },
-        npci: { id: 'npci', label: 'NPCI', qms: 58, status: 'warning', role: 'UPI Switch' },
-        kyc: { id: 'kyc', label: 'KYC Provider', qms: 41, status: 'urgent', role: 'Identity Verification' },
-        fraud: { id: 'fraud', label: 'Fraud Engine', qms: 62, status: 'warning', role: 'Transaction Analysis' },
-        otp: { id: 'otp', label: 'OTP Gateway X', qms: 18, status: 'critical', role: 'SMS Authentication', isSystemic: true },
-        cdn: { id: 'cdn', label: 'CDN Provider', qms: 71, status: 'warning', role: 'Edge Caching' }
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/results/${scanId}`);
+        if (response.ok) {
+          const result = await response.json();
+          setData(result);
+        } else {
+          setError('Scan results not found');
+        }
+      } catch (err) {
+        setError('Could not connect to backend server.');
+      } finally {
+        setLoading(false);
+      }
     };
+    fetchData();
+  }, [scanId]);
 
-    const renderNode = (node) => {
-        let color = '';
-        let glow = '';
-        let border = '';
-
-        if (node.status === 'warning') { color = 'var(--status-warning)'; glow = 'rgba(245, 158, 11, 0.1)'; border = 'rgba(245, 158, 11, 0.3)'; }
-        if (node.status === 'urgent') { color = '#f97316'; glow = 'rgba(249, 115, 22, 0.1)'; border = 'rgba(249, 115, 22, 0.3)'; }
-        if (node.status === 'critical') { color = 'var(--status-critical)'; glow = 'var(--status-critical-glow)'; border = 'rgba(239, 68, 68, 0.5)'; }
-
-        const isHovered = activeNode === node.id;
-        const isCritical = node.status === 'critical';
-
-        return (
-            <div
-                className={`glass-panel ${isCritical ? 'critical-pulse' : ''}`}
-                onMouseEnter={() => setActiveNode(node.id)}
-                onMouseLeave={() => setActiveNode(null)}
-                style={{
-                    padding: '1rem',
-                    width: '200px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    cursor: 'pointer',
-                    border: `1px solid ${isHovered ? color : border}`,
-                    background: isHovered ? glow : 'var(--bg-surface)',
-                    transform: isHovered ? 'scale(1.05)' : 'scale(1)',
-                    transition: 'all 0.2s ease',
-                    position: 'relative',
-                    zIndex: 10
-                }}
-            >
-                <Server size={24} color={color} style={{ marginBottom: '0.5rem' }} />
-                <div style={{ fontWeight: 600, fontSize: '1.05rem', color: 'var(--text-primary)', marginBottom: '0.25rem', textAlign: 'center' }}>
-                    {node.label}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(0,0,0,0.4)', padding: '2px 8px', borderRadius: '100px', marginBottom: '0.5rem' }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>QMS:</span>
-                    <span style={{ fontWeight: 700, color, fontSize: '0.9rem' }}>{node.qms}</span>
-                </div>
-
-                {node.isSystemic && (
-                    <div style={{ position: 'absolute', top: '-12px', left: '50%', transform: 'translateX(-50%)', background: 'var(--status-critical)', color: 'white', fontSize: '0.65rem', fontWeight: 700, padding: '2px 8px', borderRadius: '100px', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <ShieldAlert size={10} /> SYSTEMIC RISK
-                    </div>
-                )}
-            </div>
-        );
-    };
-
+  if (loading) {
     return (
-        <div className="container" style={{ paddingBottom: '3rem' }}>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <Link to={`/results/${domain}`} className="btn btn-outline" style={{ border: 'none', padding: '0.5rem' }}>
-                    <ArrowLeft size={18} /> Back to Dashboard
-                </Link>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.875rem', fontFamily: 'var(--font-mono)' }}>
-                    Risk Mapper v2.0
-                </div>
-            </div>
-
-            <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-                <h1 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>Ecosystem Cryptographic Risk Graph</h1>
-                <p style={{ color: 'var(--text-secondary)' }}>Identifying systemic vulnerabilities across third-party dependencies.</p>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: '2rem' }}>
-
-                {/* Graph Area */}
-                <div className="glass-panel cyber-grid" style={{ padding: '3rem', position: 'relative', minHeight: '600px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                    <div className="scanline"></div>
-
-                    {/* SVG Lines for connections */}
-                    <svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 0, pointerEvents: 'none' }}>
-                        <defs>
-                            <linearGradient id="grad-urgent" x1="0%" y1="0%" x2="100%" y2="0%">
-                                <stop offset="0%" stopColor="#f97316" stopOpacity="0.5" />
-                                <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.5" />
-                            </linearGradient>
-                            <linearGradient id="grad-critical" x1="0%" y1="0%" x2="0%" y2="100%">
-                                <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.5" />
-                                <stop offset="100%" stopColor="#ef4444" stopOpacity="0.8" />
-                            </linearGradient>
-                        </defs>
-
-                        {/* Center cross lines */}
-                        <line x1="50%" y1="20%" x2="50%" y2="50%" stroke="rgba(245, 158, 11, 0.4)" strokeWidth="2" className="data-line" />
-                        <line x1="20%" y1="50%" x2="50%" y2="50%" stroke="url(#grad-urgent)" strokeWidth="3" className="data-line" />
-                        <line x1="80%" y1="50%" x2="50%" y2="50%" stroke="rgba(245, 158, 11, 0.4)" strokeWidth="2" className="data-line" />
-
-                        {/* Bottom branch lines */}
-                        <line x1="50%" y1="50%" x2="50%" y2="65%" stroke="rgba(245, 158, 11, 0.4)" strokeWidth="2" className="data-line" />
-                        <line x1="30%" y1="65%" x2="70%" y2="65%" stroke="rgba(245, 158, 11, 0.4)" strokeWidth="2" className="data-line" />
-                        <line x1="30%" y1="65%" x2="30%" y2="80%" stroke="url(#grad-critical)" strokeWidth="4" className="critical-pulse data-line" />
-                        <line x1="70%" y1="65%" x2="70%" y2="80%" stroke="rgba(245, 158, 11, 0.4)" strokeWidth="2" className="data-line" />
-                    </svg>
-
-                    {/* Nodes Positioning */}
-                    <div style={{ position: 'absolute', top: '10%', left: '50%', transform: 'translateX(-50%)' }}>
-                        {renderNode(nodes.npci)}
-                    </div>
-
-                    <div style={{ position: 'absolute', top: '50%', left: '20%', transform: 'translate(-50%, -50%)' }}>
-                        {renderNode(nodes.kyc)}
-                    </div>
-
-                    <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 20 }}>
-                        {renderNode(nodes.bank)}
-                    </div>
-
-                    <div style={{ position: 'absolute', top: '50%', left: '80%', transform: 'translate(-50%, -50%)' }}>
-                        {renderNode(nodes.fraud)}
-                    </div>
-
-                    <div style={{ position: 'absolute', top: '80%', left: '30%', transform: 'translate(-50%, -50%)' }}>
-                        {renderNode(nodes.otp)}
-
-                        <div style={{ marginTop: '1.5rem', textAlign: 'center', background: 'rgba(0,0,0,0.5)', padding: '0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)', whiteSpace: 'nowrap' }}>
-                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.25rem' }}>← ALSO CONNECTED TO →</div>
-                            <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>SBI / Axis / Kotak / Yes Bank / IDFC</div>
-                        </div>
-                    </div>
-
-                    <div style={{ position: 'absolute', top: '80%', left: '70%', transform: 'translate(-50%, -50%)' }}>
-                        {renderNode(nodes.cdn)}
-                    </div>
-                </div>
-
-                {/* Sidebar Info Panel */}
-                <div className="glass-panel" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column' }}>
-                    <h3 style={{ fontSize: '1.1rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
-                        Node Inspector
-                    </h3>
-
-                    {activeNode ? (
-                        <div style={{ animation: 'fade-in-up 0.2s ease' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-                                <Server size={20} color="var(--accent-blue)" />
-                                <span style={{ fontWeight: 600, fontSize: '1.2rem' }}>{nodes[activeNode].label}</span>
-                            </div>
-
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                                <div>
-                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.15rem' }}>ROLE</div>
-                                    <div style={{ color: 'var(--text-primary)' }}>{nodes[activeNode].role}</div>
-                                </div>
-
-                                <div>
-                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.15rem' }}>QMS SCORE</div>
-                                    <div style={{
-                                        fontSize: '1.25rem',
-                                        fontWeight: 700,
-                                        color: nodes[activeNode].status === 'critical' ? 'var(--status-critical)' :
-                                            nodes[activeNode].status === 'urgent' ? '#f97316' :
-                                                'var(--status-warning)'
-                                    }}>
-                                        {nodes[activeNode].qms}
-                                    </div>
-                                </div>
-
-                                {nodes[activeNode].isSystemic && (
-                                    <div style={{ marginTop: '0.5rem', padding: '1rem', background: 'var(--status-critical-glow)', border: '1px solid var(--status-critical)', borderRadius: '8px' }}>
-                                        <div style={{ color: '#ff6b6b', fontWeight: 600, marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                            <Activity size={16} /> Systemic Threat
-                                        </div>
-                                        This node creates cross-institutional risk. RSA-2048 detected on TLS 1.2 on authentication endpoint.
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    ) : (
-                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', textAlign: 'center', gap: '1rem' }}>
-                            <Activity size={32} style={{ opacity: 0.5 }} />
-                            <p style={{ fontSize: '0.9rem' }}>Hover over any node in the graph to inspect its cryptographic posture and risk details.</p>
-                        </div>
-                    )}
-                </div>
-
-            </div>
-        </div>
+      <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
+        <div style={{ color: 'var(--text-secondary)' }}>Loading ecosystem data...</div>
+      </div>
     );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
+        <h2 style={{ color: 'var(--text-primary)', marginBottom: '1rem' }}>⚠️ No Data Available</h2>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>{error || 'Scan results not available'}</p>
+        <Link to="/enterprise" style={{ color: 'var(--accent-cyan)' }}>← Run a new scan</Link>
+      </div>
+    );
+  }
+
+  const vendors = data.vendors || [];
+  const domain = data.scanMeta?.domain || data.domain || scanId;
+  const ecosystemQms = data.ecosystemQms ?? data.bankQms ?? null;
+
+  // Calculate ecosystem risk
+  const lowQmsVendors = vendors.filter(v => v.qms !== null && v.qms !== undefined && v.qms < 50);
+  const hasSystemicRisk = lowQmsVendors.length >= 2;
+
+  // Position nodes in a radial layout (for graph view)
+  const centerX = 400;
+  const centerY = 300;
+  const radius = 200;
+  const nodePositions = vendors.map((v, i) => {
+    const angle = (2 * Math.PI * i) / Math.max(vendors.length, 1) - Math.PI / 2;
+    return {
+      ...v,
+      x: centerX + radius * Math.cos(angle),
+      y: centerY + radius * Math.sin(angle),
+    };
+  });
+
+  return (
+    <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1100px' }}>
+      <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-block', marginBottom: '2rem' }}>
+        ← Back to results
+      </Link>
+
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <div>
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+            🕸️ Ecosystem Map — {domain}
+          </h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+            {vendors.length} vendor{vendors.length !== 1 ? 's' : ''} discovered via CNAME chains, CT logs & DNS
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button onClick={() => setViewMode('graph')}
+            style={{ padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.85rem',
+              background: viewMode === 'graph' ? 'rgba(0, 180, 255, 0.15)' : 'var(--bg-surface)', color: viewMode === 'graph' ? 'var(--accent-cyan)' : 'var(--text-secondary)' }}>
+            Graph
+          </button>
+          <button onClick={() => setViewMode('list')}
+            style={{ padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.85rem',
+              background: viewMode === 'list' ? 'rgba(0, 180, 255, 0.15)' : 'var(--bg-surface)', color: viewMode === 'list' ? 'var(--accent-cyan)' : 'var(--text-secondary)' }}>
+            List
+          </button>
+        </div>
+      </div>
+
+      {/* Systemic Risk Banner */}
+      {hasSystemicRisk && (
+        <div style={{
+          padding: '1rem 1.5rem', marginBottom: '2rem', borderRadius: '8px',
+          background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)',
+          display: 'flex', alignItems: 'center', gap: '1rem'
+        }}>
+          <span style={{ fontSize: '1.5rem' }}>⚠️</span>
+          <div>
+            <div style={{ fontWeight: 600, color: '#ef4444', marginBottom: '0.25rem' }}>SYSTEMIC RISK DETECTED</div>
+            <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+              {lowQmsVendors.length} vendors have QMS below 50. A compromise in any shared vendor affects all connected banks.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Ecosystem QMS Summary */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+          <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(ecosystemQms) }}>{ecosystemQms ?? '—'}</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Ecosystem QMS</div>
+        </div>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+          <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{vendors.length}</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Vendors Found</div>
+        </div>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+          <div style={{ fontSize: '2rem', fontWeight: 700, color: lowQmsVendors.length > 0 ? '#ef4444' : '#00ff94' }}>{lowQmsVendors.length}</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>At-Risk Vendors</div>
+        </div>
+      </div>
+
+      {/* Graph / List View */}
+      {viewMode === 'graph' ? (
+        <div style={{ position: 'relative', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', overflow: 'hidden', marginBottom: '2rem' }}>
+          <svg width="100%" viewBox="0 0 800 600" style={{ display: 'block' }}>
+            <defs>
+              <radialGradient id="centerGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="rgba(0, 180, 255, 0.15)" />
+                <stop offset="100%" stopColor="transparent" />
+              </radialGradient>
+            </defs>
+
+            {/* Connection lines */}
+            {nodePositions.map((node, i) => (
+              <line key={`line-${i}`} x1={centerX} y1={centerY} x2={node.x} y2={node.y}
+                stroke={getTierColor(node.qms)} strokeWidth={selectedNode === i ? 2.5 : 1}
+                strokeOpacity={selectedNode === null || selectedNode === i ? 0.5 : 0.15}
+                strokeDasharray={node.qms !== null && node.qms < 50 ? '6,4' : 'none'} />
+            ))}
+
+            {/* Center node (bank) */}
+            <circle cx={centerX} cy={centerY} r={40} fill="url(#centerGlow)" stroke="#00b4ff" strokeWidth={2} />
+            <text x={centerX} y={centerY - 8} textAnchor="middle" fill="#00b4ff" fontSize="22">🏦</text>
+            <text x={centerX} y={centerY + 16} textAnchor="middle" fill="var(--text-primary, #e2e8f0)" fontSize="11" fontWeight="600">
+              {domain.length > 18 ? domain.slice(0, 16) + '...' : domain}
+            </text>
+
+            {/* Vendor nodes */}
+            {nodePositions.map((node, i) => {
+              const role = node.role || 'unknown';
+              const color = ROLE_COLORS[role] || ROLE_COLORS.unknown;
+              const isSelected = selectedNode === i;
+              return (
+                <g key={i} style={{ cursor: 'pointer' }} onClick={() => setSelectedNode(isSelected ? null : i)}>
+                  <circle cx={node.x} cy={node.y} r={isSelected ? 32 : 26} fill={`${color}15`} stroke={color}
+                    strokeWidth={isSelected ? 2.5 : 1.5} strokeOpacity={selectedNode === null || isSelected ? 1 : 0.4} />
+                  <text x={node.x} y={node.y - 4} textAnchor="middle" fontSize="16">{getVendorIcon(role)}</text>
+                  <text x={node.x} y={node.y + 14} textAnchor="middle" fill={color} fontSize="9" fontWeight="600">
+                    {(node.name || 'Unknown').length > 14 ? (node.name || 'Unknown').slice(0, 12) + '...' : node.name || 'Unknown'}
+                  </text>
+                  {node.qms !== null && node.qms !== undefined && (
+                    <text x={node.x + 20} y={node.y - 16} textAnchor="middle" fill={getTierColor(node.qms)} fontSize="10" fontWeight="700">
+                      {node.qms}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+
+          {/* Legend */}
+          <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid var(--border-color)', display: 'flex', gap: '1.25rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+            {Object.entries(ROLE_COLORS).filter(([r]) => vendors.some(v => (v.role || 'unknown') === r)).map(([role, color]) => (
+              <span key={role} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: color, display: 'inline-block' }} />
+                {role.charAt(0).toUpperCase() + role.slice(1)}
+              </span>
+            ))}
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+              <span style={{ width: '16px', borderBottom: '2px dashed #ef4444', display: 'inline-block' }} />
+              At-Risk Link
+            </span>
+          </div>
+        </div>
+      ) : (
+        /* List View */
+        <div style={{ borderRadius: '12px', border: '1px solid var(--border-color)', overflow: 'hidden', marginBottom: '2rem' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ background: 'var(--bg-surface)' }}>
+                <th style={thStyle}>Vendor</th>
+                <th style={thStyle}>Role</th>
+                <th style={thStyle}>QMS</th>
+                <th style={thStyle}>TLS</th>
+                <th style={thStyle}>Tier</th>
+                <th style={thStyle}>Threats</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vendors.map((v, i) => {
+                const role = v.role || 'unknown';
+                return (
+                  <tr key={i} style={{ borderBottom: '1px solid var(--border-color)', cursor: 'pointer' }}
+                    onClick={() => setSelectedNode(selectedNode === i ? null : i)}
+                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.04)'}
+                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                    <td style={tdStyle}>
+                      <span style={{ marginRight: '0.5rem' }}>{getVendorIcon(role)}</span>
+                      <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{v.name || 'Unknown'}</span>
+                      {v.domain && <div style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginLeft: '1.75rem' }}>{v.domain}</div>}
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'center' }}>
+                      <span style={{ color: ROLE_COLORS[role], fontSize: '0.8rem' }}>{role}</span>
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'center' }}>
+                      <span style={{ fontWeight: 700, color: getTierColor(v.qms) }}>{v.qms ?? '—'}</span>
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                      {v.tlsVersion || '—'}
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'center' }}>
+                      <span style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: '10px', color: getTierColor(v.qms), background: `${getTierColor(v.qms)}18` }}>
+                        {v.tier || (v.qms !== null ? (v.qms >= 80 ? 'Ready' : v.qms >= 60 ? 'Moderate' : v.qms >= 40 ? 'Challenging' : 'At-Risk') : '—')}
+                      </span>
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      {v.threatActors?.length > 0 ? v.threatActors.join(', ') : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+              {vendors.length === 0 && (
+                <tr>
+                  <td colSpan="6" style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
+                    No vendors discovered — try running a full scan
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Selected Node Inspector */}
+      {selectedNode !== null && vendors[selectedNode] && (
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '2rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <h3 style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+              {getVendorIcon(vendors[selectedNode].role || 'unknown')} {vendors[selectedNode].name || 'Unknown Vendor'}
+            </h3>
+            <button onClick={() => setSelectedNode(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.2rem' }}>✕</button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem' }}>
+            <div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>Role</div>
+              <div style={{ color: ROLE_COLORS[vendors[selectedNode].role || 'unknown'], fontWeight: 500 }}>{vendors[selectedNode].role || 'unknown'}</div>
+            </div>
+            <div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>QMS Score</div>
+              <div style={{ color: getTierColor(vendors[selectedNode].qms), fontWeight: 700, fontSize: '1.25rem' }}>{vendors[selectedNode].qms ?? '—'}</div>
+            </div>
+            <div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>TLS Version</div>
+              <div style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{vendors[selectedNode].tlsVersion || '—'}</div>
+            </div>
+            <div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>Tier</div>
+              <div style={{ color: getTierColor(vendors[selectedNode].qms) }}>{vendors[selectedNode].tier || '—'}</div>
+            </div>
+          </div>
+          {vendors[selectedNode].threatActors?.length > 0 && (
+            <div style={{ marginTop: '1rem', padding: '0.75rem', background: 'rgba(239, 68, 68, 0.08)', borderRadius: '8px' }}>
+              <div style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.25rem' }}>Known Threat Actors</div>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{vendors[selectedNode].threatActors.join(', ')}</div>
+            </div>
+          )}
+          {vendors[selectedNode].cnameChain?.length > 0 && (
+            <div style={{ marginTop: '0.75rem' }}>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>CNAME Chain</div>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>
+                {vendors[selectedNode].cnameChain.join(' → ')}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Links */}
+      <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <Link to={`/results/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: 'var(--accent-cyan)', textDecoration: 'none', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px', fontSize: '0.9rem' }}>
+          ← Results Dashboard
+        </Link>
+        <Link to={`/reports/${scanId}`} style={{ padding: '0.75rem 1.5rem', color: '#00ff94', textDecoration: 'none', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', fontSize: '0.9rem' }}>
+          📄 Full Report
+        </Link>
+      </div>
+
+      <div style={{ marginTop: '2rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+        Vendors discovered via CNAME chain analysis, CT log search & DNS resolution
+      </div>
+    </div>
+  );
 }
+
+const thStyle = {
+  padding: '0.75rem 1rem', fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)',
+  textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center', borderBottom: '1px solid var(--border-color)',
+};
+
+const tdStyle = {
+  padding: '0.75rem 1rem', fontSize: '0.9rem',
+};
