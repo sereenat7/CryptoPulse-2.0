@@ -1,5 +1,6 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -28,6 +29,8 @@ export default function Reports() {
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('executive');
   const [copyLabel, setCopyLabel] = useState('Copy');
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const { t } = useLanguage();
 
   useEffect(() => {
     const fetchData = async () => {
@@ -115,6 +118,25 @@ export default function Reports() {
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadPdf = async () => {
+    setPdfLoading(true);
+    try {
+      const resp = await fetch(`${API_BASE}/api/reports/${scanId}/pdf`);
+      if (!resp.ok) throw new Error('PDF generation failed');
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cryptopulse_${domain}_${scanDate}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('PDF generation failed: ' + err.message);
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
   const generateTextReport = () => {
     const lines = [
       `CRYPTOPULSE SCAN REPORT`,
@@ -180,6 +202,10 @@ export default function Reports() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button onClick={handleDownloadPdf} disabled={pdfLoading}
+            style={{ padding: '0.5rem 1rem', background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.3)', borderRadius: '6px', color: '#c4b5fd', cursor: 'pointer', fontSize: '0.85rem', opacity: pdfLoading ? 0.5 : 1 }}>
+            {pdfLoading ? '⏳ Generating...' : '📥 PDF Report'}
+          </button>
           <button onClick={handleDownloadReport}
             style={{ padding: '0.5rem 1rem', background: 'rgba(0, 180, 255, 0.1)', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.85rem' }}>
             ⬇ Download Report

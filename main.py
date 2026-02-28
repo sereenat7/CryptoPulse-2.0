@@ -15,7 +15,7 @@ from typing import Optional, Dict, Any
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, field_validator
 from sse_starlette.sse import EventSourceResponse
 
@@ -31,6 +31,17 @@ from scanner.qms_engine import (
     calculate_confidentiality_horizon, get_threat_attribution, get_tier, get_tier_label
 )
 from scanner.cbom_generator import generate_cbom
+from scanner.osint_enrichment import enrich_domain as osint_enrich_domain
+from scanner.pdf_generator import generate_pdf_report
+
+# Database (optional — falls back to in-memory if Supabase not configured)
+from db.supabase_client import (
+    is_configured as db_configured,
+    save_scan as db_save_scan,
+    get_scan as db_get_scan,
+    save_bank_scan as db_save_bank_scan,
+    save_alert_signup as db_save_alert_signup,
+)
 
 # ============================================================================
 # LOGGING
@@ -385,6 +396,74 @@ async def start_scan(request: ScanRequest, req: Request):
     }
 
 
+# ── Celery background scan dispatch (optional) ──────────────
+@app.post("/api/scan/start-async")
+async def start_scan_async(request: ScanRequest, req: Request):
+    """Start a scan using Celery background workers (requires Redis)."""
+    client_ip = req.client.host if req.client else "unknown"
+    if not check_rate_limit(client_ip):
+        raise HTTPException(status_code=429, detail="Rate limited: max 3 scans per hour.")
+
+    try:
+        domain = validate_domain(request.domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    scan_id = generate_scan_id(domain)
+
+    SCAN_STORE[scan_id] = {
+        "scanId": scan_id,
+        "domain": domain,
+        "email": request.email,
+        "status": "queued",
+        "progress": 0,
+        "startTime": datetime.now(timezone.utc).isoformat(),
+        "results": None,
+    }
+
+    try:
+        from workers.scan_tasks import run_full_scan
+        task = run_full_scan.delay(domain, scan_id, request.email)
+        SCAN_STORE[scan_id]["celery_task_id"] = task.id
+        return {
+            "scanId": scan_id,
+            "domain": domain,
+            "status": "queued",
+            "taskId": task.id,
+            "message": "Scan queued for background processing",
+        }
+    except Exception as e:
+        logger.warning(f"Celery not available, falling back to SSE: {e}")
+        SCAN_STORE[scan_id]["status"] = "pending"
+        return {
+            "scanId": scan_id,
+            "domain": domain,
+            "status": "pending",
+            "watchUrl": f"/scan/{scan_id}?domain={domain}",
+            "message": "Celery unavailable — use SSE stream instead",
+        }
+
+
+@app.get("/api/scan/task/{task_id}")
+async def check_task_status(task_id: str):
+    """Check the status of a Celery background scan task."""
+    try:
+        from workers.celery_app import celery_app
+        result = celery_app.AsyncResult(task_id)
+        response = {
+            "taskId": task_id,
+            "status": result.status,
+            "ready": result.ready(),
+        }
+        if result.ready():
+            response["result"] = result.result
+        elif result.status == "PROGRESS":
+            response["progress"] = result.info
+        return response
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not check task: {str(e)}")
+
+
 async def real_scan_pipeline(scan_id: str, domain: str):
     """
     REAL 5-layer scanning pipeline with SSE progress streaming.
@@ -704,6 +783,11 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         SCAN_STORE[scan_id]["cbom"] = cbom
         SCAN_STORE[scan_id]["completedTime"] = datetime.now(timezone.utc).isoformat()
 
+    # Persist to Supabase if configured
+    if db_configured():
+        await db_save_scan(scan_id, SCAN_STORE.get(scan_id, {}))
+        await db_save_bank_scan(domain, results)
+
     # Also cache for bank leaderboard
     bank_entry = next((b for b in BANK_DATA if b["domain"] == domain), None)
     if bank_entry:
@@ -808,13 +892,16 @@ def get_cbom(scan_id: str):
 # ============================================================================
 
 @app.post("/api/alerts/signup")
-def signup_for_alerts(request: AlertSignup):
+async def signup_for_alerts(request: AlertSignup):
     ALERT_SIGNUPS.append({
         "email": request.email,
         "bankId": request.bankId,
         "domain": request.domain,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     })
+    # Persist to Supabase
+    if db_configured():
+        await db_save_alert_signup(request.email, request.bankId, request.domain)
     return {
         "success": True,
         "message": f"Alerts will be sent to {request.email}",
@@ -1545,6 +1632,10 @@ class IntegrationSettings(BaseModel):
     slack_webhook_url: Optional[str] = None
     llm_provider: Optional[str] = "openai"
     llm_api_key: Optional[str] = None
+    urlscan_api_key: Optional[str] = None
+    shodan_api_key: Optional[str] = None
+    censys_api_id: Optional[str] = None
+    censys_api_secret: Optional[str] = None
 
 INTEGRATION_SETTINGS: Dict[str, Any] = {}
 
@@ -1567,6 +1658,88 @@ async def get_integration_settings():
         else:
             masked[key] = value
     return {"settings": masked, "configured": list(INTEGRATION_SETTINGS.keys())}
+
+
+# ============================================================================
+# OSINT ENRICHMENT — URLScan.io, Shodan, Censys
+# ============================================================================
+
+@app.get("/api/osint/{domain}")
+async def osint_enrichment(domain: str):
+    """Run OSINT enrichment on a domain using URLScan.io, Shodan, and Censys."""
+    try:
+        clean_domain = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    osint_keys = {
+        "urlscan_api_key": INTEGRATION_SETTINGS.get("urlscan_api_key", os.getenv("URLSCAN_API_KEY", "")),
+        "shodan_api_key": INTEGRATION_SETTINGS.get("shodan_api_key", os.getenv("SHODAN_API_KEY", "")),
+        "censys_api_id": INTEGRATION_SETTINGS.get("censys_api_id", os.getenv("CENSYS_API_ID", "")),
+        "censys_api_secret": INTEGRATION_SETTINGS.get("censys_api_secret", os.getenv("CENSYS_API_SECRET", "")),
+    }
+
+    enrichment = await osint_enrich_domain(clean_domain, osint_keys)
+    return enrichment
+
+
+@app.get("/api/osint/scan/{scan_id}")
+async def osint_for_scan(scan_id: str):
+    """Get OSINT enrichment for a scan's domain (runs live lookup)."""
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    domain = SCAN_STORE[scan_id]["domain"]
+    osint_keys = {
+        "urlscan_api_key": INTEGRATION_SETTINGS.get("urlscan_api_key", os.getenv("URLSCAN_API_KEY", "")),
+        "shodan_api_key": INTEGRATION_SETTINGS.get("shodan_api_key", os.getenv("SHODAN_API_KEY", "")),
+        "censys_api_id": INTEGRATION_SETTINGS.get("censys_api_id", os.getenv("CENSYS_API_ID", "")),
+        "censys_api_secret": INTEGRATION_SETTINGS.get("censys_api_secret", os.getenv("CENSYS_API_SECRET", "")),
+    }
+
+    enrichment = await osint_enrich_domain(domain, osint_keys)
+
+    # Attach to scan results if available
+    if SCAN_STORE[scan_id].get("results"):
+        SCAN_STORE[scan_id]["results"]["osint"] = enrichment
+
+    return enrichment
+
+
+# ============================================================================
+# PDF REPORT GENERATION
+# ============================================================================
+
+@app.get("/api/reports/{scan_id}/pdf")
+async def download_pdf_report(scan_id: str):
+    """Generate and download a professional PDF report for a completed scan."""
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    scan_entry = SCAN_STORE[scan_id]
+    if scan_entry["status"] != "completed" or not scan_entry.get("results"):
+        raise HTTPException(status_code=400, detail="Scan not completed yet")
+
+    results = scan_entry["results"]
+    cbom = scan_entry.get("cbom")
+
+    try:
+        pdf_bytes = generate_pdf_report(results, cbom)
+    except Exception as e:
+        logger.error(f"PDF generation failed: {e}")
+        raise HTTPException(status_code=500, detail=f"PDF generation failed: {str(e)}")
+
+    domain = results.get("domain", "scan")
+    filename = f"cryptopulse_{domain}_{scan_id[:8]}.pdf"
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(len(pdf_bytes)),
+        }
+    )
 
 
 # ============================================================================

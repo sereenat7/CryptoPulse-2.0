@@ -1,0 +1,403 @@
+"""
+PDF Report Generator for CryptoPulse Scan Results.
+Uses reportlab to generate professional PDF reports from scan data.
+"""
+
+import io
+from datetime import datetime
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, letter
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch, mm
+from reportlab.platypus import (
+    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
+    PageBreak, HRFlowable, Image
+)
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+
+
+def _color_for_tier(tier: str) -> colors.Color:
+    mapping = {
+        "migration-ready": colors.HexColor("#22c55e"),
+        "moderate": colors.HexColor("#facc15"),
+        "challenging": colors.HexColor("#f97316"),
+        "at-risk": colors.HexColor("#ef4444"),
+        "critical": colors.HexColor("#dc2626"),
+    }
+    return mapping.get(tier, colors.gray)
+
+
+def _qms_color(qms: int) -> colors.Color:
+    if qms >= 80:
+        return colors.HexColor("#22c55e")
+    elif qms >= 60:
+        return colors.HexColor("#facc15")
+    elif qms >= 40:
+        return colors.HexColor("#f97316")
+    return colors.HexColor("#ef4444")
+
+
+def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
+    """
+    Generate a professional PDF report from scan results.
+    Returns PDF as bytes.
+    """
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=50,
+        leftMargin=50,
+        topMargin=50,
+        bottomMargin=50,
+    )
+
+    styles = getSampleStyleSheet()
+
+    # Custom styles
+    styles.add(ParagraphStyle(
+        name="CoverTitle",
+        parent=styles["Title"],
+        fontSize=28,
+        textColor=colors.HexColor("#00b4ff"),
+        spaceAfter=10,
+        alignment=TA_CENTER,
+    ))
+    styles.add(ParagraphStyle(
+        name="CoverSubtitle",
+        parent=styles["Normal"],
+        fontSize=14,
+        textColor=colors.HexColor("#888888"),
+        alignment=TA_CENTER,
+        spaceAfter=30,
+    ))
+    styles.add(ParagraphStyle(
+        name="SectionHeader",
+        parent=styles["Heading1"],
+        fontSize=16,
+        textColor=colors.HexColor("#00b4ff"),
+        spaceBefore=20,
+        spaceAfter=10,
+        borderColor=colors.HexColor("#00b4ff"),
+        borderWidth=1,
+        borderPadding=5,
+    ))
+    styles.add(ParagraphStyle(
+        name="SubSection",
+        parent=styles["Heading2"],
+        fontSize=13,
+        textColor=colors.HexColor("#333333"),
+        spaceBefore=12,
+        spaceAfter=6,
+    ))
+    styles.add(ParagraphStyle(
+        name="BodyGray",
+        parent=styles["Normal"],
+        fontSize=10,
+        textColor=colors.HexColor("#555555"),
+        spaceAfter=6,
+    ))
+    styles.add(ParagraphStyle(
+        name="SmallNote",
+        parent=styles["Normal"],
+        fontSize=8,
+        textColor=colors.HexColor("#999999"),
+    ))
+
+    elements = []
+
+    domain = scan_data.get("domain", "unknown")
+    scan_date = scan_data.get("scanDate", datetime.utcnow().isoformat())
+    bank_qms = scan_data.get("bankQms", 0)
+    eco_qms = scan_data.get("ecosystemQms", 0)
+    tier = scan_data.get("tier", "unknown")
+    tier_label = scan_data.get("tierLabel", tier)
+
+    # ═══════════════════════════════════════════════
+    # COVER PAGE
+    # ═══════════════════════════════════════════════
+    elements.append(Spacer(1, 2 * inch))
+    elements.append(Paragraph("CryptoPulse", styles["CoverTitle"]))
+    elements.append(Paragraph("Quantum Security Assessment Report", styles["CoverSubtitle"]))
+    elements.append(Spacer(1, 0.5 * inch))
+    elements.append(Paragraph(f"<b>{domain}</b>", ParagraphStyle(
+        "DomainTitle", parent=styles["Title"], fontSize=22, alignment=TA_CENTER,
+        textColor=colors.black
+    )))
+    elements.append(Spacer(1, 0.3 * inch))
+    elements.append(Paragraph(f"Scan Date: {scan_date[:10]}", styles["CoverSubtitle"]))
+    elements.append(Paragraph(f"Report Generated: {datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}", styles["CoverSubtitle"]))
+
+    # Score summary table on cover
+    score_data = [
+        ["Metric", "Score", "Rating"],
+        ["Bank QMS", str(bank_qms), tier_label],
+        ["Ecosystem QMS", str(eco_qms), scan_data.get("ecosystemTierLabel", "")],
+    ]
+    score_table = Table(score_data, colWidths=[2.5 * inch, 1.5 * inch, 2 * inch])
+    score_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 11),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 10),
+        ("TOPPADDING", (0, 0), (-1, 0), 10),
+        ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#f8f8f8")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+    ]))
+    elements.append(Spacer(1, 0.5 * inch))
+    elements.append(score_table)
+
+    elements.append(PageBreak())
+
+    # ═══════════════════════════════════════════════
+    # EXECUTIVE SUMMARY
+    # ═══════════════════════════════════════════════
+    elements.append(Paragraph("1. Executive Summary", styles["SectionHeader"]))
+
+    conf_horizon = scan_data.get("confidentialityHorizon", {})
+    hndl_status = scan_data.get("hndlStatus", "UNKNOWN")
+    crqc_est = scan_data.get("crqcEstimate", "2032-2035")
+
+    exec_text = f"""
+    This report presents the quantum security assessment for <b>{domain}</b>, 
+    conducted via live TLS handshakes, CT log analysis, DNS chain walking, and 
+    ecosystem vendor mapping. The assessment evaluates cryptographic readiness 
+    against projected Cryptographically Relevant Quantum Computer (CRQC) timelines.
+    """
+    elements.append(Paragraph(exec_text.strip(), styles["BodyGray"]))
+
+    elements.append(Paragraph(f"<b>Bank QMS Score:</b> {bank_qms}/100 ({tier_label})", styles["BodyGray"]))
+    elements.append(Paragraph(f"<b>Ecosystem QMS Score:</b> {eco_qms}/100", styles["BodyGray"]))
+    elements.append(Paragraph(f"<b>HNDL Status:</b> {hndl_status}", styles["BodyGray"]))
+    elements.append(Paragraph(f"<b>CRQC Estimate:</b> {crqc_est}", styles["BodyGray"]))
+
+    if conf_horizon:
+        years = conf_horizon.get("years_remaining", "N/A")
+        elements.append(Paragraph(f"<b>Confidentiality Horizon:</b> {years} years remaining", styles["BodyGray"]))
+
+    # Key findings
+    deprecated = scan_data.get("deprecatedFeatures", [])
+    if deprecated:
+        elements.append(Paragraph("Key Findings:", styles["SubSection"]))
+        for d in deprecated[:10]:
+            elements.append(Paragraph(f"  • {d}", styles["BodyGray"]))
+
+    elements.append(Spacer(1, 0.3 * inch))
+
+    # ═══════════════════════════════════════════════
+    # TLS CONFIGURATION
+    # ═══════════════════════════════════════════════
+    elements.append(Paragraph("2. TLS Configuration Analysis", styles["SectionHeader"]))
+
+    endpoints = scan_data.get("endpoints", {})
+    elements.append(Paragraph(f"<b>Total Endpoints Scanned:</b> {endpoints.get('total', 0)}", styles["BodyGray"]))
+    elements.append(Paragraph(f"<b>Successful:</b> {endpoints.get('successful', 0)} | <b>Failed:</b> {endpoints.get('failed', 0)}", styles["BodyGray"]))
+
+    # TLS versions table
+    tls_versions = scan_data.get("tlsVersions", {})
+    tls_data_table = [
+        ["Protocol", "Coverage"],
+        ["TLS 1.3", f"{tls_versions.get('tls13', 0)}%"],
+        ["TLS 1.2", f"{tls_versions.get('tls12', 0)}%"],
+        ["TLS 1.1/1.0", f"{tls_versions.get('tls11', 0)}%"],
+    ]
+    tls_table = Table(tls_data_table, colWidths=[3 * inch, 2 * inch])
+    tls_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 10),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+    ]))
+    elements.append(Spacer(1, 0.2 * inch))
+    elements.append(tls_table)
+
+    # Key algorithms table
+    key_algos = scan_data.get("keyAlgorithms", {})
+    if key_algos:
+        elements.append(Spacer(1, 0.2 * inch))
+        elements.append(Paragraph("Key Algorithm Distribution", styles["SubSection"]))
+        algo_data = [["Algorithm", "Coverage"]]
+        for algo, pct in key_algos.items():
+            if pct > 0:
+                algo_data.append([algo.upper(), f"{pct}%"])
+        if len(algo_data) > 1:
+            algo_table = Table(algo_data, colWidths=[3 * inch, 2 * inch])
+            algo_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 10),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+            ]))
+            elements.append(algo_table)
+
+    elements.append(PageBreak())
+
+    # ═══════════════════════════════════════════════
+    # VENDOR ECOSYSTEM
+    # ═══════════════════════════════════════════════
+    elements.append(Paragraph("3. Vendor Ecosystem Analysis", styles["SectionHeader"]))
+
+    vendors = scan_data.get("vendors", [])
+    elements.append(Paragraph(f"<b>Total Vendors Discovered:</b> {scan_data.get('vendorCount', len(vendors))}", styles["BodyGray"]))
+
+    if vendors:
+        vendor_table_data = [["Vendor", "QMS", "Tier", "Role", "Endpoints"]]
+        for v in vendors[:20]:
+            vendor_table_data.append([
+                v.get("name", "")[:30],
+                str(v.get("qms", "N/A")),
+                v.get("tier", ""),
+                v.get("role", ""),
+                str(v.get("endpoint_count", 0)),
+            ])
+        vendor_table = Table(vendor_table_data, colWidths=[2 * inch, 0.8 * inch, 1.2 * inch, 1 * inch, 0.8 * inch])
+        vendor_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("ALIGN", (0, 1), (0, -1), "LEFT"),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+        ]))
+        elements.append(Spacer(1, 0.2 * inch))
+        elements.append(vendor_table)
+
+    # Threat attributions
+    threats = scan_data.get("threatAttributions", [])
+    if threats:
+        elements.append(Spacer(1, 0.3 * inch))
+        elements.append(Paragraph("Threat Attributions", styles["SubSection"]))
+        for t in threats[:5]:
+            actor = t.get("actor", "Unknown")
+            target = t.get("target_type", "")
+            timeline = t.get("timeline", "")
+            elements.append(Paragraph(f"  • <b>{actor}</b> — targets {target} (est. {timeline})", styles["BodyGray"]))
+
+    elements.append(PageBreak())
+
+    # ═══════════════════════════════════════════════
+    # QMS BREAKDOWN
+    # ═══════════════════════════════════════════════
+    elements.append(Paragraph("4. QMS Score Breakdown", styles["SectionHeader"]))
+
+    breakdown = scan_data.get("bankQmsBreakdown", {})
+    if breakdown:
+        bd_data = [["Factor", "Score", "Weight"]]
+        for factor, details in breakdown.items():
+            if isinstance(details, dict):
+                bd_data.append([
+                    factor.replace("_", " ").title(),
+                    str(details.get("score", "")),
+                    str(details.get("weight", "")),
+                ])
+            else:
+                bd_data.append([factor.replace("_", " ").title(), str(details), ""])
+
+        if len(bd_data) > 1:
+            bd_table = Table(bd_data, colWidths=[3 * inch, 1.5 * inch, 1.5 * inch])
+            bd_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 10),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+            ]))
+            elements.append(bd_table)
+
+    # ═══════════════════════════════════════════════
+    # REGULATORY MAPPING
+    # ═══════════════════════════════════════════════
+    elements.append(Spacer(1, 0.3 * inch))
+    elements.append(Paragraph("5. Regulatory Compliance Mapping", styles["SectionHeader"]))
+
+    regulations = [
+        ("RBI Cyber Security Framework", "Mandates encryption standards for financial data", bank_qms >= 70),
+        ("SEBI Cloud Framework", "Cloud security and encryption requirements", bank_qms >= 65),
+        ("NIST PQC Standards", "Post-quantum cryptography migration guidance", bank_qms >= 80),
+        ("PCI DSS v4.0", "Payment card industry data security requirements", tls_versions.get("tls13", 0) > 50),
+        ("CERT-In Guidelines", "Indian CERT incident response and security requirements", bank_qms >= 50),
+    ]
+    reg_data = [["Regulation", "Requirement", "Status"]]
+    for name, desc, compliant in regulations:
+        status = "Compliant" if compliant else "Review Needed"
+        reg_data.append([name, desc[:50], status])
+
+    reg_table = Table(reg_data, colWidths=[2 * inch, 2.5 * inch, 1.5 * inch])
+    reg_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 9),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+    ]))
+    elements.append(reg_table)
+
+    # ═══════════════════════════════════════════════
+    # CBOM SUMMARY
+    # ═══════════════════════════════════════════════
+    if cbom_data:
+        elements.append(PageBreak())
+        elements.append(Paragraph("6. Cryptographic Bill of Materials (CBOM)", styles["SectionHeader"]))
+        elements.append(Paragraph("Format: CycloneDX 1.5", styles["BodyGray"]))
+
+        components = cbom_data.get("components", [])
+        elements.append(Paragraph(f"<b>Total Components:</b> {len(components)}", styles["BodyGray"]))
+
+        vulns = cbom_data.get("vulnerabilities", [])
+        elements.append(Paragraph(f"<b>Vulnerabilities Identified:</b> {len(vulns)}", styles["BodyGray"]))
+
+        if components:
+            comp_data = [["Component", "Type", "Version"]]
+            for c in components[:15]:
+                comp_data.append([
+                    c.get("name", "")[:35],
+                    c.get("type", ""),
+                    c.get("version", ""),
+                ])
+            comp_table = Table(comp_data, colWidths=[3 * inch, 1.5 * inch, 1.5 * inch])
+            comp_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+            ]))
+            elements.append(Spacer(1, 0.2 * inch))
+            elements.append(comp_table)
+
+    # ═══════════════════════════════════════════════
+    # FOOTER / DISCLAIMER
+    # ═══════════════════════════════════════════════
+    elements.append(Spacer(1, 0.5 * inch))
+    elements.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#cccccc")))
+    elements.append(Spacer(1, 0.2 * inch))
+    elements.append(Paragraph(
+        "This report was generated by CryptoPulse — an automated quantum security assessment platform. "
+        "All data is derived from real-time TLS handshakes, CT log analysis, and DNS chain walking. "
+        "No simulated or mock data is used. For questions, contact security@cryptopulse.io.",
+        styles["SmallNote"]
+    ))
+    elements.append(Paragraph(
+        f"Generated: {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')} | Scan ID: {scan_data.get('scanId', 'N/A')}",
+        styles["SmallNote"]
+    ))
+
+    doc.build(elements)
+    return buffer.getvalue()

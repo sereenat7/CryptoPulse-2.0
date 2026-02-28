@@ -1,7 +1,12 @@
 import { Link, useLocation } from 'react-router-dom';
+import LanguageToggle from './LanguageToggle';
+import { useAuth } from '../contexts/AuthContext';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export default function Header() {
     const location = useLocation();
+    const { user, signOut, configured } = useAuth();
+    const { t } = useLanguage();
     
     // Determine if we're in the enterprise/CISO section
     const isEnterprise = location.pathname.startsWith('/enterprise') || 
@@ -87,6 +92,16 @@ export default function Header() {
                         >
                             For Banks →
                         </Link>
+                        <LanguageToggle />
+                        {user ? (
+                          <button onClick={() => signOut()} style={{ background: 'none', border: '1px solid var(--border-color)', borderRadius: 6, padding: '0.4rem 0.8rem', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.85rem' }}>
+                            {t('nav.logout')}
+                          </button>
+                        ) : (
+                          <Link to="/login" style={{ padding: '0.4rem 0.8rem', background: 'rgba(139,92,246,0.15)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 6, color: '#c4b5fd', textDecoration: 'none', fontSize: '0.85rem', fontWeight: 500 }}>
+                            {t('nav.login')}
+                          </Link>
+                        )}
                     </nav>
                 )}
 
@@ -144,6 +159,16 @@ export default function Header() {
                         >
                             ← Citizen Portal
                         </Link>
+                        <LanguageToggle />
+                        {user ? (
+                          <button onClick={() => signOut()} style={{ background: 'none', border: '1px solid var(--border-color)', borderRadius: 6, padding: '0.4rem 0.8rem', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.85rem' }}>
+                            {t('nav.logout')}
+                          </button>
+                        ) : (
+                          <Link to="/login" style={{ padding: '0.4rem 0.8rem', background: 'rgba(139,92,246,0.15)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: 6, color: '#c4b5fd', textDecoration: 'none', fontSize: '0.85rem', fontWeight: 500 }}>
+                            {t('nav.login')}
+                          </Link>
+                        )}
                     </nav>
                 )}
             </div>

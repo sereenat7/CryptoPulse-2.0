@@ -11,6 +11,10 @@ export default function Settings() {
     slack_webhook_url: '',
     llm_provider: 'openai',
     llm_api_key: '',
+    urlscan_api_key: '',
+    shodan_api_key: '',
+    censys_api_id: '',
+    censys_api_secret: '',
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -181,6 +185,49 @@ export default function Settings() {
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
             Or set {settings.llm_provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'} environment variable
           </div>
+        </div>
+      </div>
+
+      {/* OSINT APIs */}
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
+          <span style={{ fontSize: '1.5rem' }}>🔍</span>
+          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>OSINT APIs</h2>
+        </div>
+        <p style={descStyle}>
+          Enrich scan results with intelligence from URLScan.io, Shodan, and Censys. API keys are optional — features activate when keys are provided.
+        </p>
+
+        <div style={{ marginBottom: '1rem' }}>
+          <label style={labelStyle}>URLScan.io API Key</label>
+          <input type="password" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value={settings.urlscan_api_key}
+            onChange={e => setSettings(s => ({ ...s, urlscan_api_key: e.target.value }))} style={inputStyle} />
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
+            Free tier: 100 scans/day · <a href="https://urlscan.io/user/signup" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get key</a>
+          </div>
+        </div>
+        <div style={{ marginBottom: '1rem' }}>
+          <label style={labelStyle}>Shodan API Key</label>
+          <input type="password" placeholder="Your Shodan API key" value={settings.shodan_api_key}
+            onChange={e => setSettings(s => ({ ...s, shodan_api_key: e.target.value }))} style={inputStyle} />
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
+            Free tier: 100 queries/month · <a href="https://account.shodan.io/register" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get key</a>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div>
+            <label style={labelStyle}>Censys API ID</label>
+            <input type="text" placeholder="API ID" value={settings.censys_api_id}
+              onChange={e => setSettings(s => ({ ...s, censys_api_id: e.target.value }))} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Censys API Secret</label>
+            <input type="password" placeholder="API Secret" value={settings.censys_api_secret}
+              onChange={e => setSettings(s => ({ ...s, censys_api_secret: e.target.value }))} style={inputStyle} />
+          </div>
+        </div>
+        <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+          Free tier: 250 queries/month · <a href="https://search.censys.io/register" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get credentials</a>
         </div>
       </div>
 
