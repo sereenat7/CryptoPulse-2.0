@@ -25,6 +25,7 @@ import Signup from './pages/Signup';
 import Pricing from './pages/Pricing';
 import Methodology from './pages/Methodology';
 import ResponsibleScanning from './pages/ResponsibleScanning';
+import ApiDocs from './pages/ApiDocs';
 
 export default function App() {
   return (
@@ -60,6 +61,7 @@ export default function App() {
           <Route path="pricing" element={<Pricing />} />
           <Route path="methodology" element={<Methodology />} />
           <Route path="responsible-scanning" element={<ResponsibleScanning />} />
+          <Route path="api-docs" element={<ApiDocs />} />
         </Route>
       </Routes>
     </AuthProvider>
