@@ -56,6 +56,22 @@ export default function Results() {
                 if (response.ok) {
                     const result = await response.json();
                     setData(result);
+                    // Save to scan history for Dashboard
+                    try {
+                        const stored = JSON.parse(localStorage.getItem('cryptopulse_scans') || '[]');
+                        if (!stored.find(s => s.scanId === scanId)) {
+                            stored.push({
+                                scanId,
+                                domain: result.domain || domain,
+                                bankQms: result.bankQms,
+                                ecosystemQms: result.ecosystemQms,
+                                tier: getTier(result.bankQms),
+                                hasReport: true,
+                                date: new Date().toISOString(),
+                            });
+                            localStorage.setItem('cryptopulse_scans', JSON.stringify(stored));
+                        }
+                    } catch { /* ignore storage errors */ }
                 } else if (response.status === 404) {
                     setError('Scan results not found. The scan may still be in progress.');
                 } else {
@@ -744,6 +760,9 @@ export default function Results() {
                 </Link>
             </div>
 
+            {/* Integration Actions */}
+            <IntegrationActions scanId={scanId} domain={domain} data={data} />
+
             {/* Locked Features Teaser */}
             <div style={{
                 padding: '2rem',
@@ -752,9 +771,9 @@ export default function Results() {
                 borderRadius: '16px',
                 opacity: 0.8
             }}>
-                <div style={{ 
-                    color: 'var(--text-muted)', 
-                    fontSize: '0.85rem', 
+                <div style={{
+                    color: 'var(--text-muted)',
+                    fontSize: '0.85rem',
                     textAlign: 'center',
                     marginBottom: '1.5rem',
                     textTransform: 'uppercase',
@@ -764,22 +783,22 @@ export default function Results() {
                     justifyContent: 'center',
                     gap: '0.5rem'
                 }}>
-                    <Lock size={14} /> Professional Edition Features
+                    <Lock size={14} /> Enterprise Edition Features
                 </div>
-                <div style={{ 
-                    display: 'flex', 
-                    justifyContent: 'center', 
+                <div style={{
+                    display: 'flex',
+                    justifyContent: 'center',
                     gap: '2.5rem',
                     flexWrap: 'wrap'
                 }}>
-                    {['Continuous Monitoring', 'Jira Integration', 'Drift History'].map(feature => (
-                        <span 
+                    {['Continuous Monitoring', 'SIEM Integration', 'Drift History'].map(feature => (
+                        <span
                             key={feature}
-                            style={{ 
+                            style={{
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '0.5rem',
-                                color: 'var(--text-muted)', 
+                                color: 'var(--text-muted)',
                                 fontSize: '0.95rem',
                                 opacity: 0.7,
                                 filter: 'blur(0.5px)'
@@ -790,7 +809,7 @@ export default function Results() {
                     ))}
                 </div>
                 <div style={{ textAlign: 'center', marginTop: '2rem' }}>
-                    <Link 
+                    <Link
                         to="/pricing"
                         style={{
                             display: 'inline-flex',
@@ -809,6 +828,263 @@ export default function Results() {
                     </Link>
                 </div>
             </div>
+        </div>
+    );
+}
+
+
+/* ── Jira / Slack / Teams / SIEM / Email / Export Integration Panel ── */
+function IntegrationActions({ scanId, domain, data }) {
+    const [jiraStatus, setJiraStatus] = useState(null);
+    const [slackStatus, setSlackStatus] = useState(null);
+    const [teamsStatus, setTeamsStatus] = useState(null);
+    const [siemStatus, setSiemStatus] = useState(null);
+    const [emailStatus, setEmailStatus] = useState(null);
+    const [jiraLoading, setJiraLoading] = useState(false);
+    const [slackLoading, setSlackLoading] = useState(false);
+    const [teamsLoading, setTeamsLoading] = useState(false);
+    const [siemLoading, setSiemLoading] = useState(false);
+    const [emailLoading, setEmailLoading] = useState(false);
+
+    const handleJiraExport = async () => {
+        setJiraLoading(true);
+        setJiraStatus(null);
+        try {
+            // Try to load saved Jira settings
+            const settingsResp = await fetch(`${API_BASE}/api/settings/integrations`);
+            let jiraUrl = '', projectKey = 'SEC', apiToken = '';
+            if (settingsResp.ok) {
+                const s = await settingsResp.json();
+                jiraUrl = s.settings?.jira_url || '';
+                projectKey = s.settings?.jira_project_key || 'SEC';
+                apiToken = s.settings?.jira_api_token || '';
+            }
+
+            const resp = await fetch(`${API_BASE}/api/integrations/jira`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    scan_id: scanId,
+                    jira_url: jiraUrl,
+                    project_key: projectKey,
+                    api_token: apiToken || null,
+                }),
+            });
+            const result = await resp.json();
+            if (result.status === 'created') {
+                setJiraStatus({ ok: true, msg: `${result.created_tickets.length} tickets created in Jira` });
+            } else if (result.status === 'preview') {
+                setJiraStatus({ ok: true, msg: `${result.tickets.length} tickets prepared. Configure Jira in Settings to auto-create.` });
+            } else {
+                setJiraStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setJiraStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setJiraLoading(false);
+        }
+    };
+
+    const handleSlackNotify = async () => {
+        setSlackLoading(true);
+        setSlackStatus(null);
+        try {
+            const settingsResp = await fetch(`${API_BASE}/api/settings/integrations`);
+            let webhookUrl = '';
+            if (settingsResp.ok) {
+                const s = await settingsResp.json();
+                webhookUrl = s.settings?.slack_webhook_url || '';
+            }
+
+            const resp = await fetch(`${API_BASE}/api/integrations/slack`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    scan_id: scanId,
+                    webhook_url: webhookUrl || 'https://hooks.slack.com/preview',
+                }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setSlackStatus({ ok: true, msg: 'Notification sent to Slack' });
+            } else if (result.status === 'preview') {
+                setSlackStatus({ ok: true, msg: 'Slack message prepared. Configure webhook in Settings to send.' });
+            } else {
+                setSlackStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setSlackStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setSlackLoading(false);
+        }
+    };
+
+    const handleTeamsNotify = async () => {
+        setTeamsLoading(true);
+        setTeamsStatus(null);
+        try {
+            const settingsResp = await fetch(`${API_BASE}/api/settings/integrations`);
+            let webhookUrl = '';
+            if (settingsResp.ok) {
+                const s = await settingsResp.json();
+                webhookUrl = s.settings?.teams_webhook_url || '';
+            }
+            const resp = await fetch(`${API_BASE}/api/integrations/teams`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId, webhook_url: webhookUrl || '' }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setTeamsStatus({ ok: true, msg: 'Notification sent to Teams' });
+            } else if (result.status === 'preview') {
+                setTeamsStatus({ ok: true, msg: 'Teams card prepared. Configure webhook in Settings to send.' });
+            } else {
+                setTeamsStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setTeamsStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setTeamsLoading(false);
+        }
+    };
+
+    const handleSIEMExport = async () => {
+        setSiemLoading(true);
+        setSiemStatus(null);
+        try {
+            const resp = await fetch(`${API_BASE}/api/integrations/siem`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setSiemStatus({ ok: true, msg: `${result.events_sent}/${result.events_total} events sent to ${result.siem_type}` });
+            } else if (result.status === 'preview') {
+                setSiemStatus({ ok: true, msg: `${result.events?.length} events prepared. Configure SIEM in Settings.` });
+            } else {
+                setSiemStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setSiemStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setSiemLoading(false);
+        }
+    };
+
+    const handleEmailAlert = async () => {
+        setEmailLoading(true);
+        setEmailStatus(null);
+        try {
+            const resp = await fetch(`${API_BASE}/api/integrations/email`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setEmailStatus({ ok: true, msg: `${result.emails_sent} emails sent` });
+            } else if (result.status === 'preview') {
+                setEmailStatus({ ok: true, msg: result.message + '. Set SMTP env vars to send.' });
+            } else {
+                setEmailStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setEmailStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setEmailLoading(false);
+        }
+    };
+
+    const handleExportJSON = () => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cryptopulse-${domain}-${scanId}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const actionBtnStyle = {
+        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
+        padding: '1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)',
+        borderRadius: '12px', cursor: 'pointer', transition: 'all 0.15s', color: 'var(--text-primary)',
+        fontSize: '0.85rem', fontWeight: 500, minWidth: '140px',
+    };
+
+    return (
+        <div style={{ marginBottom: '2rem' }}>
+            <div style={{
+                color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase',
+                letterSpacing: '0.05em', marginBottom: '1rem', textAlign: 'center'
+            }}>
+                Integrations
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                <button onClick={handleJiraExport} disabled={jiraLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#2684FF'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>📋</span>
+                    {jiraLoading ? 'Creating...' : 'Create Jira Tickets'}
+                </button>
+                <button onClick={handleSlackNotify} disabled={slackLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#4A154B'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>💬</span>
+                    {slackLoading ? 'Sending...' : 'Notify Slack'}
+                </button>
+                <button onClick={handleTeamsNotify} disabled={teamsLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#6264A7'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>🟣</span>
+                    {teamsLoading ? 'Sending...' : 'Notify Teams'}
+                </button>
+                <button onClick={handleSIEMExport} disabled={siemLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#ff6b35'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>📡</span>
+                    {siemLoading ? 'Streaming...' : 'Export to SIEM'}
+                </button>
+                <button onClick={handleEmailAlert} disabled={emailLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#00b894'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>📧</span>
+                    {emailLoading ? 'Sending...' : 'Email Alert'}
+                </button>
+                <button onClick={handleExportJSON} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = 'var(--accent-cyan)'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <Download size={24} color="var(--accent-cyan)" />
+                    Export JSON
+                </button>
+            </div>
+            {jiraStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem', color: jiraStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {jiraStatus.msg}
+                </div>
+            )}
+            {slackStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: slackStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {slackStatus.msg}
+                </div>
+            )}
+            {teamsStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: teamsStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {teamsStatus.msg}
+                </div>
+            )}
+            {siemStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: siemStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {siemStatus.msg}
+                </div>
+            )}
+            {emailStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: emailStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {emailStatus.msg}
+                </div>
+            )}
         </div>
     );
 }

@@ -89,6 +89,26 @@ const PLANS = [
     cta: 'Contact sales',
     ctaLink: 'mailto:enterprise@cryptopulse.in',
   },
+  {
+    id: 'consultant',
+    name: 'Consultant',
+    price: '₹4,99,999',
+    period: '/year',
+    highlight: false,
+    features: [
+      'Multi-client scanning (up to 25 domains)',
+      'White-labelled PDF reports',
+      'Compliance-ready CBOM for client deliverables',
+      'Regulatory mapping (NIST, RBI, NQM)',
+      'Ecosystem risk graph per client',
+      'Bulk export (PDF + CBOM + JSON)',
+      'Client management dashboard',
+      'Priority scan queue',
+    ],
+    limitations: [],
+    cta: 'Contact sales',
+    ctaLink: 'mailto:consultants@cryptopulse.in',
+  },
 ];
 
 const ADD_ONS = [
