@@ -1,47 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 
-// Mock scan results data generator
-function generateScanResults(domain) {
-    const baseQms = Math.floor(Math.random() * 30) + 50; // 50-80
-    const ecosystemQms = baseQms - Math.floor(Math.random() * 20) - 15; // 15-35 points lower
-    
-    return {
-        domain,
-        scanId: `CP-2026-${Math.floor(Math.random() * 9000) + 1000}`,
-        scanDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
-        bankQms: baseQms,
-        ecosystemQms: Math.max(ecosystemQms, 15),
-        endpoints: {
-            total: 412,
-            api: 89,
-            web: 300,
-            legacy: 23
-        },
-        tlsVersions: {
-            tls13: 35,
-            tls12: 62,
-            tls11: 3
-        },
-        keyAlgorithms: {
-            rsa2048: 68,
-            rsa4096: 12,
-            ecdsaP384: 20
-        },
-        vendors: [
-            { name: 'OTP-Gateway-X', qms: 18, tier: 'critical', sharedBanks: 6, role: 'Authentication' },
-            { name: 'KYC Provider Y', qms: 34, tier: 'at-risk', sharedBanks: 4, role: 'Identity Verification' },
-            { name: 'Payment Switch Z', qms: 52, tier: 'challenging', sharedBanks: 3, role: 'Payment Processing' },
-        ],
-        confidentialityHorizon: {
-            loanSignatures: 2029,
-            kycDocuments: 2031,
-            upiTransactions: 2031,
-            sessionKeys: 'SAFE'
-        },
-        hndlStatus: 'OPEN'
-    };
-}
+const API_BASE = 'http://127.0.0.1:8000';
 
 const TIER_CONFIG = {
     'migration-ready': { color: '#00ff94', label: 'Migration-Ready', bg: 'rgba(0, 255, 148, 0.1)' },
@@ -64,23 +24,48 @@ export default function Results() {
     const [searchParams] = useSearchParams();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
 
-    // Extract domain from query param or scanId
-    const domainFromParam = searchParams.get('domain');
-    const domain = domainFromParam || scanId?.split('-').slice(0, -1).join('.').replace(/-/g, '.') || 'example.com';
+    const domain = searchParams.get('domain') || 'example.com';
 
     useEffect(() => {
-        // Simulate API call
-        setTimeout(() => {
-            setData(generateScanResults(domain));
-            setLoading(false);
-        }, 500);
-    }, [domain]);
+        // Fetch REAL results from backend
+        const fetchResults = async () => {
+            try {
+                const response = await fetch(`${API_BASE}/api/results/${scanId}`);
+                if (response.ok) {
+                    const result = await response.json();
+                    setData(result);
+                } else if (response.status === 404) {
+                    setError('Scan results not found. The scan may still be in progress.');
+                } else {
+                    setError(`Failed to load results (status ${response.status})`);
+                }
+            } catch (err) {
+                setError('Could not connect to the backend server. Make sure it is running on port 8000.');
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchResults();
+    }, [scanId]);
 
     if (loading || !data) {
         return (
             <div className="container" style={{ padding: '4rem 24px', textAlign: 'center' }}>
-                <div style={{ color: 'var(--text-secondary)' }}>Loading scan results...</div>
+                <div style={{ color: 'var(--text-secondary)' }}>
+                    {error ? (
+                        <div>
+                            <div style={{ color: '#ef4444', marginBottom: '1rem' }}>⚠ {error}</div>
+                            <Link to="/enterprise" style={{ color: 'var(--accent-cyan)', textDecoration: 'none' }}>
+                                ← Run a new scan
+                            </Link>
+                        </div>
+                    ) : (
+                        'Loading real scan results...'
+                    )}
+                </div>
             </div>
         );
     }
@@ -107,7 +92,7 @@ export default function Results() {
                         {data.domain}
                     </h1>
                     <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontFamily: 'var(--font-mono)' }}>
-                        Scanned {data.scanDate} · ID: {data.scanId}
+                        Scanned {data.scanDate ? new Date(data.scanDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'N/A'} · ID: {data.scanId || scanId} · Source: {data.source || 'real_scan'}
                     </div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.75rem' }}>
@@ -190,7 +175,7 @@ export default function Results() {
                         textAlign: 'center',
                         lineHeight: 1.5
                     }}>
-                        Your own systems can migrate in ~18 months
+                        {data.endpoints?.total || 0} endpoints scanned · {data.endpoints?.successful || data.endpoints?.total || 0} successful
                     </p>
                 </div>
 
@@ -287,51 +272,63 @@ export default function Results() {
                     
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                         {[
-                            { label: 'Loan signatures', year: data.confidentialityHorizon.loanSignatures, icon: '⛔' },
-                            { label: 'KYC documents', year: data.confidentialityHorizon.kycDocuments, icon: '🔴' },
-                            { label: 'UPI transactions', year: data.confidentialityHorizon.upiTransactions, icon: '🔴' },
-                            { label: 'Session keys', year: data.confidentialityHorizon.sessionKeys, icon: '✅' },
-                        ].map(item => (
-                            <div 
-                                key={item.label}
-                                style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                    padding: '0.75rem 0',
-                                    borderBottom: '1px solid var(--border-color)'
-                                }}
-                            >
-                                <span style={{ 
-                                    color: 'var(--text-primary)', 
-                                    fontSize: '0.9rem',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '0.5rem'
-                                }}>
-                                    {item.icon} {item.label}
-                                </span>
-                                <span style={{ 
-                                    color: item.year === 'SAFE' ? '#00ff94' : '#ef4444',
-                                    fontFamily: 'var(--font-mono)',
-                                    fontSize: '0.9rem',
-                                    fontWeight: 600
-                                }}>
-                                    {item.year}
-                                </span>
-                            </div>
-                        ))}
+                            { label: 'Loan signatures', key: 'loanSignatures', icon: '⛔' },
+                            { label: 'KYC documents', key: 'kycDocuments', icon: '🔴' },
+                            { label: 'UPI transactions', key: 'upiTransactions', icon: '🔴' },
+                            { label: 'Session keys', key: 'sessionKeys', icon: '✅' },
+                        ].map(item => {
+                            const horizon = data.confidentialityHorizon?.[item.key];
+                            // Handle both {status, year} object and plain value formats
+                            const isSafe = horizon === 'SAFE' || horizon?.status === 'SAFE';
+                            const displayValue = isSafe ? 'SAFE' : (horizon?.year || horizon || '—');
+                            const displayIcon = isSafe ? '✅' : item.icon;
+                            
+                            return (
+                                <div 
+                                    key={item.label}
+                                    style={{
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        padding: '0.75rem 0',
+                                        borderBottom: '1px solid var(--border-color)'
+                                    }}
+                                >
+                                    <span style={{ 
+                                        color: 'var(--text-primary)', 
+                                        fontSize: '0.9rem',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.5rem'
+                                    }}>
+                                        {displayIcon} {item.label}
+                                    </span>
+                                    <span style={{ 
+                                        color: isSafe ? '#00ff94' : '#ef4444',
+                                        fontFamily: 'var(--font-mono)',
+                                        fontSize: '0.9rem',
+                                        fontWeight: 600
+                                    }}>
+                                        {displayValue}
+                                    </span>
+                                </div>
+                            );
+                        })}
                     </div>
 
                     <div style={{
                         marginTop: '1rem',
                         padding: '0.75rem',
-                        background: 'rgba(239, 68, 68, 0.1)',
+                        background: data.hndlStatus === 'OPEN' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0, 255, 148, 0.1)',
                         borderRadius: '8px',
                         textAlign: 'center'
                     }}>
-                        <span style={{ color: '#ef4444', fontWeight: 600, fontSize: '0.85rem' }}>
-                            HNDL window: ⛔ OPEN NOW
+                        <span style={{ 
+                            color: data.hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', 
+                            fontWeight: 600, 
+                            fontSize: '0.85rem' 
+                        }}>
+                            HNDL window: {data.hndlStatus === 'OPEN' ? '⛔ OPEN NOW' : '✅ MONITORED'}
                         </span>
                     </div>
                 </div>
@@ -360,14 +357,18 @@ export default function Results() {
                             fontWeight: 600,
                             marginBottom: '0.5rem'
                         }}>
-                            {data.vendors[0].name}
+                            {data.vendors?.[0]?.name || 'No critical vendor found'}
                         </h3>
-                        <div style={{ color: '#ef4444', fontFamily: 'var(--font-mono)', marginBottom: '0.5rem' }}>
-                            QMS: {data.vendors[0].qms} — CRITICAL
-                        </div>
-                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                            RSA-2048 / TLS 1.2
-                        </div>
+                        {data.vendors?.[0] && (
+                            <>
+                                <div style={{ color: '#ef4444', fontFamily: 'var(--font-mono)', marginBottom: '0.5rem' }}>
+                                    QMS: {data.vendors[0].qms} — {getTier(data.vendors[0].qms).toUpperCase()}
+                                </div>
+                                <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                                    Role: {data.vendors[0].role || 'Third-party Service'}
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     <div style={{ 
@@ -377,9 +378,18 @@ export default function Results() {
                         fontSize: '0.85rem',
                         color: 'var(--text-secondary)'
                     }}>
-                        <div>● Used by <strong>{data.vendors[0].sharedBanks} Indian banks</strong></div>
-                        <div>● Auth tokens harvestable <strong>NOW</strong></div>
-                        <div>● Salt Typhoon profile match</div>
+                        {data.vendors?.[0] && (
+                            <>
+                                <div>● Role: <strong>{data.vendors[0].role}</strong></div>
+                                <div>● {data.vendors[0].endpoint_count || 0} endpoints scanned</div>
+                            </>
+                        )}
+                        {data.threatAttributions?.[0] && (
+                            <div>● Threat actor match: <strong>{data.threatAttributions[0].actor}</strong></div>
+                        )}
+                        {data.deprecatedFeatures?.length > 0 && (
+                            <div>● Deprecated: <strong>{data.deprecatedFeatures.slice(0, 2).join(', ')}</strong></div>
+                        )}
                     </div>
                 </div>
             </div>

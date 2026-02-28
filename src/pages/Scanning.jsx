@@ -1,83 +1,104 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 
-const getScanSteps = (domain) => [
-    { id: 1, text: `Querying CT logs for *.${domain}`, delay: 1200 },
-    { id: 2, text: 'Certificate Transparency search — 634 subdomains discovered', delay: 2500 },
-    { id: 3, text: 'Running subfinder enumeration — 891 total (deduplicated)', delay: 4000 },
-    { id: 4, text: 'dnsx resolution — 412 live hosts confirmed', delay: 6000 },
-    { id: 5, text: 'httpx fingerprint — 89 API endpoints, 23 legacy, 300 web portals', delay: 8500 },
-    { id: 6, text: 'sslyze TLS scan — RSA-2048 dominant across 412 endpoints', delay: 12000 },
-    { id: 7, text: 'Certificate chain analysis complete', delay: 14000 },
-    { id: 8, text: 'CNAME chain resolution — 14 third-party vendors identified', delay: 16500 },
-    { id: 9, text: 'URLScan.io — 6 additional browser-level vendors found', delay: 19000 },
-    { id: 10, text: 'Cross-bank contamination check — 3 shared vendors flagged', delay: 21500 },
-    { id: 11, text: 'Calculating Quantum Migration Score...', delay: 23000 },
-    { id: 12, text: 'CBOM generated (CycloneDX 1.5)', delay: 24500 },
-];
+const API_BASE = 'http://127.0.0.1:8000';
 
 export default function Scanning() {
     const { scanId } = useParams();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     
-    // Extract domain from scanId or query param
     const domainFromParam = searchParams.get('domain');
-    const domainFromId = scanId?.split('-').slice(0, -1).join('.').replace(/-/g, '.');
-    const targetDomain = domainFromParam || domainFromId || 'example.com';
+    const targetDomain = domainFromParam || 'example.com';
 
     const [completedSteps, setCompletedSteps] = useState([]);
     const [currentStep, setCurrentStep] = useState(null);
     const [progress, setProgress] = useState(0);
     const [watchers, setWatchers] = useState(1);
     const [scanComplete, setScanComplete] = useState(false);
-
-    const SCAN_STEPS = getScanSteps(targetDomain);
+    const [error, setError] = useState(null);
+    const terminalRef = useRef(null);
 
     useEffect(() => {
-        // Simulate multi-user watching
-        const watcherInterval = setInterval(() => {
-            if (Math.random() > 0.7) {
-                setWatchers(prev => Math.min(prev + 1, 5));
-            }
-        }, 5000);
-
-        // Run through scan steps
-        const startTime = Date.now();
+        // Connect to real SSE scan stream from backend
+        const url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}`;
         
-        SCAN_STEPS.forEach((step, index) => {
-            setTimeout(() => {
-                setCurrentStep(step);
-                setProgress(Math.round(((index + 1) / SCAN_STEPS.length) * 100));
-                
-                if (index > 0) {
-                    setCompletedSteps(prev => [...prev, SCAN_STEPS[index - 1]]);
-                }
+        let eventSource;
+        try {
+            eventSource = new EventSource(url);
+        } catch (err) {
+            setError('Failed to connect to scanning server');
+            return;
+        }
 
-                // Final step complete
-                if (index === SCAN_STEPS.length - 1) {
-                    setTimeout(() => {
-                        setCompletedSteps(prev => [...prev, step]);
-                        setCurrentStep(null);
-                        setScanComplete(true);
-                        
-                        setTimeout(() => {
-                            navigate(`/results/${scanId}?domain=${encodeURIComponent(targetDomain)}`);
-                        }, 1500);
-                    }, 1500);
-                }
-            }, step.delay);
+        eventSource.addEventListener('progress', (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                
+                // Move current step to completed
+                setCurrentStep(prev => {
+                    if (prev) {
+                        setCompletedSteps(steps => [...steps, prev]);
+                    }
+                    return {
+                        id: data.step_id,
+                        text: data.text,
+                        timestamp: data.timestamp,
+                    };
+                });
+                
+                setProgress(data.progress);
+                if (data.watchers) setWatchers(data.watchers);
+            } catch (e) {
+                console.error('Failed to parse progress event:', e);
+            }
         });
 
+        eventSource.addEventListener('complete', (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                
+                // Mark final step as completed
+                setCurrentStep(prev => {
+                    if (prev) {
+                        setCompletedSteps(steps => [...steps, prev]);
+                    }
+                    return null;
+                });
+                
+                setScanComplete(true);
+                setProgress(100);
+                
+                // Navigate to results after a brief moment
+                setTimeout(() => {
+                    const resultsScanId = data.scanId || scanId;
+                    const resultsDomain = data.domain || targetDomain;
+                    navigate(`/results/${resultsScanId}?domain=${encodeURIComponent(resultsDomain)}`);
+                }, 2000);
+            } catch (e) {
+                console.error('Failed to parse complete event:', e);
+            }
+        });
+
+        eventSource.onerror = (err) => {
+            console.error('SSE error:', err);
+            eventSource.close();
+        };
+
+        // Register as watcher
+        fetch(`${API_BASE}/api/scan/${scanId}/watch`, { method: 'POST' }).catch(() => {});
+
         return () => {
-            clearInterval(watcherInterval);
+            eventSource.close();
         };
     }, [scanId, targetDomain, navigate]);
 
-    const getTimestamp = () => {
-        const now = new Date();
-        return now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    };
+    // Auto-scroll terminal
+    useEffect(() => {
+        if (terminalRef.current) {
+            terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+        }
+    }, [completedSteps, currentStep]);
 
     return (
         <div className="container" style={{ padding: '3rem 24px 4rem', maxWidth: '800px' }}>
@@ -107,6 +128,22 @@ export default function Scanning() {
                 </div>
             </div>
 
+            {/* Live Data Banner */}
+            <div style={{
+                padding: '0.75rem 1rem',
+                background: 'rgba(0, 255, 148, 0.08)',
+                border: '1px solid rgba(0, 255, 148, 0.2)',
+                borderRadius: '8px',
+                marginBottom: '1.5rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                fontSize: '0.85rem',
+            }}>
+                <span style={{ color: '#00ff94' }}>●</span>
+                <span style={{ color: '#00ff94', fontWeight: 500 }}>LIVE — Real-time scanning via CT logs, TLS handshakes, and DNS resolution</span>
+            </div>
+
             {/* Progress Bar */}
             <div style={{ marginBottom: '2rem' }}>
                 <div style={{ 
@@ -133,6 +170,21 @@ export default function Scanning() {
                     }}></div>
                 </div>
             </div>
+
+            {/* Error Banner */}
+            {error && (
+                <div style={{
+                    padding: '1rem',
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                    borderRadius: '8px',
+                    marginBottom: '1.5rem',
+                    color: '#ef4444',
+                    fontSize: '0.9rem',
+                }}>
+                    ⚠ {error}
+                </div>
+            )}
 
             {/* Terminal Output */}
             <div style={{
@@ -166,26 +218,33 @@ export default function Scanning() {
                 </div>
 
                 {/* Terminal Body */}
-                <div style={{ 
-                    padding: '1.5rem',
-                    minHeight: '400px',
-                    maxHeight: '500px',
-                    overflowY: 'auto',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '0.85rem',
-                    lineHeight: 1.8
-                }}>
+                <div 
+                    ref={terminalRef}
+                    style={{ 
+                        padding: '1.5rem',
+                        minHeight: '400px',
+                        maxHeight: '500px',
+                        overflowY: 'auto',
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.85rem',
+                        lineHeight: 1.8
+                    }}
+                >
                     {completedSteps.map((step, index) => (
-                        <div key={step.id} style={{ 
+                        <div key={`completed-${index}`} style={{ 
                             display: 'flex', 
                             gap: '1rem',
                             marginBottom: '0.5rem'
                         }}>
                             <span style={{ color: 'var(--text-muted)', minWidth: '70px' }}>
-                                {getTimestamp()}
+                                {step.timestamp || '--:--:--'}
                             </span>
                             <span style={{ color: '#00ff94' }}>✓</span>
-                            <span style={{ color: 'var(--text-secondary)' }}>{step.text}</span>
+                            <span style={{ 
+                                color: step.text?.includes('⚠') ? '#f59e0b' : 'var(--text-secondary)' 
+                            }}>
+                                {step.text}
+                            </span>
                         </div>
                     ))}
                     
@@ -196,7 +255,7 @@ export default function Scanning() {
                             marginBottom: '0.5rem'
                         }}>
                             <span style={{ color: 'var(--text-muted)', minWidth: '70px' }}>
-                                {getTimestamp()}
+                                {currentStep.timestamp || '--:--:--'}
                             </span>
                             <span style={{ color: '#f59e0b' }}>⏳</span>
                             <span style={{ color: 'var(--text-primary)' }}>{currentStep.text}</span>
@@ -214,6 +273,12 @@ export default function Scanning() {
                         }}>
                             <span style={{ color: '#00ff94', fontSize: '1.25rem' }}>✅</span>
                             <span style={{ color: '#00ff94', fontWeight: 600 }}>Scan complete — Redirecting to results...</span>
+                        </div>
+                    )}
+
+                    {completedSteps.length === 0 && !currentStep && !error && (
+                        <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '2rem' }}>
+                            Connecting to scanning server...
                         </div>
                     )}
                 </div>
