@@ -14,9 +14,9 @@ export default function Enterprise() {
     e.preventDefault();
     setError('');
     
-    // Basic domain validation
-    const domainRegex = /^[a-zA-Z0-9][a-zA-Z0-9-]{0,61}[a-zA-Z0-9]?\.[a-zA-Z]{2,}$/;
-    const cleanDomain = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    // Basic domain validation — supports multi-level TLDs like co.in, com.au, org.uk
+    const domainRegex = /^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+    const cleanDomain = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
     
     if (!domainRegex.test(cleanDomain)) {
       setError('Please enter a valid domain (e.g., example.com)');
