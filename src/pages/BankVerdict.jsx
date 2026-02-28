@@ -288,7 +288,7 @@ export default function BankVerdict() {
         <h2 style={{ fontSize: '1.15rem', fontWeight: 600, marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
           Recommended Actions
         </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }}>
           <button
             onClick={() => {
               const subject = encodeURIComponent(`Question about ${bank.name}'s quantum security readiness`);
@@ -300,16 +300,19 @@ export default function BankVerdict() {
             onMouseOut={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.05)'}
           >
             <Mail size={28} color="var(--accent-cyan)" />
-            <span style={{ fontWeight: 500 }}>Contact {bank.name.split(' ')[0]}</span>
+            <span style={{ fontWeight: 500 }}>Write to {bank.name.split(' ')[0]}</span>
           </button>
-          <button 
-            onClick={handleShare} 
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '1.5rem', background: 'rgba(0, 255, 148, 0.05)', border: '1px solid rgba(0, 255, 148, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', color: 'var(--text-primary)' }}
-            onMouseOver={e => e.currentTarget.style.background = 'rgba(0, 255, 148, 0.1)'}
-            onMouseOut={e => e.currentTarget.style.background = 'rgba(0, 255, 148, 0.05)'}
+          <button
+            onClick={() => {
+              const text = encodeURIComponent(`I just checked ${bank.name}'s quantum security score on CryptoPulse.\n\nScore: ${isScanned ? `${qms}/100` : 'Not yet scanned'} ${tierConfig.icon} ${tierConfig.label}\n${isScanned && risks.loanDocs.year ? `My loan documents could be at risk by ${risks.loanDocs.year}.` : ''}\n\nCheck your bank:\nhttps://cryptopulse.in/check/${bank.id}`);
+              window.open(`https://wa.me/?text=${text}`, '_blank');
+            }}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '1.5rem', background: 'rgba(37, 211, 102, 0.05)', border: '1px solid rgba(37, 211, 102, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', color: 'var(--text-primary)' }}
+            onMouseOver={e => e.currentTarget.style.background = 'rgba(37, 211, 102, 0.1)'}
+            onMouseOut={e => e.currentTarget.style.background = 'rgba(37, 211, 102, 0.05)'}
           >
-            <Share2 size={28} color="#00ff94" />
-            <span style={{ fontWeight: 500 }}>Share Report</span>
+            <Share2 size={28} color="#25D366" />
+            <span style={{ fontWeight: 500 }}>Share on WhatsApp</span>
           </button>
         </div>
       </div>

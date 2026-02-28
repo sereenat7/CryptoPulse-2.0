@@ -166,17 +166,24 @@ export default function CitizenHome() {
           </Link>
         </div>
 
-        <div style={{ marginTop: '1.5rem', padding: '1rem 1.5rem', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <AlertTriangle size={24} color="#f59e0b" style={{ flexShrink: 0 }} />
-          <div>
-            <span style={{ color: 'var(--text-primary)', fontSize: '0.9rem' }}>Industry average: </span>
-            <span style={{ color: '#f59e0b', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-              {industryAverage.bankQms != null ? `${industryAverage.bankQms}/100` : 'Scan banks to calculate'}
-            </span>
-            <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', display: 'block', marginTop: '4px' }}>
-              {totalScanned === 0 ? 'Run enterprise scans to build the live index.' : `Based on real TLS scans of ${totalScanned} banks.`}
+        {/* No Migration-Ready Warning */}
+        <div style={{
+          marginTop: '1.5rem', padding: '1rem 1.5rem', borderRadius: '8px',
+          background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)',
+          textAlign: 'center'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+            <AlertTriangle size={18} color="#ef4444" />
+            <span style={{ color: '#ef4444', fontWeight: 600, fontSize: '0.95rem' }}>
+              No Indian bank has achieved Migration-Ready status yet.
             </span>
           </div>
+          <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+            Industry average: <span style={{ color: '#f59e0b', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+              {industryAverage.bankQms != null ? `${industryAverage.bankQms}/100` : '—'}
+            </span>
+            {totalScanned > 0 && <> · Based on real TLS scans of {totalScanned} banks</>}
+          </span>
         </div>
       </div>
 

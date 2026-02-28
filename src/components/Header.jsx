@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import LanguageToggle from './LanguageToggle';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
-import { Settings, Users, Building2, ArrowLeft } from 'lucide-react';
+import { Settings, Users, Building2, LayoutDashboard } from 'lucide-react';
 
 export default function Header() {
     const location = useLocation();
@@ -128,6 +128,16 @@ export default function Header() {
                         <Link to="/enterprise" style={navLinkStyle('/enterprise')}>
                             New Scan
                         </Link>
+                        {user && (
+                            <Link to="/dashboard" style={{
+                                ...navLinkStyle('/dashboard'),
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem'
+                            }}>
+                                <LayoutDashboard size={15} /> Dashboard
+                            </Link>
+                        )}
                         <Link to="/pricing" style={navLinkStyle('/pricing')}>
                             Pricing
                         </Link>
@@ -142,14 +152,14 @@ export default function Header() {
                         }}>
                             <Settings size={15} /> Settings
                         </Link>
-                        <Link 
-                            to="/" 
-                            style={{ 
+                        <Link
+                            to="/"
+                            style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '0.35rem',
-                                color: 'var(--text-muted)', 
-                                textDecoration: 'none', 
+                                color: 'var(--text-muted)',
+                                textDecoration: 'none',
                                 fontSize: '0.85rem',
                                 opacity: 0.8,
                                 transition: 'opacity 0.15s',
