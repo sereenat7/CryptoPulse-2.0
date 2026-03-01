@@ -51,6 +51,7 @@ export default function Login() {
     fontSize: '0.95rem',
     outline: 'none',
     boxSizing: 'border-box',
+    transition: 'all 0.2s ease',
   };
 
   const btnStyle = {
@@ -64,6 +65,9 @@ export default function Login() {
     fontWeight: 700,
     cursor: 'pointer',
     opacity: loading ? 0.6 : 1,
+    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+    position: 'relative',
+    overflow: 'hidden',
   };
 
   const oauthBtn = {
@@ -75,6 +79,7 @@ export default function Login() {
     color: 'var(--text-secondary)',
     cursor: 'pointer',
     fontSize: '0.9rem',
+    transition: 'all 0.2s ease',
   };
 
   return (
@@ -98,13 +103,66 @@ export default function Login() {
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.5rem' }}>
         <div>
           <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{t('auth.email')}</label>
-          <input type="email" value={email} onChange={e => setEmail(e.target.value)} required style={inputStyle} placeholder="you@example.com" />
+          <input type="email" value={email} onChange={e => setEmail(e.target.value)} required className="form-input" style={inputStyle} placeholder="you@example.com" 
+            onMouseEnter={e => {
+              e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+              e.currentTarget.style.background = 'rgba(10, 14, 22, 0.95)';
+              e.currentTarget.style.boxShadow = 'inset 0 0 8px rgba(0, 180, 255, 0.05)';
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.borderColor = 'var(--border-color)';
+              e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+              e.currentTarget.style.boxShadow = 'none';
+            }}
+            onFocus={e => {
+              e.currentTarget.style.borderColor = 'var(--accent-cyan)';
+              e.currentTarget.style.background = 'rgba(10, 14, 22, 0.98)';
+              e.currentTarget.style.boxShadow = '0 0 12px rgba(0, 180, 255, 0.2), inset 0 0 8px rgba(0, 180, 255, 0.05)';
+            }}
+            onBlur={e => {
+              e.currentTarget.style.borderColor = 'var(--border-color)';
+              e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+              e.currentTarget.style.boxShadow = 'none';
+            }}
+          />
         </div>
         <div>
           <label style={{ display: 'block', marginBottom: 6, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{t('auth.password')}</label>
-          <input type="password" value={password} onChange={e => setPassword(e.target.value)} required style={inputStyle} placeholder="••••••••" />
+          <input type="password" value={password} onChange={e => setPassword(e.target.value)} required className="form-input" style={inputStyle} placeholder="••••••••" 
+            onMouseEnter={e => {
+              e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+              e.currentTarget.style.background = 'rgba(10, 14, 22, 0.95)';
+              e.currentTarget.style.boxShadow = 'inset 0 0 8px rgba(0, 180, 255, 0.05)';
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.borderColor = 'var(--border-color)';
+              e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+              e.currentTarget.style.boxShadow = 'none';
+            }}
+            onFocus={e => {
+              e.currentTarget.style.borderColor = 'var(--accent-cyan)';
+              e.currentTarget.style.background = 'rgba(10, 14, 22, 0.98)';
+              e.currentTarget.style.boxShadow = '0 0 12px rgba(0, 180, 255, 0.2), inset 0 0 8px rgba(0, 180, 255, 0.05)';
+            }}
+            onBlur={e => {
+              e.currentTarget.style.borderColor = 'var(--border-color)';
+              e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
+              e.currentTarget.style.boxShadow = 'none';
+            }}
+          />
         </div>
-        <button type="submit" disabled={loading} style={btnStyle}>
+        <button type="submit" disabled={loading} className="cyber-btn" style={btnStyle}
+          onMouseEnter={e => {
+            if (!loading) {
+              e.currentTarget.style.transform = 'translateY(-2px) scale(1.02)';
+              e.currentTarget.style.boxShadow = '0 12px 24px rgba(0, 180, 255, 0.3), 0 0 20px rgba(0, 255, 148, 0.2)';
+            }
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.transform = 'none';
+            e.currentTarget.style.boxShadow = 'none';
+          }}
+        >
           {loading ? '...' : t('auth.loginButton')}
         </button>
       </form>
@@ -114,13 +172,52 @@ export default function Login() {
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem' }}>
-        <button onClick={() => handleOAuth('google')} style={oauthBtn}>{t('auth.google')}</button>
-        <button onClick={() => handleOAuth('github')} style={oauthBtn}>{t('auth.github')}</button>
+        <button onClick={() => handleOAuth('google')} style={oauthBtn} className="btn-secondary"
+          onMouseEnter={e => {
+            e.currentTarget.style.background = 'rgba(255,255,255,0.12)';
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+            e.currentTarget.style.color = 'var(--accent-cyan)';
+            e.currentTarget.style.boxShadow = '0 0 12px rgba(0, 180, 255, 0.2)';
+            e.currentTarget.style.transform = 'translateY(-2px)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.background = 'rgba(255,255,255,0.06)';
+            e.currentTarget.style.borderColor = 'var(--border-color)';
+            e.currentTarget.style.color = 'var(--text-secondary)';
+            e.currentTarget.style.boxShadow = 'none';
+            e.currentTarget.style.transform = 'none';
+          }}
+        >{t('auth.google')}</button>
+        <button onClick={() => handleOAuth('github')} style={oauthBtn} className="btn-secondary"
+          onMouseEnter={e => {
+            e.currentTarget.style.background = 'rgba(255,255,255,0.12)';
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+            e.currentTarget.style.color = 'var(--accent-cyan)';
+            e.currentTarget.style.boxShadow = '0 0 12px rgba(0, 180, 255, 0.2)';
+            e.currentTarget.style.transform = 'translateY(-2px)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.background = 'rgba(255,255,255,0.06)';
+            e.currentTarget.style.borderColor = 'var(--border-color)';
+            e.currentTarget.style.color = 'var(--text-secondary)';
+            e.currentTarget.style.boxShadow = 'none';
+            e.currentTarget.style.transform = 'none';
+          }}
+        >{t('auth.github')}</button>
       </div>
 
       <div style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
         {t('auth.noAccount')}{' '}
-        <Link to="/signup" style={{ color: 'var(--accent-cyan)', textDecoration: 'none' }}>{t('nav.signup')}</Link>
+        <Link to="/signup" className="btn-link" style={{ color: 'var(--accent-cyan)', textDecoration: 'none', transition: 'all 0.3s ease' }}
+          onMouseEnter={e => {
+            e.currentTarget.style.textShadow = '0 0 10px rgba(0, 180, 255, 0.6)';
+            e.currentTarget.style.color = '#00e0ff';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.textShadow = 'none';
+            e.currentTarget.style.color = 'var(--accent-cyan)';
+          }}
+        >{t('nav.signup')}</Link>
       </div>
     </div>
   );

@@ -97,15 +97,31 @@ export default function Enterprise() {
             <button
               type="submit"
               disabled={isValidating}
+              className="btn-primary cyber-btn"
               style={{
                 padding: '1rem 2rem',
                 background: 'var(--accent-cyan)',
-                border: 'none',
+                border: '1px solid var(--accent-cyan)',
                 color: '#000',
                 fontWeight: 600,
                 cursor: isValidating ? 'wait' : 'pointer',
                 fontSize: '0.95rem',
-                opacity: isValidating ? 0.7 : 1
+                opacity: isValidating ? 0.7 : 1,
+                transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                overflow: 'hidden',
+                position: 'relative',
+              }}
+              onMouseEnter={e => {
+                if (!isValidating) {
+                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.9)';
+                  e.currentTarget.style.boxShadow = '0 0 20px rgba(0, 180, 255, 0.4), inset 0 0 10px rgba(0, 180, 255, 0.1)';
+                  e.currentTarget.style.transform = 'translateY(-2px) scale(1.02)';
+                }
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.background = 'var(--accent-cyan)';
+                e.currentTarget.style.boxShadow = 'none';
+                e.currentTarget.style.transform = 'none';
               }}
             >
               {isValidating ? 'Validating...' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>RUN SCAN <ArrowRight size={16} /></span>}
@@ -128,13 +144,24 @@ export default function Enterprise() {
             <button
               key={target}
               onClick={() => setDomain(target)}
+              className="btn-link glow-hover"
               style={{
                 background: 'none',
                 border: 'none',
                 color: 'var(--accent-cyan)',
                 cursor: 'pointer',
                 fontSize: '0.85rem',
-                fontFamily: 'var(--font-mono)'
+                fontFamily: 'var(--font-mono)',
+                transition: 'all 0.3s ease',
+                position: 'relative',
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.textShadow = '0 0 12px rgba(0, 180, 255, 0.6)';
+                e.currentTarget.style.color = '#00e0ff';
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.textShadow = 'none';
+                e.currentTarget.style.color = 'var(--accent-cyan)';
               }}
             >
               {target}
@@ -346,48 +373,90 @@ export default function Enterprise() {
       }}>
         <Link 
           to="/results/sample-demo"
+          className="card-hover"
           style={{
             display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
-            background: 'transparent',
-            border: '1px solid var(--border-color)',
+            background: 'rgba(0, 180, 255, 0.05)',
+            border: '1px solid rgba(0, 180, 255, 0.2)',
             borderRadius: '8px',
-            color: 'var(--text-secondary)',
+            color: 'var(--accent-cyan)',
             textDecoration: 'none',
             fontSize: '0.9rem',
-            fontWeight: 500
+            fontWeight: 500,
+            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.15)';
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
+            e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 180, 255, 0.2), inset 0 1px 0 rgba(0, 180, 255, 0.1)';
+            e.currentTarget.style.transform = 'translateY(-3px)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.05)';
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.2)';
+            e.currentTarget.style.boxShadow = 'none';
+            e.currentTarget.style.transform = 'none';
           }}
         >
           <FileText size={16} /> View Sample Report
         </Link>
         <Link 
           to="/pricing"
+          className="card-hover"
           style={{
             display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
-            background: 'transparent',
-            border: '1px solid var(--border-color)',
+            background: 'rgba(0, 180, 255, 0.05)',
+            border: '1px solid rgba(0, 180, 255, 0.2)',
             borderRadius: '8px',
-            color: 'var(--text-secondary)',
+            color: 'var(--accent-cyan)',
             textDecoration: 'none',
             fontSize: '0.9rem',
-            fontWeight: 500
+            fontWeight: 500,
+            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.15)';
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
+            e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 180, 255, 0.2), inset 0 1px 0 rgba(0, 180, 255, 0.1)';
+            e.currentTarget.style.transform = 'translateY(-3px)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.05)';
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.2)';
+            e.currentTarget.style.boxShadow = 'none';
+            e.currentTarget.style.transform = 'none';
           }}
         >
           <DollarSign size={16} /> See Pricing
         </Link>
         <Link 
           to="/methodology"
+          className="card-hover"
           style={{
             display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
-            background: 'transparent',
-            border: '1px solid var(--border-color)',
+            background: 'rgba(0, 180, 255, 0.05)',
+            border: '1px solid rgba(0, 180, 255, 0.2)',
             borderRadius: '8px',
-            color: 'var(--text-secondary)',
+            color: 'var(--accent-cyan)',
             textDecoration: 'none',
             fontSize: '0.9rem',
-            fontWeight: 500
+            fontWeight: 500,
+            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.15)';
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
+            e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 180, 255, 0.2), inset 0 1px 0 rgba(0, 180, 255, 0.1)';
+            e.currentTarget.style.transform = 'translateY(-3px)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.05)';
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.2)';
+            e.currentTarget.style.boxShadow = 'none';
+            e.currentTarget.style.transform = 'none';
           }}
         >
           <BookOpen size={16} /> Methodology

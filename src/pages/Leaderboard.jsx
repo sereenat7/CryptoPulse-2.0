@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { fetchTierConfig, getTierFromQms, getTierDisplay, getTierColor } from '../tierConfig';
 import { AlertTriangle, Trophy, Share2, ArrowRight, HelpCircle, Info } from 'lucide-react';
+import { getBankLogoPath } from '../lib/bankLogos';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -24,7 +26,7 @@ export default function Leaderboard() {
         } else {
           setError('Failed to load bank data');
         }
-      } catch (err) {
+      } catch {
         setError('Could not connect to backend. Make sure the server is running on port 8000.');
       } finally {
         setLoading(false);
@@ -116,20 +118,24 @@ export default function Leaderboard() {
       </div>
 
       {/* Industry Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+      <motion.div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, staggerChildren: 0.1 }}
+      >
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Industry Average Bank QMS</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgBankQms) }}>{avgBankQms}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/100</span></div>
-        </div>
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+        </motion.div>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Industry Average Ecosystem QMS</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgEcoQms) }}>{avgEcoQms}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/100</span></div>
-        </div>
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+        </motion.div>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Banks Tracked</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{banks.length}</div>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
 
       {/* No Migration-Ready Warning */}
       {migrationReadyCount === 0 && (
@@ -169,6 +175,7 @@ export default function Leaderboard() {
       <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <input
           type="text" placeholder="Search bank..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+          className="cyber-input"
           style={{ flex: 1, minWidth: '200px', padding: '0.6rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '0.9rem' }}
         />
         <select value={filterTier} onChange={e => setFilterTier(e.target.value)}
@@ -181,7 +188,7 @@ export default function Leaderboard() {
           <option value="critical">Critical</option>
           <option value="pending">Not Scanned</option>
         </select>
-        <button onClick={handleShare} style={{ padding: '0.6rem 1.25rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', color: '#00ff94', cursor: 'pointer', fontWeight: 500, fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+        <button onClick={handleShare} className="cyber-btn" style={{ padding: '0.6rem 1.25rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', color: '#00ff94', cursor: 'pointer', fontWeight: 500, fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.3s ease' }}>
           <Share2 size={14} /> Share table
         </button>
       </div>
@@ -214,20 +221,37 @@ export default function Leaderboard() {
               const isScanned = qms !== null && qms !== undefined;
               const td = getTierDisplay(tier);
               const ecoTd = getTierDisplay(getTierFromQms(ecoQms));
-              // Trend placeholder (would come from backend diff data)
               const trend = bank.trend || null;
               return (
-                <tr key={bank.id} style={{ borderBottom: '1px solid var(--border-color)', transition: 'background 0.15s' }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.04)'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                <motion.tr key={bank.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }} style={{ borderBottom: '1px solid var(--border-color)', transition: 'all 0.2s ease' }} className="cyber-row"
+                  onMouseEnter={e => {
+                    e.currentTarget.style.background = 'rgba(0, 180, 255, 0.08)';
+                    e.currentTarget.style.borderLeft = '3px solid var(--accent-cyan)';
+                    e.currentTarget.style.boxShadow = 'inset 0 0 10px rgba(0, 180, 255, 0.1), 0 0 12px rgba(0, 180, 255, 0.15)';
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.background = 'transparent';
+                    e.currentTarget.style.borderLeft = 'none';
+                    e.currentTarget.style.boxShadow = 'none';
+                  }}>
                   <td style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                     {isScanned ? `#${i + 1}` : '—'}
                   </td>
                   <td style={tdStyle}>
-                    <Link to={`/check/${bank.id}`} style={{ color: 'var(--text-primary)', textDecoration: 'none', fontWeight: 500 }}>
-                      {bank.name}
+                    <Link to={`/check/${bank.id}`} style={{ color: 'var(--text-primary)', textDecoration: 'none', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      {getBankLogoPath(bank.name) && (
+                        <img
+                          src={getBankLogoPath(bank.name)}
+                          alt={`${bank.name} logo`}
+                          style={{ height: '28px', maxWidth: '80px', objectFit: 'contain', flexShrink: 0 }}
+                          onError={(e) => e.target.style.display = 'none'}
+                        />
+                      )}
+                      <div>
+                        {bank.name}
+                        {bank.domain && <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', fontFamily: 'var(--font-mono)' }}>{bank.domain}</div>}
+                      </div>
                     </Link>
-                    {bank.domain && <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', fontFamily: 'var(--font-mono)' }}>{bank.domain}</div>}
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center' }}>
                     {isScanned ? (
@@ -265,7 +289,7 @@ export default function Leaderboard() {
                       View <ArrowRight size={12} />
                     </Link>
                   </td>
-                </tr>
+                </motion.tr>
               );
             })}
             {sortedBanks.length === 0 && (
