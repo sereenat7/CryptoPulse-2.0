@@ -108,7 +108,71 @@ def generate_cbom(
                 }
             })
         
-        # Check for vulnerabilities
+        # ── Quantum vulnerability mapping (NIST IR 8547) ──
+
+        # RSA-2048 certificates — quantum-vulnerable via Shor's algorithm
+        algo = key_info.get("algorithm", "")
+        key_size = key_info.get("size", 0)
+        if algo == "RSA" and key_size <= 2048:
+            vulnerabilities.append({
+                "id": f"NIST-IR8547-RSA2048-{hostname}",
+                "source": {"name": "NIST IR 8547", "url": "https://csrc.nist.gov/pubs/ir/8547/final"},
+                "description": f"RSA-{key_size} on {hostname}. NIST IR 8547: deprecated after 2030, "
+                             f"disallowed after 2035. Vulnerable to Shor's algorithm on CRQC.",
+                "affects": [{"ref": f"crypto-cert-{i}"}],
+                "ratings": [{"severity": "high", "method": "other", "source": {"name": "NIST IR 8547"}}],
+                "recommendation": "Migrate to ML-KEM (FIPS 203) for key exchange, ML-DSA (FIPS 204) for signatures."
+            })
+        elif algo == "RSA" and key_size <= 4096:
+            vulnerabilities.append({
+                "id": f"NIST-IR8547-RSA{key_size}-{hostname}",
+                "source": {"name": "NIST IR 8547"},
+                "description": f"RSA-{key_size} on {hostname}. Quantum-vulnerable via Shor's algorithm. "
+                             f"Longer key only increases classical security, not quantum resistance.",
+                "affects": [{"ref": f"crypto-cert-{i}"}],
+                "ratings": [{"severity": "medium", "method": "other"}],
+                "recommendation": "Plan migration to PQC algorithms (ML-KEM/ML-DSA)."
+            })
+
+        # ECDSA certificates — quantum-vulnerable via Shor's
+        if algo == "ECDSA":
+            vulnerabilities.append({
+                "id": f"NIST-IR8547-ECDSA-{hostname}",
+                "source": {"name": "NIST IR 8547"},
+                "description": f"ECDSA P-{key_size} on {hostname}. Shor's algorithm breaks all ECC. "
+                             f"No key size increase can mitigate quantum risk.",
+                "affects": [{"ref": f"crypto-cert-{i}"}],
+                "ratings": [{"severity": "high", "method": "other"}],
+                "recommendation": "Migrate to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)."
+            })
+
+        # TLS 1.2 — migration complexity (no native hybrid PQC support)
+        if tls_version == "TLSv1.2":
+            vulnerabilities.append({
+                "id": f"NIST-SP80052-TLS12-{hostname}",
+                "source": {"name": "NIST SP 800-52 Rev 2"},
+                "description": f"TLS 1.2 on {hostname}. Only TLS 1.3 supports native hybrid PQC handshake. "
+                             f"Migration to TLS 1.3 required before PQC deployment.",
+                "affects": [{"ref": f"crypto-tls-{i}"}],
+                "ratings": [{"severity": "medium", "method": "other"}],
+                "recommendation": "Upgrade to TLS 1.3 (RFC 8446). Required for hybrid PQC per NIST guidelines."
+            })
+
+        # No forward secrecy — HNDL attack vector OPEN
+        cipher = tls_result.get("cipher_suite", "") or ""
+        if "RSA" in cipher and "ECDHE" not in cipher and "DHE" not in cipher:
+            vulnerabilities.append({
+                "id": f"HNDL-NO-PFS-{hostname}",
+                "source": {"name": "Mastercard PQC White Paper 2025"},
+                "description": f"No forward secrecy on {hostname}. RSA key exchange without ECDHE means "
+                             f"harvested TLS recordings are fully decryptable by CRQC. HNDL attack vector: OPEN.",
+                "affects": [{"ref": f"crypto-kex-{i}"}],
+                "ratings": [{"severity": "critical", "method": "other"}],
+                "recommendation": "Enable ECDHE key exchange for all TLS sessions. "
+                                "Disable static RSA key exchange immediately."
+            })
+
+        # Deprecated features (existing check)
         deprecated = tls_result.get("deprecated_features", [])
         for dep in deprecated:
             vulnerabilities.append({

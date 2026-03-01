@@ -330,9 +330,77 @@ async def _startup_scan_all_banks():
     logger.info(f"[STARTUP] Background scan complete: {scanned}/{len(BANK_DATA)} banks scanned")
 
 
+async def _run_network_diagnostics():
+    """
+    Run on startup. Detect what the network can/cannot reach before scanning.
+    Logs capability summary so operators know what to expect.
+    """
+    logger.info("[NETDIAG] Running network diagnostics...")
+    results = {}
+
+    # 1. DNS resolution check
+    test_domains = ['hdfc.com', 'sbi.co.in', 'icicibank.com', 'crt.sh']
+    dns_ok, dns_fail = [], []
+    for domain in test_domains:
+        try:
+            socket.getaddrinfo(domain, 443)
+            dns_ok.append(domain)
+        except socket.gaierror:
+            dns_fail.append(domain)
+    results['dns_ok'] = dns_ok
+    results['dns_fail'] = dns_fail
+    if dns_fail:
+        logger.warning(f"[NETDIAG] DNS FAIL: {dns_fail} — check DNS resolver (use 1.1.1.1)")
+    else:
+        logger.info(f"[NETDIAG] DNS OK: all {len(dns_ok)} test domains resolved")
+
+    # 2. crt.sh API test
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.get('https://crt.sh/?q=hdfc.com&output=json',
+                                 headers={'Accept': 'application/json'})
+            if r.status_code == 200:
+                logger.info(f"[NETDIAG] crt.sh API: WORKING")
+                results['crtsh'] = 'OK'
+            else:
+                logger.warning(f"[NETDIAG] crt.sh API: HTTP {r.status_code}")
+                results['crtsh'] = f'HTTP_{r.status_code}'
+    except Exception as e:
+        logger.warning(f"[NETDIAG] crt.sh API: FAILED — {e}")
+        results['crtsh'] = 'FAILED'
+
+    # 3. UDP port 500 test (VPN/IKE scanning capability)
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(3)
+        sock.sendto(b'\x00' * 28, ('1.1.1.1', 500))
+        results['udp_500'] = 'OPEN'
+        logger.info("[NETDIAG] UDP port 500 (IKE): OPEN — VPN scanning enabled")
+        sock.close()
+    except PermissionError:
+        results['udp_500'] = 'BLOCKED_PERMISSIONS'
+        logger.warning("[NETDIAG] UDP port 500: PERMISSION DENIED — VPN scanning limited")
+    except Exception:
+        results['udp_500'] = 'BLOCKED'
+        logger.warning("[NETDIAG] UDP port 500: BLOCKED — ISP may be filtering VPN probes")
+
+    # 4. Summary
+    logger.info("=" * 60)
+    logger.info("[NETDIAG] SCAN CAPABILITY SUMMARY:")
+    logger.info(f"  DNS resolution:   {'FULL' if not dns_fail else f'PARTIAL ({len(dns_fail)} failing)'}")
+    logger.info(f"  CT log access:    {'ENABLED' if results.get('crtsh') == 'OK' else 'DEGRADED'}")
+    logger.info(f"  VPN/IKE scanning: {'ENABLED' if results.get('udp_500') == 'OPEN' else 'LIMITED'}")
+    logger.info("=" * 60)
+
+    # Store capability flags
+    app.state.vpn_scanning_enabled = results.get('udp_500') == 'OPEN'
+    return results
+
+
 @app.on_event("startup")
 async def on_startup():
-    """Launch background bank scanning and scheduled tasks on server startup."""
+    """Launch network diagnostics, background scanning, and scheduled tasks."""
+    await _run_network_diagnostics()
     asyncio.create_task(_startup_scan_all_banks())
     asyncio.create_task(_weekly_digest_scheduler())
     asyncio.create_task(_periodic_rescan_scheduler())
@@ -1033,7 +1101,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         if vpn_endpoints:
             step += 1
             yield emit(step, f"[VPN] Found {len(vpn_endpoints)} VPN candidates — scanning", 72)
-            vpn_results = await scan_vpn_endpoints_batch(vpn_endpoints[:10], max_concurrent=2)
+            vpn_results = await scan_vpn_endpoints_batch(vpn_endpoints, max_concurrent=3)
             vpn_success = [v for v in vpn_results if not v.get("error")]
             step += 1
             yield emit(step, f"[VPN] {len(vpn_success)} VPN endpoints scanned — "
