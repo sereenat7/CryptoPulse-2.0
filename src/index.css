@@ -444,3 +444,63 @@ h4 {
   border: 1px solid rgba(0, 255, 148, 0.25);
   color: #00ff94;
 }
+
+/* ══════ Neural Network Graph Animations ══════ */
+
+/* Gentle glow breathe on all neural nodes */
+@keyframes neuralPulse {
+  0%, 100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+/* Expanding ring for at-risk nodes */
+@keyframes neuralPulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+/* Selection ripple expanding outward */
+@keyframes rippleExpand {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+
+/* Connection line brightness pulse */
+@keyframes connectionActivate {
+  0%, 100% {
+    stroke-opacity: 0.3;
+  }
+  50% {
+    stroke-opacity: 0.85;
+  }
+}
+
+/* Particle glow pulse while traveling */
+@keyframes particleGlow {
+  0%, 100% {
+    opacity: 0.5;
+    r: 2;
+  }
+  50% {
+    opacity: 1;
+    r: 3;
+  }
+}
