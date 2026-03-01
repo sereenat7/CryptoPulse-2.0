@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import rsa, ec, dsa, ed25519, ed448
+from scanner.discovery import resolve_with_fallback
 
 logger = logging.getLogger("cryptopulse.tls")
 
@@ -27,9 +28,14 @@ def quick_port_check(hostname: str, port: int = 443, timeout: float = 3.0) -> bo
     Fast TCP connect check before committing to full TLS handshake.
     Returns True if port is open, False if unreachable.
     Prevents 20s timeout storms on firewalled/internal hosts.
+    Uses fallback DNS to handle hosts system DNS can't resolve.
     """
     try:
-        sock = socket.create_connection((hostname, port), timeout=timeout)
+        # Resolve hostname first (with fallback DNS)
+        ip = resolve_with_fallback(hostname)
+        if not ip:
+            return False
+        sock = socket.create_connection((ip, port), timeout=timeout)
         sock.close()
         return True
     except (socket.timeout, ConnectionRefusedError, OSError):
@@ -86,6 +92,14 @@ def scan_single_host(hostname: str, port: int = 443) -> Optional[Dict]:
         "confidence": "HIGH"  # Live TLS handshake = high confidence
     }
 
+    # Resolve hostname with fallback DNS (system → Google/Cloudflare)
+    # Fixes hosts like canarabank.com that system DNS can't resolve
+    resolved_ip = resolve_with_fallback(hostname)
+    if not resolved_ip:
+        result["error"] = f"DNS resolution failed for {hostname} (system + fallback)"
+        logger.warning(f"[TLS] DNS resolution failed for {hostname}")
+        return result
+
     for attempt in range(SCAN_CONFIG['retry_on_timeout']):
         try:
             # Create SSL context — we want to see what the server offers
@@ -93,8 +107,9 @@ def scan_single_host(hostname: str, port: int = 443) -> Optional[Dict]:
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE  # We're auditing, not connecting as a user
 
+            # Connect to resolved IP directly, use hostname for SNI
             with socket.create_connection(
-                (hostname, port),
+                (resolved_ip, port),
                 timeout=SCAN_CONFIG['timeout_per_host']
             ) as sock:
                 with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
