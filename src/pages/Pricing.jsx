@@ -270,18 +270,31 @@ export default function Pricing() {
 
             <Link
               to={plan.ctaLink}
+              className="btn-primary pulse-hover"
               style={{
                 display: 'block',
                 textAlign: 'center',
                 padding: '0.875rem 1.5rem',
-                background: plan.highlight ? 'var(--accent-cyan)' : 'transparent',
-                border: plan.highlight ? 'none' : '1px solid var(--border-color)',
+                background: plan.highlight ? 'var(--accent-cyan)' : 'rgba(0, 180, 255, 0.1)',
+                border: plan.highlight ? '1px solid var(--accent-cyan)' : '1px solid rgba(0, 180, 255, 0.3)',
                 borderRadius: '8px',
-                color: plan.highlight ? '#000' : 'var(--text-secondary)',
+                color: plan.highlight ? '#000' : 'var(--accent-cyan)',
                 textDecoration: 'none',
                 fontWeight: 600,
                 fontSize: '0.9rem',
-                transition: 'all 0.15s'
+                transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                position: 'relative',
+                overflow: 'hidden',
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.background = plan.highlight ? 'rgba(0, 180, 255, 0.9)' : 'rgba(0, 180, 255, 0.2)';
+                e.currentTarget.style.boxShadow = `0 0 20px rgba(0, 180, 255, 0.4), inset 0 0 10px rgba(0, 180, 255, 0.1)`;
+                e.currentTarget.style.transform = 'translateY(-3px) scale(1.02)';
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.background = plan.highlight ? 'var(--accent-cyan)' : 'rgba(0, 180, 255, 0.1)';
+                e.currentTarget.style.boxShadow = 'none';
+                e.currentTarget.style.transform = 'none';
               }}
             >
               {plan.cta}

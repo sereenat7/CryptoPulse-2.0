@@ -313,6 +313,7 @@ export default function Scanning() {
                             navigator.clipboard.writeText(window.location.href);
                             alert('Link copied!');
                         }}
+                        className="btn-primary cyber-btn"
                         style={{
                             padding: '0.75rem 1.5rem',
                             background: 'rgba(0, 180, 255, 0.1)',
@@ -321,7 +322,22 @@ export default function Scanning() {
                             color: 'var(--accent-cyan)',
                             cursor: 'pointer',
                             fontWeight: 500,
-                            fontSize: '0.9rem'
+                            fontSize: '0.9rem',
+                            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                            position: 'relative',
+                            overflow: 'hidden',
+                        }}
+                        onMouseEnter={e => {
+                            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.2)';
+                            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.5)';
+                            e.currentTarget.style.boxShadow = '0 0 16px rgba(0, 180, 255, 0.3), inset 0 0 8px rgba(0, 180, 255, 0.1)';
+                            e.currentTarget.style.transform = 'translateY(-2px) scale(1.02)';
+                        }}
+                        onMouseLeave={e => {
+                            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.1)';
+                            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+                            e.currentTarget.style.boxShadow = 'none';
+                            e.currentTarget.style.transform = 'none';
                         }}
                     >
                         <Share2 size={15} /> Copy Link

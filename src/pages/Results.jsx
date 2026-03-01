@@ -115,7 +115,20 @@ export default function Results() {
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
                             <AlertTriangle size={48} color="#ef4444" style={{ opacity: 0.8 }} />
                             <div style={{ color: '#ef4444', fontSize: '1.1rem', fontWeight: 500 }}>{error}</div>
-                            <Link to="/enterprise" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', textDecoration: 'none', borderRadius: '8px', fontWeight: 500 }}>
+                            <Link to="/enterprise" className="card-hover" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'rgba(0, 180, 255, 0.08)', border: '1px solid rgba(0, 180, 255, 0.2)', color: 'var(--accent-cyan)', textDecoration: 'none', borderRadius: '8px', fontWeight: 500, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}
+                                onMouseEnter={e => {
+                                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.15)';
+                                  e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
+                                  e.currentTarget.style.boxShadow = '0 8px 20px rgba(0, 180, 255, 0.2)';
+                                  e.currentTarget.style.transform = 'translateY(-2px)';
+                                }}
+                                onMouseLeave={e => {
+                                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.08)';
+                                  e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.2)';
+                                  e.currentTarget.style.boxShadow = 'none';
+                                  e.currentTarget.style.transform = 'none';
+                                }}
+                            >
                                 <ArrowLeft size={16} /> Run a new scan
                             </Link>
                         </div>

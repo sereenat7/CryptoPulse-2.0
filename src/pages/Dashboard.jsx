@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { getTierFromQms, getTierDisplay, getTierColor } from '../tierConfig';
+import { getBankLogoPath } from '../lib/bankLogos';
 import {
   ArrowRight, Search, Clock, Shield, FileText,
   Network, AlertTriangle, Plus, TrendingUp, TrendingDown, Minus, RefreshCw
@@ -11,7 +13,6 @@ const API_BASE = 'http://127.0.0.1:8000';
 export default function Dashboard() {
   const [scans, setScans] = useState([]);
   const [bankHistory, setBankHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [rescanning, setRescanning] = useState(null);
 
   useEffect(() => {
@@ -30,8 +31,6 @@ export default function Dashboard() {
           setBankHistory(data.banks || []);
         }
       } catch { /* backend not running */ }
-
-      setLoading(false);
     };
     fetchData();
   }, []);
@@ -48,7 +47,7 @@ export default function Dashboard() {
             const data = await resp.json();
             setBankHistory(data.banks || []);
           }
-        } catch {}
+        } catch { /* backend not running */ }
         setRescanning(null);
       }, 5000);
     } catch {
@@ -84,20 +83,37 @@ export default function Dashboard() {
       </div>
 
       {/* Quick Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+      <motion.div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '2rem' }}
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6 }}
+      >
         {[
           { label: 'Total Scans', value: Math.max(scans.length, bankHistory.length), icon: Search, color: 'var(--accent-cyan)' },
           { label: 'Domains Tracked', value: bankHistory.length || [...new Set(scans.map(s => s.domain))].length, icon: Shield, color: '#00ff94' },
           { label: 'Score Drops', value: bankHistory.filter(b => (b.drift?.bankQms || 0) < -5).length, icon: AlertTriangle, color: '#ef4444' },
           { label: 'Reports Generated', value: scans.filter(s => s.hasReport).length, icon: FileText, color: '#f59e0b' },
-        ].map(stat => (
-          <div key={stat.label} style={{ padding: '1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', textAlign: 'center' }}>
-            <stat.icon size={24} color={stat.color} style={{ marginBottom: '0.75rem', opacity: 0.8 }} />
+        ].map((stat, idx) => (
+          <motion.div key={stat.label} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.1 }} className="cyber-hover" style={{ padding: '1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', textAlign: 'center', transition: 'all 0.3s ease', cursor: 'pointer' }}
+            onMouseEnter={e => {
+              e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.5)';
+              e.currentTarget.style.boxShadow = '0 0 20px rgba(0, 180, 255, 0.3), inset 0 0 10px rgba(0, 180, 255, 0.08)';
+              e.currentTarget.style.transform = 'translateY(-4px)';
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.borderColor = 'var(--border-color)';
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'translateY(0)';
+            }}
+          >
+            <motion.div animate={{ y: [0, -2, 0] }} transition={{ repeat: Infinity, duration: 3 }}>
+              <stat.icon size={24} color={stat.color} style={{ marginBottom: '0.75rem', opacity: 0.8, transition: 'all 0.3s ease' }} />
+            </motion.div>
             <div style={{ fontSize: '2rem', fontWeight: 700, color: stat.color }}>{stat.value}</div>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{stat.label}</div>
-          </div>
+          </motion.div>
         ))}
-      </div>
+      </motion.div>
 
       {/* ═══════ Bank Drift Monitoring ═══════ */}
       {bankHistory.length > 0 && (
@@ -119,14 +135,33 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                {bankHistory.map(bank => {
-                  const tier = getTierFromQms(bank.current?.bankQms);
-                  const td = getTierDisplay(tier);
+                {bankHistory.map((bank, idx) => {
                   return (
-                    <tr key={bank.bankId} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                      <td style={{ ...tdStyle, fontWeight: 500, color: 'var(--text-primary)' }}>
-                        {bank.name}
-                        <div style={{ fontSize: '0.7rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>{bank.domain}</div>
+                    <motion.tr key={bank.bankId} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.05 }} style={{ borderBottom: '1px solid var(--border-color)', transition: 'all 0.2s ease' }} className="cyber-row"
+                      onMouseEnter={e => {
+                        e.currentTarget.style.background = 'rgba(0, 180, 255, 0.08)';
+                        e.currentTarget.style.borderLeft = '3px solid var(--accent-cyan)';
+                        e.currentTarget.style.boxShadow = 'inset 0 0 10px rgba(0, 180, 255, 0.1), 0 0 12px rgba(0, 180, 255, 0.15)';
+                      }}
+                      onMouseLeave={e => {
+                        e.currentTarget.style.background = 'transparent';
+                        e.currentTarget.style.borderLeft = 'none';
+                        e.currentTarget.style.boxShadow = 'none';
+                      }}
+                    >
+                      <td style={{ ...tdStyle, fontWeight: 500, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        {getBankLogoPath(bank.name) && (
+                          <img
+                            src={getBankLogoPath(bank.name)}
+                            alt={`${bank.name} logo`}
+                            style={{ height: '24px', maxWidth: '70px', objectFit: 'contain', flexShrink: 0 }}
+                            onError={(e) => e.target.style.display = 'none'}
+                          />
+                        )}
+                        <div>
+                          {bank.name}
+                          <div style={{ fontSize: '0.7rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>{bank.domain}</div>
+                        </div>
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center', color: getTierColor(bank.current?.bankQms), fontWeight: 700 }}>
                         {bank.current?.bankQms ?? '—'}
@@ -145,12 +180,13 @@ export default function Dashboard() {
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
                         <button onClick={() => handleRescan(bank.domain)} disabled={rescanning === bank.domain}
-                          style={{ background: 'none', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '4px 8px', cursor: rescanning === bank.domain ? 'default' : 'pointer', color: 'var(--accent-cyan)', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px', opacity: rescanning === bank.domain ? 0.5 : 1 }}>
+                          className="cyber-btn"
+                          style={{ background: 'none', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '4px 8px', cursor: rescanning === bank.domain ? 'default' : 'pointer', color: 'var(--accent-cyan)', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px', opacity: rescanning === bank.domain ? 0.5 : 1, transition: 'all 0.3s ease' }}>
                           <RefreshCw size={12} className={rescanning === bank.domain ? 'animate-spin' : ''} />
                           {rescanning === bank.domain ? '...' : 'Rescan'}
                         </button>
                       </td>
-                    </tr>
+                    </motion.tr>
                   );
                 })}
               </tbody>
@@ -180,11 +216,22 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                {scans.slice().reverse().map(scan => {
+                {scans.slice().reverse().map((scan, idx) => {
                   const tier = scan.tier || getTierFromQms(scan.bankQms);
                   const td = getTierDisplay(tier);
                   return (
-                    <tr key={scan.scanId} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                    <motion.tr key={scan.scanId} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.05 }} style={{ borderBottom: '1px solid var(--border-color)', transition: 'all 0.2s ease' }} className="cyber-row"
+                      onMouseEnter={e => {
+                        e.currentTarget.style.background = 'rgba(0, 180, 255, 0.08)';
+                        e.currentTarget.style.borderLeft = '3px solid var(--accent-cyan)';
+                        e.currentTarget.style.boxShadow = 'inset 0 0 10px rgba(0, 180, 255, 0.1), 0 0 12px rgba(0, 180, 255, 0.15)';
+                      }}
+                      onMouseLeave={e => {
+                        e.currentTarget.style.background = 'transparent';
+                        e.currentTarget.style.borderLeft = 'none';
+                        e.currentTarget.style.boxShadow = 'none';
+                      }}
+                    >
                       <td style={{ ...tdStyle, fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-muted)' }}>{scan.scanId}</td>
                       <td style={{ ...tdStyle, fontWeight: 500, color: 'var(--text-primary)' }}>{scan.domain}</td>
                       <td style={{ ...tdStyle, textAlign: 'center', color: getTierColor(scan.bankQms), fontWeight: 700 }}>{scan.bankQms ?? '—'}</td>
@@ -202,7 +249,7 @@ export default function Dashboard() {
                           View <ArrowRight size={12} />
                         </Link>
                       </td>
-                    </tr>
+                    </motion.tr>
                   );
                 })}
               </tbody>

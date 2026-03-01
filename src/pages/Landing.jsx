@@ -62,7 +62,7 @@ export default function Landing() {
                 {/* Terminal search */}
                 <form onSubmit={handleScan} style={{ marginBottom: '1.25rem' }}>
                     <div style={{ display: 'flex', gap: '0', maxWidth: '660px', margin: '0 auto' }}>
-                        <div className="terminal-input-wrap" style={{ flex: 1, borderRight: 'none', borderRadius: '4px 0 0 4px' }}>
+                        <div className="terminal-input-wrap" style={{ flex: 1, borderRight: 'none', borderRadius: '4px 0 0 4px', transition: 'all 0.3s ease' }}>
                             <span className="terminal-prompt-symbol">root@cryptopulse:~#</span>
                             <input
                                 type="text"
@@ -70,6 +70,7 @@ export default function Landing() {
                                 value={domain}
                                 onChange={(e) => setDomain(e.target.value)}
                                 required
+                                className="form-input"
                                 style={{
                                     flex: 1,
                                     background: 'transparent',
@@ -80,10 +81,28 @@ export default function Landing() {
                                     outline: 'none',
                                     letterSpacing: '0.02em',
                                 }}
+                                onMouseEnter={e => {
+                                    e.currentTarget.parentElement.style.background = 'rgba(10, 14, 22, 0.95)';
+                                    e.currentTarget.parentElement.style.boxShadow = 'inset 0 0 8px rgba(0, 180, 255, 0.08)';
+                                }}
+                                onMouseLeave={e => {
+                                    if (!e.currentTarget.focus) {
+                                        e.currentTarget.parentElement.style.background = '';
+                                        e.currentTarget.parentElement.style.boxShadow = '';
+                                    }
+                                }}
+                                onFocus={e => {
+                                    e.currentTarget.parentElement.style.background = 'rgba(10, 14, 22, 0.98)';
+                                    e.currentTarget.parentElement.style.boxShadow = '0 0 12px rgba(0, 180, 255, 0.2), inset 0 0 8px rgba(0, 180, 255, 0.05)';
+                                }}
+                                onBlur={e => {
+                                    e.currentTarget.parentElement.style.background = '';
+                                    e.currentTarget.parentElement.style.boxShadow = '';
+                                }}
                             />
                             <span className="cursor-blink"></span>
                         </div>
-                        <button type="submit" className="btn-execute" style={{ borderRadius: '0 4px 4px 0', minWidth: '130px' }}>
+                        <button type="submit" className="btn-execute cyber-btn" style={{ borderRadius: '0 4px 4px 0', minWidth: '130px', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
                             [ EXECUTE ]
                         </button>
                     </div>
@@ -96,14 +115,21 @@ export default function Landing() {
                         <button
                             key={t}
                             onClick={() => setDomain(t)}
+                            className="btn-link glow-hover"
                             style={{
                                 background: 'none', border: 'none', cursor: 'pointer',
                                 color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)',
-                                fontSize: '0.78rem', transition: 'color 0.15s',
-                                padding: 0,
+                                fontSize: '0.78rem', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                                padding: 0, position: 'relative',
                             }}
-                            onMouseEnter={e => e.target.style.color = 'var(--accent-cyan)'}
-                            onMouseLeave={e => e.target.style.color = 'var(--text-secondary)'}
+                            onMouseEnter={e => { 
+                                e.target.style.color = 'var(--accent-cyan)';
+                                e.target.style.textShadow = '0 0 10px rgba(0, 180, 255, 0.6)';
+                            }}
+                            onMouseLeave={e => { 
+                                e.target.style.color = 'var(--text-secondary)';
+                                e.target.style.textShadow = 'none';
+                            }}
                         >
                             {t}
                         </button>

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { fetchTierConfig, getTierFromQms, getTierDisplay } from '../tierConfig';
+import { getBankLogoPath } from '../lib/bankLogos';
 import { ChevronDown, Building2, ArrowRight, AlertTriangle, ShieldAlert, BarChart3, Zap } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
@@ -98,8 +100,18 @@ export default function CitizenHome() {
                   onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-surface-hover)'}
                   onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                   >
-                    <span style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <Building2 size={16} color="var(--accent-cyan)" /> {bank.name}
+                    <span style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                      {getBankLogoPath(bank.name) ? (
+                        <img
+                          src={getBankLogoPath(bank.name)}
+                          alt={`${bank.name} logo`}
+                          style={{ height: '20px', maxWidth: '60px', objectFit: 'contain' }}
+                          onError={(e) => e.target.style.display = 'none'}
+                        />
+                      ) : (
+                        <Building2 size={16} color="var(--accent-cyan)" />
+                      )}
+                      {bank.name}
                     </span>
                     <span style={{ fontSize: '0.75rem', padding: '4px 10px', borderRadius: '6px', background: tierCfg.bg, color: tierCfg.color, fontWeight: 500 }}>
                       {bank.bankQms != null ? `${bank.bankQms}/100` : 'Not scanned'}
@@ -132,29 +144,42 @@ export default function CitizenHome() {
         <h2 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
           How India's banks rank
         </h2>
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', overflow: 'hidden' }}>
+        <motion.div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', overflow: 'hidden' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, staggerChildren: 0.05 }}>
           {leaderboardBanks.length > 0 ? leaderboardBanks.map((bank, index) => {
             const tier = bank.tier && bank.tier !== 'pending' ? bank.tier : getTierFromQms(bank.bankQms);
             const tierCfg = getTierDisplay(tier);
             return (
-              <div key={bank.id} onClick={() => handleBankSelect(bank.id)} style={{
+              <motion.div key={bank.id} onClick={() => handleBankSelect(bank.id)} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: index * 0.05 }} style={{
                 padding: '1rem 1.5rem', display: 'grid', gridTemplateColumns: '40px 1fr auto auto',
                 alignItems: 'center', gap: '1rem',
                 borderBottom: index < leaderboardBanks.length - 1 ? '1px solid var(--border-color)' : 'none',
-                cursor: 'pointer', transition: 'background 0.15s',
+                cursor: 'pointer', transition: 'background 0.15s, border-left 0.3s, box-shadow 0.3s',
+                borderLeft: '3px solid transparent',
               }}
-              onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-surface-hover)'}
-              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-surface-hover)'; e.currentTarget.style.borderLeft = '3px solid var(--accent-cyan)'; e.currentTarget.style.boxShadow = '0 0 20px rgba(0, 180, 255, 0.2)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderLeft = '3px solid transparent'; e.currentTarget.style.boxShadow = 'none'; }}
               >
                 <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', fontSize: '0.9rem' }}>#{index + 1}</span>
-                <span style={{ color: 'var(--text-primary)', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Building2 size={16} style={{ color: 'var(--accent-cyan)', opacity: 0.7 }} /> {bank.name}</span>
+                <span style={{ color: 'var(--text-primary)', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  {getBankLogoPath(bank.name) ? (
+                    <img
+                      src={getBankLogoPath(bank.name)}
+                      alt={`${bank.name} logo`}
+                      style={{ height: '24px', maxWidth: '70px', objectFit: 'contain', flexShrink: 0 }}
+                      onError={(e) => e.target.style.display = 'none'}
+                    />
+                  ) : (
+                    <Building2 size={16} style={{ color: 'var(--accent-cyan)', opacity: 0.7 }} />
+                  )}
+                  {bank.name}
+                </span>
                 <div style={{ width: '100px', height: '8px', background: 'var(--bg-main)', borderRadius: '4px', overflow: 'hidden' }}>
                   <div style={{ width: `${bank.bankQms || 0}%`, height: '100%', background: tierCfg.color, borderRadius: '4px' }}></div>
                 </div>
                 <span style={{ fontSize: '0.8rem', fontFamily: 'var(--font-mono)', color: tierCfg.color, minWidth: '100px', textAlign: 'right' }}>
                   {bank.bankQms || '—'} {tierCfg.label}
                 </span>
-              </div>
+              </motion.div>
             );
           }) : (
             <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
@@ -164,7 +189,7 @@ export default function CitizenHome() {
           <Link to="/leaderboard" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.4rem', padding: '1rem 1.5rem', textAlign: 'center', color: 'var(--accent-cyan)', textDecoration: 'none', background: 'rgba(0, 180, 255, 0.05)', fontSize: '0.9rem', fontWeight: 500 }}>
             See full leaderboard <ArrowRight size={16} />
           </Link>
-        </div>
+        </motion.div>
 
         {/* No Migration-Ready Warning */}
         <div style={{

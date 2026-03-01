@@ -1,6 +1,8 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { fetchTierConfig, getTierFromQms, getTierDisplay, getStatusDisplay } from '../tierConfig';
+import { motion } from 'framer-motion';
+import { fetchTierConfig, getTierFromQms, getTierDisplay } from '../tierConfig';
+import { getBankLogoPath } from '../lib/bankLogos';
 import { 
   ShieldCheck, 
   ShieldAlert, 
@@ -38,7 +40,6 @@ function mapHorizonToRiskTimelines(horizon) {
     const h = horizon[key];
     if (!h || typeof h !== 'object') return unknown;
     const s = (typeof h.status === 'string' ? h.status : 'UNKNOWN').toUpperCase();
-    const sd = getStatusDisplay(s);
     // Backend uses "action_deadline" not "year"
     const year = h.action_deadline ?? h.year ?? null;
     return {
@@ -73,7 +74,7 @@ export default function BankVerdict() {
         } else {
           setError('Bank not found');
         }
-      } catch (err) {
+      } catch {
         setError('Could not connect to backend server. Make sure it is running on port 8000.');
       } finally {
         setLoading(false);
@@ -123,16 +124,6 @@ export default function BankVerdict() {
   const hndlStatus = typeof bank.hndlStatus === 'string' ? bank.hndlStatus : null;
   const isScanned = qms !== null && qms !== undefined;
 
-  const handleShare = () => {
-    const text = `I just checked ${bank.name}'s quantum security score on CryptoPulse.\n\nScore: ${isScanned ? `${qms}/100` : 'Not yet scanned'} ${tierConfig.icon} ${tierConfig.label}\n${isScanned ? `My loan documents could be at risk by ${risks.loanDocs.year || '?'}.` : ''}\n\nCheck your bank 👇\nhttps://cryptopulse.in/check/${bank.id}`;
-    if (navigator.share) {
-      navigator.share({ text });
-    } else {
-      navigator.clipboard.writeText(text);
-      alert('Copied to clipboard!');
-    }
-  };
-
   const handleSetAlert = async (e) => {
     e.preventDefault();
     if (email) {
@@ -142,16 +133,18 @@ export default function BankVerdict() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, bankId: bank.id, domain: bank.domain })
         });
-      } catch (err) { /* continue anyway */ }
+      } catch { /* continue anyway */ }
       setAlertSet(true);
     }
   };
 
   return (
-    <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '720px' }}>
-      <Link to="/" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '2rem' }}>
-        <ArrowLeft size={16} /> Back to all banks
-      </Link>
+    <motion.div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '720px' }} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
+      <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}>
+        <Link to="/" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '2rem' }}>
+          <ArrowLeft size={16} /> Back to all banks
+        </Link>
+      </motion.div>
 
       {/* Source Badge */}
       {bank.source && (
@@ -165,8 +158,17 @@ export default function BankVerdict() {
 
       {/* Bank Header */}
       <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
-          <Building2 size={32} style={{ color: 'var(--text-primary)' }} />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+          {getBankLogoPath(bank.name) ? (
+            <img
+              src={getBankLogoPath(bank.name)}
+              alt={`${bank.name} logo`}
+              style={{ height: '48px', maxWidth: '150px', objectFit: 'contain' }}
+              onError={(e) => e.target.style.display = 'none'}
+            />
+          ) : (
+            <Building2 size={48} style={{ color: 'var(--text-primary)' }} />
+          )}
           <h1 style={{ fontSize: '2rem', color: 'var(--text-primary)', margin: 0 }}>
             {bank.name}
           </h1>
@@ -207,7 +209,15 @@ export default function BankVerdict() {
 
       {/* WHAT THIS MEANS FOR YOUR MONEY */}
       {isScanned && (
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2rem', boxShadow: '0 4px 20px rgba(0,0,0,0.2)' }}>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2rem', boxShadow: '0 4px 20px rgba(0,0,0,0.2)', transition: 'all 0.3s ease' }}
+          onMouseEnter={e => {
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+            e.currentTarget.style.boxShadow = '0 8px 32px rgba(0, 180, 255, 0.2), inset 0 0 10px rgba(0, 180, 255, 0.05)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.borderColor = 'var(--border-color)';
+            e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.2)';
+          }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem' }}>
             <ShieldCheck size={20} style={{ color: 'var(--accent-cyan)' }} />
             <h2 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
@@ -222,8 +232,20 @@ export default function BankVerdict() {
               { label: 'Your home loan documents', ...risks.loanDocs },
               { label: 'Your Aadhaar-linked KYC', ...risks.kyc },
               { label: 'Your fixed deposits', ...risks.fd },
-            ].map(item => (
-              <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem', background: 'var(--bg-main)', borderRadius: '12px', border: '1px solid var(--border-color)' }}>
+            ].map((item, idx) => (
+              <motion.div key={item.label} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.1 }} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem', background: 'var(--bg-main)', borderRadius: '12px', border: '1px solid var(--border-color)', transition: 'all 0.3s ease', cursor: 'pointer' }}
+                onMouseEnter={e => {
+                  e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
+                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.04)';
+                  e.currentTarget.style.boxShadow = 'inset 0 0 10px rgba(0, 180, 255, 0.1), 0 0 12px rgba(0, 180, 255, 0.12)';
+                  e.currentTarget.style.transform = 'translateX(4px)';
+                }}
+                onMouseLeave={e => {
+                  e.currentTarget.style.borderColor = 'var(--border-color)';
+                  e.currentTarget.style.background = 'var(--bg-main)';
+                  e.currentTarget.style.boxShadow = 'none';
+                  e.currentTarget.style.transform = 'translateX(0)';
+                }}>
                 <span style={{ color: 'var(--text-primary)', fontSize: '0.95rem', fontWeight: 500 }}>{item.label}</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   {item.status === 'safe' && <CheckCircle2 size={18} color="#00ff94" />}
@@ -233,7 +255,7 @@ export default function BankVerdict() {
                     {item.year ? `At risk from ${item.year}` : item.status === 'safe' ? 'Safe and protected' : 'Status Unknown'}
                   </span>
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         </div>
@@ -256,7 +278,17 @@ export default function BankVerdict() {
 
       {/* WHY THIS YEAR? */}
       {isScanned && risks.loanDocs.year && (
-        <div style={{ background: 'rgba(245, 158, 11, 0.05)', border: '1px solid rgba(245, 158, 11, 0.2)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2.5rem' }}>
+        <div style={{ background: 'rgba(245, 158, 11, 0.05)', border: '1px solid rgba(245, 158, 11, 0.2)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2.5rem', transition: 'all 0.3s ease' }}
+          onMouseEnter={e => {
+            e.currentTarget.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+            e.currentTarget.style.background = 'rgba(245, 158, 11, 0.08)';
+            e.currentTarget.style.boxShadow = '0 0 20px rgba(245, 158, 11, 0.15), inset 0 0 10px rgba(245, 158, 11, 0.05)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.borderColor = 'rgba(245, 158, 11, 0.2)';
+            e.currentTarget.style.background = 'rgba(245, 158, 11, 0.05)';
+            e.currentTarget.style.boxShadow = 'none';
+          }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
             <Info size={20} style={{ color: '#f59e0b' }} />
             <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
@@ -284,41 +316,79 @@ export default function BankVerdict() {
       )}
 
       {/* WHAT YOU CAN DO */}
-      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2.5rem' }}>
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2.5rem', transition: 'all 0.3s ease' }}
+        onMouseEnter={e => {
+          e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+          e.currentTarget.style.boxShadow = 'inset 0 0 10px rgba(0, 180, 255, 0.05)';
+        }}
+        onMouseLeave={e => {
+          e.currentTarget.style.borderColor = 'var(--border-color)';
+          e.currentTarget.style.boxShadow = 'none';
+        }}>
         <h2 style={{ fontSize: '1.15rem', fontWeight: 600, marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
           Recommended Actions
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }}>
-          <button
+          <motion.button initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }}
             onClick={() => {
               const subject = encodeURIComponent(`Question about ${bank.name}'s quantum security readiness`);
               const body = encodeURIComponent(`Dear ${bank.name} Team,\n\nI am a customer concerned about quantum computing security. I recently learned that quantum computers may be able to break current banking encryption by 2030-2034.\n\nCould you please share information about:\n1. Your bank's plan for post-quantum cryptography migration\n2. Timeline for upgrading encryption on customer-facing services\n3. How long-term documents like loan agreements will be protected\n\nThank you for your time.\n\nBest regards`);
               window.open(`mailto:customercare@${bank.domain}?subject=${subject}&body=${body}`);
             }}
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '1.5rem', background: 'rgba(0, 180, 255, 0.05)', border: '1px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', color: 'var(--text-primary)' }}
-            onMouseOver={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.1)'}
-            onMouseOut={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.05)'}
+            className="cyber-btn"
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '1.5rem', background: 'rgba(0, 180, 255, 0.05)', border: '1px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.3s cubic-bezier(0.23, 1, 0.320, 1)', color: 'var(--text-primary)' }}
+            onMouseOver={e => {
+              e.currentTarget.style.background = 'rgba(0, 180, 255, 0.12)';
+              e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
+              e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 180, 255, 0.2), inset 0 1px 1px rgba(0, 255, 148, 0.1)';
+              e.currentTarget.style.transform = 'translateY(-4px)';
+            }}
+            onMouseOut={e => {
+              e.currentTarget.style.background = 'rgba(0, 180, 255, 0.05)';
+              e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.2)';
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'translateY(0)';
+            }}
           >
             <Mail size={28} color="var(--accent-cyan)" />
             <span style={{ fontWeight: 500 }}>Write to {bank.name.split(' ')[0]}</span>
-          </button>
-          <button
+          </motion.button>
+          <motion.button initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.3 }}
             onClick={() => {
               const text = encodeURIComponent(`I just checked ${bank.name}'s quantum security score on CryptoPulse.\n\nScore: ${isScanned ? `${qms}/100` : 'Not yet scanned'} ${tierConfig.icon} ${tierConfig.label}\n${isScanned && risks.loanDocs.year ? `My loan documents could be at risk by ${risks.loanDocs.year}.` : ''}\n\nCheck your bank:\nhttps://cryptopulse.in/check/${bank.id}`);
               window.open(`https://wa.me/?text=${text}`, '_blank');
             }}
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '1.5rem', background: 'rgba(37, 211, 102, 0.05)', border: '1px solid rgba(37, 211, 102, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s', color: 'var(--text-primary)' }}
-            onMouseOver={e => e.currentTarget.style.background = 'rgba(37, 211, 102, 0.1)'}
-            onMouseOut={e => e.currentTarget.style.background = 'rgba(37, 211, 102, 0.05)'}
+            className="cyber-btn"
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', padding: '1.5rem', background: 'rgba(37, 211, 102, 0.05)', border: '1px solid rgba(37, 211, 102, 0.2)', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.3s cubic-bezier(0.23, 1, 0.320, 1)', color: 'var(--text-primary)' }}
+            onMouseOver={e => {
+              e.currentTarget.style.background = 'rgba(37, 211, 102, 0.12)';
+              e.currentTarget.style.borderColor = 'rgba(37, 211, 102, 0.4)';
+              e.currentTarget.style.boxShadow = '0 8px 24px rgba(37, 211, 102, 0.2), inset 0 1px 1px rgba(37, 211, 102, 0.1)';
+              e.currentTarget.style.transform = 'translateY(-4px)';
+            }}
+            onMouseOut={e => {
+              e.currentTarget.style.background = 'rgba(37, 211, 102, 0.05)';
+              e.currentTarget.style.borderColor = 'rgba(37, 211, 102, 0.2)';
+              e.currentTarget.style.boxShadow = 'none';
+              e.currentTarget.style.transform = 'translateY(0)';
+            }}
           >
             <Share2 size={28} color="#25D366" />
             <span style={{ fontWeight: 500 }}>Share on WhatsApp</span>
-          </button>
+          </motion.button>
         </div>
       </div>
 
       {/* TRACK PROGRESS */}
-      <div style={{ background: 'linear-gradient(135deg, rgba(0, 180, 255, 0.05), rgba(0, 255, 148, 0.05))', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '3rem' }}>
+      <div style={{ background: 'linear-gradient(135deg, rgba(0, 180, 255, 0.05), rgba(0, 255, 148, 0.05))', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '3rem', transition: 'all 0.3s ease' }}
+        onMouseEnter={e => {
+          e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+          e.currentTarget.style.boxShadow = 'inset 0 0 20px rgba(0, 180, 255, 0.08), 0 0 20px rgba(0, 180, 255, 0.1)';
+        }}
+        onMouseLeave={e => {
+          e.currentTarget.style.borderColor = 'var(--border-color)';
+          e.currentTarget.style.boxShadow = 'none';
+        }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
           <Bell size={20} style={{ color: 'var(--accent-cyan)' }} />
           <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
@@ -349,16 +419,6 @@ export default function BankVerdict() {
           <Building2 size={18} /> Evaluate Another Institution
         </Link>
       </div>
-
-      <div style={{ marginTop: '4rem', padding: '2rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', textAlign: 'center' }}>
-        <ShieldCheck size={32} style={{ color: 'var(--text-muted)', marginBottom: '1rem', opacity: 0.5 }} />
-        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.95rem' }}>
-          Require an extensive technical review and system graph analysis?
-        </p>
-        <Link to="/enterprise" style={{ display: 'inline-block', padding: '0.75rem 1.5rem', background: 'transparent', color: 'var(--accent-cyan)', textDecoration: 'none', fontWeight: 500, border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '8px' }}>
-          View comprehensive enterprise scan
-        </Link>
-      </div>
-    </div>
+    </motion.div>
   );
 }
