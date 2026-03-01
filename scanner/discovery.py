@@ -11,10 +11,118 @@ import ipaddress
 import re
 import json
 import logging
-from typing import Set, List, Dict, Optional
+from typing import Set, List, Dict, Optional, Tuple
 from datetime import datetime
 
 logger = logging.getLogger("cryptopulse.discovery")
+
+
+# ============================================================================
+# CDN EDGE NODE PATTERNS — These resolve but can't be TLS-scanned directly
+# Pattern-based detection: no hardcoded bank-specific data
+# ============================================================================
+
+CDN_EDGE_PATTERNS = [
+    # Akamai
+    r'\.akamaiedge\.net$', r'\.akamai\.net$', r'\.akadns\.net$',
+    r'\.akamaized\.net$', r'\.edgekey\.net$', r'\.edgesuite\.net$',
+    # Cloudflare
+    r'\.cloudflare\.net$', r'\.cloudflare-dns\.com$',
+    # CloudFront / AWS
+    r'\.cloudfront\.net$', r'\.amazonaws\.com$', r'\.awsdns-',
+    # Fastly
+    r'\.fastly\.net$', r'\.fastlylb\.net$',
+    # Incapsula / Imperva
+    r'\.incapdns\.net$', r'\.impervadns\.net$',
+    # Google
+    r'\.googleusercontent\.com$', r'\.googlevideo\.com$',
+    # Azure
+    r'\.azureedge\.net$', r'\.trafficmanager\.net$', r'\.azure-dns\.',
+    # Generic CDN patterns
+    r'\.cdn\d*\.', r'\.edgecast\.', r'\.stackpathdns\.com$',
+    r'\.hwcdn\.net$', r'\.lldns\.net$',
+]
+
+CDN_EDGE_RE = [re.compile(p, re.IGNORECASE) for p in CDN_EDGE_PATTERNS]
+
+
+# ============================================================================
+# INTERNAL / NON-SCANNABLE SUBDOMAIN PATTERNS
+# UAT, dev, test, staging — firewalled but appear in CT logs
+# ============================================================================
+
+INTERNAL_SUBDOMAIN_INDICATORS = [
+    'uat.', 'uat-', '-uat.', '.uat.',
+    'staging.', 'staging-', '-staging.',
+    'dev.', 'dev-', '-dev.',
+    'test.', 'test-', '-test.',
+    'sandbox.', 'sandbox-',
+    'internal.', 'intra.', 'intranet.',
+    'preprod.', 'pre-prod.',
+    'dr.', 'dr-',          # disaster recovery
+    'beta.', 'alpha.',
+    'qa.', 'qa-', '-qa.',
+    'demo.', 'demo-',
+    'local.', 'localhost',
+    'corp.', 'vpn.',        # corporate/VPN-only
+    'jenkins.', 'ci.', 'cd.',  # CI/CD infrastructure
+    'grafana.', 'kibana.', 'prometheus.',  # monitoring
+    'jira.', 'confluence.',  # internal tools
+]
+
+
+def is_cdn_edge_domain(hostname: str) -> bool:
+    """Check if a hostname is a CDN edge node that can't be scanned directly."""
+    hostname_lower = hostname.lower().rstrip('.')
+    return any(pattern.search(hostname_lower) for pattern in CDN_EDGE_RE)
+
+
+def extract_cdn_vendor(hostname: str) -> Optional[str]:
+    """Extract the CDN vendor name from a CDN edge hostname for vendor attribution."""
+    hostname_lower = hostname.lower()
+    vendor_map = {
+        'akamai': ['akamai', 'edgekey', 'edgesuite', 'akadns'],
+        'cloudflare': ['cloudflare'],
+        'aws_cloudfront': ['cloudfront', 'amazonaws'],
+        'fastly': ['fastly'],
+        'imperva': ['incap', 'imperva'],
+        'azure_cdn': ['azureedge', 'trafficmanager'],
+        'google_cdn': ['googleusercontent', 'googlevideo'],
+        'edgecast': ['edgecast'],
+        'stackpath': ['stackpath'],
+    }
+    for vendor, keywords in vendor_map.items():
+        if any(kw in hostname_lower for kw in keywords):
+            return vendor
+    return None
+
+
+def classify_subdomain(hostname: str, bank_domain: str) -> str:
+    """
+    Classify a subdomain for scan pipeline routing.
+    Returns: 'scannable', 'internal_skip', 'cdn_skip', 'wildcard_skip'
+    """
+    hostname_lower = hostname.lower()
+
+    # Skip wildcard-like patterns from CT logs
+    if '*' in hostname or hostname.count('.') > 5:
+        return 'wildcard_skip'
+
+    # Check internal/non-production indicators against the full hostname
+    # e.g. "uat.sbi.co.in" should match "uat." indicator
+    # Also check the subdomain prefix (everything before the bank domain)
+    prefix = hostname_lower.replace(bank_domain.lower(), '').strip('.')
+    # Check full hostname and prefix + dot form for pattern matching
+    check_strings = [hostname_lower, f"{prefix}.", f".{prefix}."]
+    for check_str in check_strings:
+        if any(indicator in check_str for indicator in INTERNAL_SUBDOMAIN_INDICATORS):
+            return 'internal_skip'
+
+    # Check CDN edge domains (from CNAME targets, not bank subdomains)
+    if is_cdn_edge_domain(hostname):
+        return 'cdn_skip'
+
+    return 'scannable'
 
 # ============================================================================
 # SSRF PROTECTION — Block private/internal IP ranges
@@ -100,16 +208,35 @@ async def ct_log_search(domain: str, timeout: int = 30) -> Set[str]:
 # LAYER 2: DNS Resolution — Filter to live hosts
 # ============================================================================
 
-async def resolve_subdomains(subdomains: Set[str]) -> List[Dict]:
+async def resolve_subdomains(subdomains: Set[str], bank_domain: str = "") -> List[Dict]:
     """
     Resolve all discovered subdomains to find live hosts.
-    Returns list of {hostname, ip, is_live} dicts.
+    Two-pass: classify first (skip internal/CDN), then DNS resolve only scannable hosts.
+    Returns list of {hostname, ip, is_live, classification} dicts.
     """
     live_hosts = []
+    skipped = {"internal_skip": 0, "cdn_skip": 0, "wildcard_skip": 0}
+    scannable = []
+
+    # Pass 1: Classify subdomains before DNS resolution
+    for hostname in subdomains:
+        classification = classify_subdomain(hostname, bank_domain)
+        if classification == 'scannable':
+            scannable.append(hostname)
+        else:
+            skipped[classification] = skipped.get(classification, 0) + 1
+
+    skip_total = sum(skipped.values())
+    if skip_total > 0:
+        logger.info(f"[DNS] Pre-filter: {len(scannable)} scannable, "
+                     f"{skipped.get('internal_skip', 0)} internal, "
+                     f"{skipped.get('cdn_skip', 0)} CDN, "
+                     f"{skipped.get('wildcard_skip', 0)} wildcard skipped")
+
+    # Pass 2: DNS resolve only scannable subdomains
     resolver = dns.resolver.Resolver()
     resolver.timeout = 5
     resolver.lifetime = 5
-    # Use Google + Cloudflare DNS for reliability
     resolver.nameservers = ['8.8.8.8', '1.1.1.1']
 
     async def resolve_one(hostname: str):
@@ -120,18 +247,17 @@ async def resolve_subdomains(subdomains: Set[str]) -> List[Dict]:
             )
             for rdata in answers:
                 ip = str(rdata)
-                # SSRF check
                 ip_obj = ipaddress.ip_address(ip)
                 blocked = any(ip_obj in net for net in BLOCKED_RANGES)
                 if not blocked:
-                    return {"hostname": hostname, "ip": ip, "is_live": True}
+                    return {"hostname": hostname, "ip": ip, "is_live": True,
+                            "classification": "scannable"}
         except Exception:
             pass
         return None
 
-    # Resolve in batches to avoid overwhelming DNS
     batch_size = 20
-    subdomain_list = list(subdomains)
+    subdomain_list = list(scannable)
     for i in range(0, len(subdomain_list), batch_size):
         batch = subdomain_list[i:i + batch_size]
         tasks = [resolve_one(h) for h in batch]
@@ -139,9 +265,10 @@ async def resolve_subdomains(subdomains: Set[str]) -> List[Dict]:
         for r in results:
             if r:
                 live_hosts.append(r)
-        await asyncio.sleep(0.2)  # Rate limiting
+        await asyncio.sleep(0.2)
 
-    logger.info(f"[DNS] Resolved {len(live_hosts)} live hosts from {len(subdomains)} subdomains")
+    logger.info(f"[DNS] Resolved {len(live_hosts)} live hosts from {len(scannable)} scannable subdomains "
+                f"(filtered {skip_total} non-scannable)")
     return live_hosts
 
 
@@ -204,8 +331,11 @@ async def discover_ecosystem(domain: str, live_hosts: List[Dict]) -> Dict[str, D
     """
     Map the bank's third-party cryptographic dependencies
     by following CNAME chains for all live hosts.
-    
-    Returns: {vendor_domain: {role, hostnames, cname_evidence}}
+
+    CDN edge nodes (akamaiedge.net, cloudfront.net, etc.) are identified
+    as vendors but NOT queued for TLS scanning — their main domain is used instead.
+
+    Returns: {vendor_domain: {role, hostnames, cname_evidence, is_cdn_edge, scannable_domain}}
     """
     root = extract_root_domain(domain)
     vendors = {}
@@ -216,8 +346,18 @@ async def discover_ecosystem(domain: str, live_hosts: List[Dict]) -> Dict[str, D
 
         for cname_target in cname_chain:
             vendor_root = extract_root_domain(cname_target)
-            # If it's not the same organization, it's a vendor
             if vendor_root != root and vendor_root not in ('', domain):
+                # Detect CDN edge nodes
+                cdn_edge = is_cdn_edge_domain(cname_target)
+                cdn_vendor = extract_cdn_vendor(cname_target) if cdn_edge else None
+
+                # For CDN edges, use vendor's main domain for scanning
+                # e.g., akamaiedge.net → scan akamai.com instead
+                if cdn_edge and cdn_vendor:
+                    scannable = _cdn_vendor_main_domain(cdn_vendor)
+                else:
+                    scannable = vendor_root
+
                 if vendor_root not in vendors:
                     vendors[vendor_root] = {
                         "domain": vendor_root,
@@ -225,15 +365,35 @@ async def discover_ecosystem(domain: str, live_hosts: List[Dict]) -> Dict[str, D
                         "cname_evidence": [],
                         "role": classify_vendor_role(vendor_root, hostname),
                         "discovered_via": "cname_chain",
-                        "confidence": "HIGH"
+                        "confidence": "HIGH",
+                        "is_cdn_edge": cdn_edge,
+                        "cdn_vendor": cdn_vendor,
+                        "scannable_domain": scannable,
                     }
                 vendors[vendor_root]["hostnames"].append(hostname)
                 vendors[vendor_root]["cname_evidence"].append(
                     f"{hostname} → CNAME → {cname_target}"
                 )
 
-    logger.info(f"[ECOSYSTEM] Discovered {len(vendors)} third-party vendors for {domain}")
+    logger.info(f"[ECOSYSTEM] Discovered {len(vendors)} third-party vendors for {domain} "
+                f"({sum(1 for v in vendors.values() if v.get('is_cdn_edge'))} CDN edge nodes)")
     return vendors
+
+
+def _cdn_vendor_main_domain(cdn_vendor: str) -> str:
+    """Map CDN vendor key to their main scannable domain."""
+    mapping = {
+        'akamai': 'akamai.com',
+        'cloudflare': 'cloudflare.com',
+        'aws_cloudfront': 'amazon.com',
+        'fastly': 'fastly.com',
+        'imperva': 'imperva.com',
+        'azure_cdn': 'microsoft.com',
+        'google_cdn': 'google.com',
+        'edgecast': 'edgecast.com',
+        'stackpath': 'stackpath.com',
+    }
+    return mapping.get(cdn_vendor, cdn_vendor)
 
 
 def classify_vendor_role(vendor_domain: str, source_hostname: str) -> str:
