@@ -27,7 +27,10 @@ def _color_for_tier(tier: str) -> colors.Color:
     return mapping.get(tier, colors.gray)
 
 
-def _qms_color(qms: int) -> colors.Color:
+def _qms_color(qms) -> colors.Color:
+    if qms is None or qms == "N/A":
+        return colors.gray
+    qms = int(qms) if isinstance(qms, (int, float)) else 0
     if qms >= 80:
         return colors.HexColor("#22c55e")
     elif qms >= 60:
@@ -35,6 +38,16 @@ def _qms_color(qms: int) -> colors.Color:
     elif qms >= 40:
         return colors.HexColor("#f97316")
     return colors.HexColor("#ef4444")
+
+
+def _safe_score(val, default=0):
+    """Safely convert a score value, handling None/insufficient data."""
+    if val is None:
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
 
 
 def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
@@ -108,10 +121,10 @@ def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
 
     domain = scan_data.get("domain", "unknown")
     scan_date = scan_data.get("scanDate", datetime.utcnow().isoformat())
-    bank_qms = scan_data.get("bankQms", 0)
-    eco_qms = scan_data.get("ecosystemQms", 0)
-    tier = scan_data.get("tier", "unknown")
-    tier_label = scan_data.get("tierLabel", tier)
+    bank_qms = _safe_score(scan_data.get("bankQms"), 0)
+    eco_qms = _safe_score(scan_data.get("ecosystemQms"), 0)
+    tier = scan_data.get("tier", "unknown") or "unknown"
+    tier_label = scan_data.get("tierLabel", tier) or "Unknown"
 
     # ═══════════════════════════════════════════════
     # COVER PAGE
@@ -174,9 +187,25 @@ def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
     elements.append(Paragraph(f"<b>HNDL Status:</b> {hndl_status}", styles["BodyGray"]))
     elements.append(Paragraph(f"<b>CRQC Estimate:</b> {crqc_est}", styles["BodyGray"]))
 
-    if conf_horizon:
-        years = conf_horizon.get("years_remaining", "N/A")
-        elements.append(Paragraph(f"<b>Confidentiality Horizon:</b> {years} years remaining", styles["BodyGray"]))
+    # Confidentiality Horizon — Mosca per data class
+    mosca_data = scan_data.get("moscaPerDataClass", {})
+    if mosca_data and isinstance(mosca_data, dict) and len(mosca_data) > 0:
+        at_risk = [k for k, v in mosca_data.items()
+                   if isinstance(v, dict) and v.get("status") in ("CRITICAL", "WARNING")]
+        elements.append(Paragraph(
+            f"<b>Confidentiality Horizon:</b> {len(at_risk)}/{len(mosca_data)} data classes at HNDL risk",
+            styles["BodyGray"]
+        ))
+    elif conf_horizon:
+        elements.append(Paragraph(
+            f"<b>Confidentiality Horizon:</b> Assessment complete — see Mosca analysis below",
+            styles["BodyGray"]
+        ))
+    else:
+        elements.append(Paragraph(
+            "<b>Confidentiality Horizon:</b> Insufficient data for Mosca assessment",
+            styles["BodyGray"]
+        ))
 
     # Key findings
     deprecated = scan_data.get("deprecatedFeatures", [])
@@ -371,36 +400,133 @@ def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
             elements.append(bd_table)
 
     # ═══════════════════════════════════════════════
-    # REGULATORY MAPPING
+    # REGULATORY MAPPING (dynamic from scan results)
     # ═══════════════════════════════════════════════
     elements.append(Spacer(1, 0.3 * inch))
     elements.append(Paragraph("6. Regulatory Compliance Mapping", styles["SectionHeader"]))
 
-    regulations = [
-        ("RBI Cyber Security Framework", "Mandates encryption standards for financial data", bank_qms >= 70),
-        ("SEBI Cloud Framework", "Cloud security and encryption requirements", bank_qms >= 65),
-        ("NIST PQC Standards (FIPS 203/204)", "Post-quantum cryptography — ML-KEM, ML-DSA", bank_qms >= 80),
-        ("PCI DSS v4.0", "Payment card industry data security requirements", tls_versions.get("tls13", 0) > 50),
-        ("CERT-In Guidelines", "Indian CERT incident response and security reqs", bank_qms >= 50),
-        ("DPDP Act 2023", "Data protection for significant data fiduciaries", bank_qms >= 60),
-        ("ISO 27001:2022", "Information security — cryptographic controls A.8.24", bank_qms >= 65),
-    ]
-    reg_data = [["Regulation", "Requirement", "Status"]]
-    for name, desc, compliant in regulations:
-        status = "Compliant" if compliant else "Review Needed"
-        reg_data.append([name, desc[:50], status])
+    reg_compliance = scan_data.get("regulatoryCompliance", {})
+    reg_frameworks = reg_compliance.get("frameworks", {})
 
-    reg_table = Table(reg_data, colWidths=[2 * inch, 2.5 * inch, 1.5 * inch])
-    reg_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 9),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
-    ]))
-    elements.append(reg_table)
+    if reg_frameworks:
+        compliance_rate = reg_compliance.get("compliance_rate", 0)
+        elements.append(Paragraph(
+            f"<b>Overall Compliance Rate:</b> {compliance_rate}% "
+            f"({reg_compliance.get('compliant_count', 0)}/{reg_compliance.get('total_frameworks', 0)} frameworks)",
+            styles["BodyGray"]
+        ))
+        elements.append(Spacer(1, 0.1 * inch))
+
+        reg_data = [["Framework", "Authority", "Status", "Score"]]
+        for fid, finfo in reg_frameworks.items():
+            status = finfo.get("status", "UNKNOWN")
+            reg_data.append([
+                finfo.get("name", fid)[:35],
+                finfo.get("authority", "")[:25],
+                status,
+                f"{finfo.get('score_pct', 0)}%",
+            ])
+
+        reg_table = Table(reg_data, colWidths=[2.2 * inch, 1.8 * inch, 1.2 * inch, 0.8 * inch])
+        reg_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("ALIGN", (0, 1), (0, -1), "LEFT"),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+        ]))
+        elements.append(reg_table)
+    else:
+        # Fallback: static regulatory list when dynamic data not available
+        regulations = [
+            ("RBI Master Direction on IT Governance", bank_qms >= 70),
+            ("SEBI Cyber Resilience Framework", bank_qms >= 65),
+            ("NIST PQC Standards (FIPS 203/204)", bank_qms >= 80),
+            ("PCI DSS v4.0", tls_versions.get("tls13", 0) > 50),
+            ("CERT-In Cyber Security Directions", bank_qms >= 50),
+            ("DPDP Act 2023", bank_qms >= 60),
+            ("ISO 27001:2022", bank_qms >= 65),
+        ]
+        reg_data = [["Framework", "Status"]]
+        for name, compliant in regulations:
+            reg_data.append([name, "Compliant" if compliant else "Review Needed"])
+        reg_table = Table(reg_data, colWidths=[4 * inch, 2 * inch])
+        reg_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+        ]))
+        elements.append(reg_table)
+
+    # ═══════════════════════════════════════════════
+    # MOSCA'S THEOREM — DATA CLASS RISK TABLE
+    # ═══════════════════════════════════════════════
+    if mosca_data and isinstance(mosca_data, dict) and len(mosca_data) > 0:
+        elements.append(Spacer(1, 0.3 * inch))
+        elements.append(Paragraph("Confidentiality Horizon — Mosca's Theorem", styles["SubSection"]))
+        elements.append(Paragraph(
+            f"CRQC Estimate: {crqc_est} | HNDL Status: {hndl_status}",
+            styles["BodyGray"]
+        ))
+        mosca_table_data = [["Data Class", "Shelf Life (X)", "Migration (Y)", "X+Y", "CRQC (Z)", "Status"]]
+        for dc_key, dc_info in mosca_data.items():
+            if isinstance(dc_info, dict):
+                mosca_table_data.append([
+                    dc_info.get("label", dc_key)[:25],
+                    f"{dc_info.get('x_years', 'N/A')}y",
+                    f"{dc_info.get('y_years', 'N/A')}y",
+                    f"{dc_info.get('mosca_sum', 'N/A')}",
+                    f"{dc_info.get('z_years', 'N/A')}y",
+                    dc_info.get("status", "UNKNOWN"),
+                ])
+        if len(mosca_table_data) > 1:
+            mosca_table = Table(mosca_table_data, colWidths=[1.5*inch, 0.9*inch, 0.9*inch, 0.7*inch, 0.7*inch, 1*inch])
+            mosca_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+            ]))
+            elements.append(Spacer(1, 0.1 * inch))
+            elements.append(mosca_table)
+
+    # ═══════════════════════════════════════════════
+    # VPN & API FINDINGS (if available)
+    # ═══════════════════════════════════════════════
+    vpn_findings = scan_data.get("vpnFindings", [])
+    api_findings = scan_data.get("apiFindings", [])
+    if vpn_findings or api_findings:
+        elements.append(Spacer(1, 0.3 * inch))
+        elements.append(Paragraph("Additional Findings", styles["SubSection"]))
+
+        if vpn_findings:
+            elements.append(Paragraph(f"<b>VPN Endpoints:</b> {len(vpn_findings)} scanned", styles["BodyGray"]))
+            for vf in vpn_findings[:5]:
+                host = vf.get("hostname", "N/A")
+                score = _safe_score(vf.get("score"), "N/A")
+                elements.append(Paragraph(
+                    f"  • {host}: QMS {score}/100 — {vf.get('pqc_note', 'No PQC support')}",
+                    styles["BodyGray"]
+                ))
+        if api_findings:
+            elements.append(Paragraph(f"<b>API Endpoints:</b> {len(api_findings)} scanned", styles["BodyGray"]))
+            for af in api_findings[:5]:
+                host = af.get("hostname", "N/A")
+                jwt = af.get("jwt_algorithm", "None detected")
+                elements.append(Paragraph(
+                    f"  • {host}: JWT={jwt}, OAuth={', '.join(af.get('oauth_signing_algs', []) or ['None'])}",
+                    styles["BodyGray"]
+                ))
 
     # ═══════════════════════════════════════════════
     # CBOM SUMMARY

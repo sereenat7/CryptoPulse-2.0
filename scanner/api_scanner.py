@@ -65,14 +65,17 @@ JWT_RISK_MAP = {
 }
 
 
-async def discover_api_endpoints(domain: str, subdomains: Set[str]) -> List[Dict]:
+async def discover_api_endpoints(domain: str, subdomains: Set[str],
+                                  live_hosts: List[Dict] = None) -> List[Dict]:
     """
     Discover API endpoints for a domain through multiple methods.
+    Now also checks live_hosts for API-pattern matches and probes
+    common API subdomains beyond just the root domain.
     """
     api_endpoints = []
     seen = set()
 
-    # Method 1: Pattern-match API subdomains
+    # Method 1: Pattern-match API subdomains from CT logs
     api_patterns = ["api.", "rest.", "gateway.", "service.", "developer.", "dev-api.", "open.",
                      "partner.", "fip.", "aa.", "upi.", "mobile-api."]
     for subdomain in subdomains:
@@ -86,9 +89,33 @@ async def discover_api_endpoints(domain: str, subdomains: Set[str]) -> List[Dict
                 })
                 break
 
-    # Method 2: Check for API docs / OAuth endpoints on main domain + api subdomain
-    targets = [domain, f"api.{domain}"]
-    for target in targets:
+    # Method 2: Check live_hosts that match API patterns (already DNS-verified)
+    if live_hosts:
+        for host_info in live_hosts:
+            hostname = host_info.get("hostname", "")
+            hostname_lower = hostname.lower()
+            if hostname not in seen:
+                for pattern in api_patterns:
+                    if pattern in hostname_lower:
+                        seen.add(hostname)
+                        api_endpoints.append({
+                            "hostname": hostname,
+                            "discovery_method": "live_host_pattern",
+                            "pattern": pattern.rstrip("."),
+                            "ip": host_info.get("ip"),
+                        })
+                        break
+
+    # Method 3: Probe standard API subdomains (not just root domain)
+    standard_api_subs = [
+        domain,
+        f"api.{domain}",
+        f"gateway.{domain}",
+        f"service.{domain}",
+        f"developer.{domain}",
+        f"open.{domain}",
+    ]
+    for target in standard_api_subs:
         if target in seen:
             continue
         try:
