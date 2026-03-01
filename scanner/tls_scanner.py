@@ -22,6 +22,20 @@ SCAN_CONFIG = {
 }
 
 
+def quick_port_check(hostname: str, port: int = 443, timeout: float = 3.0) -> bool:
+    """
+    Fast TCP connect check before committing to full TLS handshake.
+    Returns True if port is open, False if unreachable.
+    Prevents 20s timeout storms on firewalled/internal hosts.
+    """
+    try:
+        sock = socket.create_connection((hostname, port), timeout=timeout)
+        sock.close()
+        return True
+    except (socket.timeout, ConnectionRefusedError, OSError):
+        return False
+
+
 def _get_key_info(cert_obj) -> Dict[str, Any]:
     """Extract public key algorithm and size from a certificate."""
     pub_key = cert_obj.public_key()
@@ -353,20 +367,37 @@ async def run_advanced_checks(hostname: str) -> Dict[str, Any]:
 
 async def scan_hosts_batch(hosts: List[Dict], max_concurrent: int = 3) -> List[Dict]:
     """
-    Scan multiple hosts with rate limiting.
+    Scan multiple hosts with rate limiting and port pre-check.
     Uses thread pool executor since TLS handshakes are blocking I/O.
+    Port pre-check prevents 20s timeout storms on firewalled hosts.
     """
     results = []
+    skipped = 0
     semaphore = asyncio.Semaphore(max_concurrent)
     loop = asyncio.get_event_loop()
 
     async def scan_with_limit(host_info):
+        nonlocal skipped
         async with semaphore:
             hostname = host_info["hostname"]
+            # Quick port check (3s) before full TLS handshake (10s+retries)
+            port_open = await loop.run_in_executor(
+                None, quick_port_check, hostname, 443, 3.0
+            )
+            if not port_open:
+                skipped += 1
+                logger.debug(f"[TLS] Port 443 closed/filtered on {hostname} — skipping")
+                return {
+                    "hostname": hostname,
+                    "port": 443,
+                    "scan_time": datetime.now(timezone.utc).isoformat(),
+                    "error": "Port 443 unreachable (filtered/closed)",
+                    "skip_reason": "port_check_failed",
+                    "confidence": "N/A",
+                }
             result = await loop.run_in_executor(
                 None, scan_single_host, hostname, 443
             )
-            # Small delay between scans — respectful scanning
             await asyncio.sleep(0.5)
             return result
 
@@ -379,7 +410,9 @@ async def scan_hosts_batch(hosts: List[Dict], max_concurrent: int = 3) -> List[D
         elif isinstance(r, Exception):
             logger.error(f"[TLS] Batch scan exception: {r}")
 
-    logger.info(f"[TLS] Scanned {len(results)} hosts, {len([r for r in results if not r.get('error')])} successful")
+    successful = len([r for r in results if not r.get("error")])
+    logger.info(f"[TLS] Scanned {len(results)} hosts: {successful} successful, "
+                f"{len(results) - successful - skipped} failed, {skipped} port-filtered")
     return results
 
 

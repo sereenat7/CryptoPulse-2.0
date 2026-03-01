@@ -24,14 +24,14 @@ from sse_starlette.sse import EventSourceResponse
 from scanner.discovery import (
     validate_domain, ct_log_search, resolve_subdomains,
     resolve_cname_chain, discover_ecosystem, classify_vendor_role,
-    extract_root_domain
+    extract_root_domain, classify_subdomain, is_cdn_edge_domain
 )
 from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint
 from scanner.qms_engine import (
     calculate_endpoint_qms, calculate_bank_qms, calculate_ecosystem_qms,
     calculate_confidentiality_horizon, get_threat_attribution, get_tier, get_tier_label,
     calculate_confidence_interval, calculate_vpn_qms, calculate_api_qms,
-    get_migration_band, JWT_ALGORITHM_RISK
+    get_migration_band, JWT_ALGORITHM_RISK, calculate_regulatory_compliance
 )
 from scanner.cbom_generator import generate_cbom
 from scanner.osint_enrichment import enrich_domain as osint_enrich_domain
@@ -201,6 +201,11 @@ async def _scan_bank_background(bank: dict):
         if tls_result and not tls_result.get("error"):
             tls_result["category"] = "web"
             bank_qms_data = calculate_bank_qms([tls_result])
+
+            # Handle insufficient data — don't cache fake scores
+            if bank_qms_data.get("insufficient_data"):
+                logger.warning(f"[STARTUP] Insufficient data for {bank['name']} — skipping cache")
+                return
 
             # Real ecosystem discovery via CNAME chains instead of random.randint
             eco_qms_score = bank_qms_data["score"]
@@ -888,7 +893,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     step += 1
     yield emit(step, f"[DNS] Resolving {len(subdomains)} hostnames via Google/Cloudflare DNS", 18)
 
-    live_hosts = await resolve_subdomains(subdomains)
+    live_hosts = await resolve_subdomains(subdomains, bank_domain=domain)
 
     step += 1
     yield emit(step, f"[DNS] {len(live_hosts)} live hosts confirmed, {len(subdomains) - len(live_hosts)} NXDOMAIN", 28)
@@ -982,11 +987,22 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     await asyncio.sleep(0.3)
 
     # Scan vendor endpoints for Ecosystem QMS
+    # Use scannable_domain (main domain) instead of CDN edge nodes
+    scannable_vendor_hosts = set()
+    for v_domain, v_info in vendor_data.items():
+        scan_target = v_info.get("scannable_domain", v_info.get("cname_target", v_domain))
+        if not is_cdn_edge_domain(scan_target):
+            scannable_vendor_hosts.add(scan_target)
+        # Also add the original cname_target if not a CDN edge
+        if v_info.get("cname_target") and not is_cdn_edge_domain(v_info["cname_target"]):
+            scannable_vendor_hosts.add(v_info["cname_target"])
+
     if vendor_data:
         step += 1
-        yield emit(step, f"[ECOSYSTEM] TLS scanning {len(ecosystem_hosts)} vendor endpoints", 68)
+        yield emit(step, f"[ECOSYSTEM] TLS scanning {len(scannable_vendor_hosts)} vendor endpoints "
+                    f"({len(vendor_data) - len(scannable_vendor_hosts)} CDN edges skipped)", 68)
 
-        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(ecosystem_hosts)[:15]]
+        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(scannable_vendor_hosts)[:15]]
         vendor_tls_raw = await scan_hosts_batch(vendor_hosts_list, max_concurrent=3)
 
         # Group vendor TLS results by vendor domain
@@ -1041,7 +1057,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
 
     api_results = []
     try:
-        api_endpoints = await discover_api_endpoints(domain, subdomains)
+        api_endpoints = await discover_api_endpoints(domain, subdomains, live_hosts=live_hosts)
         if api_endpoints:
             step += 1
             yield emit(step, f"[API] Found {len(api_endpoints)} API candidates — scanning JWT/OAuth", 78)
@@ -1070,15 +1086,19 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     # Bank QMS — from the target domain's own endpoints
     bank_qms_data = calculate_bank_qms(tls_results)
 
+    # Handle insufficient data gracefully
+    bank_score = bank_qms_data["score"] if bank_qms_data["score"] is not None else 0
+    bank_score_display = bank_qms_data["score"] if bank_qms_data["score"] is not None else "N/A"
+
     step += 1
-    yield emit(step, f"[QMS] Bank QMS: {bank_qms_data['score']}/100 — {get_tier_label(bank_qms_data['tier'])} "
+    yield emit(step, f"[QMS] Bank QMS: {bank_score_display}/100 — {get_tier_label(bank_qms_data['tier'])} "
                 f"({bank_qms_data.get('migration_band', {}).get('migration_time', '')})", 84)
     await asyncio.sleep(0.3)
 
     # Ecosystem QMS — BIS penalty model
     ecosystem_qms_data = calculate_ecosystem_qms(
-        vendor_tls_results, 
-        bank_qms=bank_qms_data["score"]
+        vendor_tls_results,
+        bank_qms=bank_score
     )
 
     step += 1
@@ -1089,7 +1109,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
 
     # Confidentiality Horizon — Mosca's Theorem per data class
     conf_horizon = calculate_confidentiality_horizon(
-        bank_qms_data["score"],
+        bank_score,
         ecosystem_qms=ecosystem_qms_data["score"]
     )
 
@@ -1232,7 +1252,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "domain": domain,
         "scanDate": datetime.now(timezone.utc).isoformat(),
         # ── Scores ──
-        "bankQms": bank_qms_data["score"],
+        "bankQms": bank_score,
         "ecosystemQms": ecosystem_qms_data["score"],
         "tier": bank_qms_data["tier"],
         "tierLabel": bank_qms_data.get("tier_label", ""),
@@ -1267,7 +1287,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "confidentialityHorizon": conf_horizon.get("horizon", {}),
         "hndlStatus": conf_horizon.get("hndl_status", "UNKNOWN"),
         "crqcEstimate": conf_horizon.get("crqc_estimate", "2032-2035"),
-        "moscaPerDataClass": conf_horizon.get("per_data_class", {}),
+        "moscaPerDataClass": conf_horizon.get("horizon", {}),
         # ── Threats ──
         "threatAttributions": threat_attributions[:5],
         "deprecatedFeatures": list(set(all_deprecated)),
@@ -1277,6 +1297,10 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "ecosystemQmsBreakdown": ecosystem_qms_data,
         "source": "real_scan",
     }
+
+    # Calculate regulatory compliance from assembled results
+    regulatory = calculate_regulatory_compliance(results)
+    results["regulatoryCompliance"] = regulatory
 
     # Store results (always create entry if missing)
     if scan_id not in SCAN_STORE:
@@ -1304,7 +1328,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         BANK_SCAN_CACHE[domain] = results
 
     step += 1
-    yield emit(step, f"[COMPLETE] Scan finished — {len(successful_tls)} endpoints, {len(vendor_data)} vendors, Bank QMS: {bank_qms_data['score']}", 100)
+    yield emit(step, f"[COMPLETE] Scan finished — {len(successful_tls)} endpoints, {len(vendor_data)} vendors, Bank QMS: {bank_score_display}", 100)
     await asyncio.sleep(0.5)
 
     yield {
