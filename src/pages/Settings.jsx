@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Settings as SettingsIcon, Ticket, MessageSquare, Bot, Search, CheckCircle2, AlertTriangle, Info, Monitor, Database, Key } from 'lucide-react';
+import { Settings as SettingsIcon, Ticket, MessageSquare, Bot, CheckCircle2, AlertTriangle, Info, Monitor, Database, Key } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -20,10 +20,6 @@ export default function Settings() {
     siem_endpoint: '',
     siem_token: '',
     llm_provider: 'gemini',
-    llm_api_key: '',
-    urlscan_api_key: '',
-    shodan_api_key: '',
-    censys_pat: '',
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -274,50 +270,9 @@ export default function Settings() {
             style={{ ...inputStyle, fontFamily: 'inherit' }}>
             <option value="gemini">Google Gemini 2.5 Flash</option>
           </select>
-        </div>
-        <div>
-          <label style={labelStyle}>API Key</label>
-          <input type="password" placeholder="AIzaSy..." value={settings.llm_api_key}
-            onChange={e => setSettings(s => ({ ...s, llm_api_key: e.target.value }))} style={inputStyle} />
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
-            Or set GEMINI_API_KEY environment variable · <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get key</a>
-          </div>
-        </div>
-      </div>
-
-      {/* OSINT APIs */}
-      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-          <Search size={20} color="#f59e0b" />
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>OSINT APIs</h2>
-        </div>
-        <p style={descStyle}>
-          Enrich scan results with intelligence from URLScan.io, Shodan, and Censys. API keys are optional — features activate when keys are provided.
-        </p>
-
-        <div style={{ marginBottom: '1rem' }}>
-          <label style={labelStyle}>URLScan.io API Key</label>
-          <input type="password" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value={settings.urlscan_api_key}
-            onChange={e => setSettings(s => ({ ...s, urlscan_api_key: e.target.value }))} style={inputStyle} />
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
-            Free tier: 100 scans/day · <a href="https://urlscan.io/user/signup" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get key</a>
-          </div>
-        </div>
-        <div style={{ marginBottom: '1rem' }}>
-          <label style={labelStyle}>Shodan API Key</label>
-          <input type="password" placeholder="Your Shodan API key" value={settings.shodan_api_key}
-            onChange={e => setSettings(s => ({ ...s, shodan_api_key: e.target.value }))} style={inputStyle} />
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
-            Free tier: 100 queries/month · <a href="https://account.shodan.io/register" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get key</a>
-          </div>
-        </div>
-        <div style={{ marginBottom: '1rem' }}>
-          <label style={labelStyle}>Censys Personal Access Token</label>
-          <input type="password" placeholder="censys_..." value={settings.censys_pat}
-            onChange={e => setSettings(s => ({ ...s, censys_pat: e.target.value }))} style={inputStyle} />
-        </div>
-        <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-          Free tier: host/cert lookups · Generate at Account &gt; Personal Access Tokens · <a href="https://app.censys.io/account/tokens" target="_blank" rel="noopener" style={{ color: 'var(--accent-cyan)' }}>Get token</a>
+          <p style={{ fontSize: '0.75rem', color: '#888', marginTop: 4 }}>
+            API keys are configured via environment variables (GEMINI_API_KEY, SHODAN_API_KEY, URLSCAN_API_KEY, CENSYS_PAT)
+          </p>
         </div>
       </div>
 

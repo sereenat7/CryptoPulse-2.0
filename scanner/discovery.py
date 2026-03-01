@@ -405,10 +405,14 @@ def classify_vendor_role(vendor_domain: str, source_hostname: str) -> str:
         "Authentication": ["otp", "auth", "login", "sms", "msg91", "twilio", "kaleyra"],
         "Payment Processing": ["pay", "razorpay", "paytm", "billdesk", "cashfree", "juspay", "npci"],
         "Identity Verification": ["kyc", "verify", "idfy", "digilocker", "aadhaar", "bureau"],
-        "CDN/Infrastructure": ["cdn", "akamai", "cloudflare", "cloudfront", "fastly", "amazonaws"],
+        "CDN/Infrastructure": ["cdn", "akamai", "cloudflare", "cloudfront", "fastly", "amazonaws",
+                               "edgecast", "stackpath", "limelight"],
+        "App Delivery/ZTNA": ["ves.io", "volterra", "f5", "zpath", "zpa-app", "zscaler",
+                              "paloalto", "prisma"],
         "Analytics": ["analytics", "google", "mixpanel", "segment", "amplitude"],
         "Fraud Detection": ["fraud", "risk", "bureau", "perfios", "experian"],
         "Communication": ["mail", "sendgrid", "mailgun", "ses", "smtp"],
+        "Cloud/SaaS": ["azure", "microsoft", "salesforce", "oracle", "sap"],
     }
 
     combined = f"{domain_lower} {host_lower}"
