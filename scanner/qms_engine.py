@@ -637,7 +637,11 @@ def calculate_ecosystem_qms(vendor_tls_results: Dict[str, List[Dict]],
     Ecosystem QMS = Bank QMS - Ecosystem Risk Penalty
     Penalty = sum(vendor_QMS_deficit * criticality_weight * shared_multiplier)
     Max penalty: 45 points
-    
+
+    Any vendor with no successful scans will yield a QMS score of ``None`` from
+    :func:`calculate_bank_qms`; such cases are now treated as a score of 0 and
+    therefore incur the full 60‑point deficit (subject to the global cap).
+
     Citation: BIS Papers No. 158 — systemic risk as correlated exposure
     """
     if not vendor_tls_results:
@@ -671,7 +675,13 @@ def calculate_ecosystem_qms(vendor_tls_results: Dict[str, List[Dict]],
         vendor_qms_data = calculate_bank_qms(tls_results)
         role = tls_results[0].get("vendor_role", "Third-party Service") if tls_results else "Unknown"
 
-        vendor_qms = vendor_qms_data["score"]
+        # calculate_bank_qms may return score=None if there were no successful scans
+        vendor_qms = vendor_qms_data.get("score")
+        insufficient = vendor_qms is None
+        if insufficient:
+            # treat missing score as worst‑case (0) so a full deficit is applied
+            vendor_qms = 0
+
         qms_deficit = max(0, 60 - vendor_qms)
         criticality = VENDOR_CRITICALITY.get(role, 0.10)
         shared_count = shared_vendor_counts.get(vendor_domain, 1)
@@ -681,27 +691,31 @@ def calculate_ecosystem_qms(vendor_tls_results: Dict[str, List[Dict]],
         vendor_scores.append({
             "domain": vendor_domain,
             "qms": vendor_qms,
-            "tier": vendor_qms_data["tier"],
-            "tier_label": get_tier_label(vendor_qms_data["tier"]),
+            "tier": vendor_qms_data.get("tier"),
+            "tier_label": get_tier_label(vendor_qms_data.get("tier")),
             "role": role,
             "criticality_weight": criticality,
             "shared_banks": shared_count,
             "shared_multiplier": multiplier,
             "qms_deficit": qms_deficit,
             "penalty_contribution": round(vendor_penalty, 2),
-            "endpoint_count": vendor_qms_data["endpoint_count"],
+            "endpoint_count": vendor_qms_data.get("endpoint_count"),
             "migration_band": vendor_qms_data.get("migration_band", {}),
             "weighted_contribution": vendor_qms * (1.0 / max(len(vendor_tls_results), 1)),
+            "insufficient_data": insufficient,
         })
 
         if qms_deficit > 0:
-            penalty_breakdown.append({
+            entry = {
                 "vendor": vendor_domain,
                 "deficit": qms_deficit,
                 "criticality": criticality,
                 "multiplier": multiplier,
                 "penalty": round(vendor_penalty, 2),
-            })
+            }
+            if insufficient:
+                entry["note"] = "no successful scans for vendor — score treated as 0"
+            penalty_breakdown.append(entry)
 
         total_penalty += vendor_penalty
 

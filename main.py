@@ -13,6 +13,7 @@ from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any
 
+import socket
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware

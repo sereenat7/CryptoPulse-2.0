@@ -243,8 +243,13 @@ def calculate_ecosystem_qms(vendor_tls_results: Dict[str, List[Dict]]) -> Dict[s
 
     vendor_scores = []
     for vendor_domain, tls_results in vendor_tls_results.items():
-        vendor_qms = calculate_bank_qms(tls_results)
+        vendor_qms_data = calculate_bank_qms(tls_results)
         role = tls_results[0].get("vendor_role", "Third-party Service") if tls_results else "Unknown"
+
+        # treat missing scores as 0 so the vendor is penalized
+        vendor_qms = vendor_qms_data.get("score")
+        if vendor_qms is None:
+            vendor_qms = 0
 
         # Weight critical infrastructure vendors higher
         weight = 1.0
@@ -260,13 +265,13 @@ def calculate_ecosystem_qms(vendor_tls_results: Dict[str, List[Dict]]) -> Dict[s
 
         vendor_scores.append({
             "domain": vendor_domain,
-            "qms": vendor_qms["score"],
-            "tier": vendor_qms["tier"],
-            "tier_label": get_tier_label(vendor_qms["tier"]),
+            "qms": vendor_qms,
+            "tier": vendor_qms_data.get("tier"),
+            "tier_label": get_tier_label(vendor_qms_data.get("tier")),
             "role": role,
             "weight": weight,
-            "endpoint_count": vendor_qms["endpoint_count"],
-            "weighted_contribution": vendor_qms["score"] * weight
+            "endpoint_count": vendor_qms_data.get("endpoint_count"),
+            "weighted_contribution": vendor_qms * weight
         })
 
     total_weight = sum(v["weight"] for v in vendor_scores)
