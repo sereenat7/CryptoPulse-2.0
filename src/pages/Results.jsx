@@ -17,6 +17,7 @@ import {
     Network,
     ShieldCheck
 } from 'lucide-react';
+import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -225,7 +226,8 @@ export default function Results() {
             </div>
 
             {/* Main 4-Quadrant Grid */}
-            <div style={{ 
+            <div className="animate-fade-in"
+                style={{ 
                 display: 'grid', 
                 gridTemplateColumns: 'repeat(2, 1fr)', 
                 gap: '1.5rem',
@@ -234,18 +236,19 @@ export default function Results() {
                 
 {/* Quadrant 1: Bank QMS + Migration Band */}
                 <div 
-                    className="card-hover"
+                    className="card-hover animate-slide-up"
                     style={cardStyle}
-    
                 >
                     <div style={cardHeader}>BANK QMS</div>
                     <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-                        <div style={{ 
-                            fontSize: '3.5rem', 
-                            fontWeight: 700, 
-                            color: bankTierConfig.color,
-                            lineHeight: 1
-                        }}>
+                        <div className="animate-scale-in"
+                            style={{ 
+                                fontSize: '3.5rem', 
+                                fontWeight: 700, 
+                                color: bankTierConfig.color,
+                                lineHeight: 1
+                            }}
+                        >
                             {data.bankQms}
                             {data.confidence && (
                                 <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 400 }}>
@@ -261,12 +264,14 @@ export default function Results() {
                             overflow: 'hidden',
                             margin: '1rem auto'
                         }}>
-                            <div style={{ 
-                                width: `${data.bankQms}%`, 
-                                height: '100%', 
-                                background: bankTierConfig.color,
-                                borderRadius: '4px'
-                            }}></div>
+                            <div className="animate-progress-bar"
+                                style={{ 
+                                    width: `${data.bankQms}%`, 
+                                    height: '100%', 
+                                    background: bankTierConfig.color,
+                                    borderRadius: '4px'
+                                }}
+                            />
                         </div>
                         <div style={{ 
                             color: bankTierConfig.color,
@@ -581,6 +586,63 @@ const displayYear = (typeof horizon === 'object'
                     </div>
                 </div>
             </div>
+
+            {/* Charts Section - Topic Specific */}
+            {(data.layersSummary || data.vpnFindings || data.apiFindings) && (
+                <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
+                    <div style={cardHeader}>SECURITY ANALYSIS CHARTS</div>
+                    
+                    {/* Layer Scores Bar Chart */}
+                    {data.layersSummary && Object.keys(data.layersSummary).length > 0 && (
+                        <div style={{ marginBottom: '1.5rem' }}>
+                            <h4 style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>6-Layer Security Scores</h4>
+                            <ResponsiveContainer width="100%" height={200}>
+                                <ReBarChart data={Object.entries(data.layersSummary).map(([key, val]) => {
+                                    const layerInfo = cfg.layers?.[key];
+                                    const label = layerInfo?.label || key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                                    const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
+                                    return { name: label, score: Math.round(score), fullMark: 100 };
+                                })}>
+                                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
+                                    <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
+                                    <Tooltip contentStyle={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px' }} />
+                                    <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
+                                        {Object.entries(data.layersSummary).map(([key, val], index) => {
+                                            const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
+                                            return <Cell key={`cell-${index}`} fill={getTierColor(score)} />;
+                                        })}
+                                    </Bar>
+                                </ReBarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    )}
+
+                    {/* VPN/API Scores Comparison */}
+                    {(data.vpnFindings?.length > 0 || data.apiFindings?.length > 0) && (
+                        <div>
+                            <h4 style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>Endpoint Security Scores</h4>
+                            <ResponsiveContainer width="100%" height={180}>
+                                <ReBarChart data={[
+                                    ...(data.vpnFindings || []).map(v => ({ name: v.hostname?.substring(0, 15) || 'VPN', score: v.score ?? 0, type: 'VPN' })),
+                                    ...(data.apiFindings || []).map(a => ({ name: a.hostname?.substring(0, 15) || 'API', score: a.score ?? 0, type: 'API' }))
+                                ].slice(0, 8)}>
+                                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
+                                    <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
+                                    <Tooltip contentStyle={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px' }} />
+                                    <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
+                                        {[
+                                            ...(data.vpnFindings || []).map(v => v.score ?? 0),
+                                            ...(data.apiFindings || []).map(a => a.score ?? 0)
+                                        ].slice(0, 8).map((score, index) => (
+                                            <Cell key={`cell-${index}`} fill={getTierColor(score)} />
+                                        ))}
+                                    </Bar>
+                                </ReBarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* ══════════════════════════════════════════════════════
                  6-LAYER SCORING BREAKDOWN
