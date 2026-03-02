@@ -64,19 +64,19 @@ export default function Dashboard() {
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1000px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+      <div className="cyber-hover" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', padding: '1.5rem', borderRadius: '12px', border: '2px solid rgba(0, 180, 255, 0.2)', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
         <div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+          <h1 className="glow-hover" style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.25rem', transition: 'all 0.3s ease' }}>
             CISO Dashboard
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
             Scan history, drift detection, and security intelligence
           </p>
         </div>
-        <Link to="/enterprise" style={{
+        <Link to="/enterprise" className="btn-primary pulse-hover cyber-btn" style={{
           display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
           padding: '0.75rem 1.5rem', background: 'var(--accent-cyan)', color: '#000',
-          textDecoration: 'none', borderRadius: '8px', fontWeight: 600, fontSize: '0.9rem'
+          textDecoration: 'none', borderRadius: '8px', fontWeight: 600, fontSize: '0.9rem', border: '2px solid var(--accent-cyan)', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)'
         }}>
           <Plus size={16} /> New Scan
         </Link>
@@ -94,16 +94,16 @@ export default function Dashboard() {
           { label: 'Score Drops', value: bankHistory.filter(b => (b.drift?.bankQms || 0) < -5).length, icon: AlertTriangle, color: '#ef4444' },
           { label: 'Reports Generated', value: scans.filter(s => s.hasReport).length, icon: FileText, color: '#f59e0b' },
         ].map((stat, idx) => (
-          <motion.div key={stat.label} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.1 }} className="cyber-hover" style={{ padding: '1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', textAlign: 'center', transition: 'all 0.3s ease', cursor: 'pointer' }}
+          <motion.div key={stat.label} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.1 }} className="card-hover cyber-hover pulse-hover" style={{ padding: '1.25rem', background: 'var(--bg-surface)', border: '2px solid var(--border-color)', borderRadius: '12px', textAlign: 'center', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)', cursor: 'pointer' }}
             onMouseEnter={e => {
-              e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.5)';
-              e.currentTarget.style.boxShadow = '0 0 20px rgba(0, 180, 255, 0.3), inset 0 0 10px rgba(0, 180, 255, 0.08)';
-              e.currentTarget.style.transform = 'translateY(-4px)';
+              e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.6)';
+              e.currentTarget.style.boxShadow = '0 0 30px rgba(0, 180, 255, 0.35), inset 0 0 15px rgba(0, 180, 255, 0.1)';
+              e.currentTarget.style.transform = 'translateY(-6px) scale(1.02)';
             }}
             onMouseLeave={e => {
               e.currentTarget.style.borderColor = 'var(--border-color)';
               e.currentTarget.style.boxShadow = 'none';
-              e.currentTarget.style.transform = 'translateY(0)';
+              e.currentTarget.style.transform = 'translateY(0) scale(1)';
             }}
           >
             <motion.div animate={{ y: [0, -2, 0] }} transition={{ repeat: Infinity, duration: 3 }}>

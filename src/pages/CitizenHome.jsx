@@ -50,7 +50,7 @@ export default function CitizenHome() {
 
   return (
     <div className="container" style={{ padding: '3rem 24px', minHeight: 'calc(100vh - 160px)' }}>
-      <div style={{ textAlign: 'center', maxWidth: '720px', margin: '0 auto 4rem' }}>
+      <div className="cyber-hover" style={{ textAlign: 'center', maxWidth: '720px', margin: '0 auto 4rem', paddingBottom: '2rem', borderBottom: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '0' }}>
         <div style={{
           display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '2rem',
           padding: '6px 16px', background: 'rgba(0, 255, 148, 0.08)', border: '1px solid rgba(0, 255, 148, 0.25)',
@@ -60,7 +60,7 @@ export default function CitizenHome() {
           {loading ? 'Connecting to scanner...' : `${totalScanned} banks scanned · ${banks.length} tracked · Live data from real TLS handshakes`}
         </div>
 
-        <h1 style={{ fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 700, marginBottom: '1.5rem', lineHeight: 1.2, color: 'var(--text-primary)' }}>
+        <h1 className="glow-hover" style={{ fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 700, marginBottom: '1.5rem', lineHeight: 1.2, color: 'var(--text-primary)' }}>
           Is your bank protecting your money from{' '}
           <span style={{ color: 'var(--accent-cyan)' }}>tomorrow's threats?</span>
         </h1>
@@ -72,10 +72,10 @@ export default function CitizenHome() {
         </p>
 
         <div style={{ position: 'relative', maxWidth: '480px', margin: '0 auto 1.5rem' }}>
-          <div onClick={() => setIsDropdownOpen(!isDropdownOpen)} style={{
-            padding: '1rem 1.5rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)',
+          <div className="cyber-input" onClick={() => setIsDropdownOpen(!isDropdownOpen)} style={{
+            padding: '1rem 1.5rem', background: 'var(--bg-surface)', border: '2px solid rgba(0, 180, 255, 0.2)',
             borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between',
-            alignItems: 'center', fontSize: '1rem',
+            alignItems: 'center', fontSize: '1rem', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
             color: selectedBank ? 'var(--text-primary)' : 'var(--text-secondary)',
           }}>
             <span>{selectedBank ? banks.find(b => b.id === selectedBank)?.name : 'Select your bank'}</span>
@@ -144,7 +144,7 @@ export default function CitizenHome() {
         <h2 style={{ fontSize: '1.5rem', fontWeight: 600, marginBottom: '1.5rem', color: 'var(--text-primary)' }}>
           How India's banks rank
         </h2>
-        <motion.div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', overflow: 'hidden' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, staggerChildren: 0.05 }}>
+        <motion.div style={{ background: 'var(--bg-surface)', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', overflow: 'hidden' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, staggerChildren: 0.05 }}>
           {leaderboardBanks.length > 0 ? leaderboardBanks.map((bank, index) => {
             const tier = bank.tier && bank.tier !== 'pending' ? bank.tier : getTierFromQms(bank.bankQms);
             const tierCfg = getTierDisplay(tier);

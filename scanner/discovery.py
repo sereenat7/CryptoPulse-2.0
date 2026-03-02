@@ -169,6 +169,44 @@ def validate_domain(domain: str) -> str:
 
 
 # ============================================================================
+# DNS FALLBACK RESOLVER — System DNS → Google/Cloudflare fallback
+# Fixes: system DNS can't resolve some hosts (e.g. canarabank.com)
+# but public resolvers (8.8.8.8, 1.1.1.1) can.
+# ============================================================================
+
+def resolve_with_fallback(hostname: str) -> Optional[str]:
+    """
+    Resolve a hostname to an IP address with fallback DNS.
+    1. First tries system DNS via socket.gethostbyname()
+    2. If that fails, tries Google/Cloudflare DNS (8.8.8.8, 1.1.1.1)
+    Returns the IP address string, or None if both fail.
+    """
+    # Attempt 1: System DNS
+    try:
+        ip = socket.gethostbyname(hostname)
+        logger.debug(f"[DNS] {hostname} resolved via system DNS: {ip}")
+        return ip
+    except socket.gaierror:
+        logger.debug(f"[DNS] System DNS failed for {hostname}, trying fallback resolvers")
+
+    # Attempt 2: Public DNS fallback (Google + Cloudflare)
+    try:
+        resolver = dns.resolver.Resolver()
+        resolver.timeout = 5
+        resolver.lifetime = 5
+        resolver.nameservers = ['8.8.8.8', '1.1.1.1']
+        answers = resolver.resolve(hostname, 'A')
+        for rdata in answers:
+            ip = str(rdata)
+            logger.info(f"[DNS] {hostname} resolved via fallback DNS: {ip}")
+            return ip
+    except Exception as e:
+        logger.warning(f"[DNS] Fallback DNS also failed for {hostname}: {e}")
+
+    return None
+
+
+# ============================================================================
 # LAYER 1: Certificate Transparency Log Search (crt.sh)
 # Every SSL certificate ever issued is publicly logged.
 # ============================================================================

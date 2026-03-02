@@ -209,7 +209,7 @@ export default function BankVerdict() {
 
       {/* WHAT THIS MEANS FOR YOUR MONEY */}
       {isScanned && (
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2rem', boxShadow: '0 4px 20px rgba(0,0,0,0.2)', transition: 'all 0.3s ease' }}
+        <div className="card-hover cyber-hover" style={{ background: 'var(--bg-surface)', border: '2px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2rem', boxShadow: '0 4px 20px rgba(0,0,0,0.2)', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}
           onMouseEnter={e => {
             e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
             e.currentTarget.style.boxShadow = '0 8px 32px rgba(0, 180, 255, 0.2), inset 0 0 10px rgba(0, 180, 255, 0.05)';

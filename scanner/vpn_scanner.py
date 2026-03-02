@@ -358,6 +358,9 @@ def _ike_probe_sync(hostname: str) -> Optional[Dict]:
                 if enc_info:
                     result["encryption"] = enc_info
 
+                logger.info(f"[VPN] IKE response from {hostname}: {len(response)} bytes, "
+                            f"version={result.get('ike_version')}, groups={result.get('dh_groups_offered', [])}")
+
         except socket.timeout:
             # No IKEv2 response — try IKEv1
             result["ike_version"] = None
@@ -508,4 +511,20 @@ async def scan_vpn_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 
             logger.error(f"[VPN] Batch scan exception: {r}")
 
     logger.info(f"[VPN] Scanned {len(results)} VPN endpoints")
+
+    # Detailed per-endpoint IKE/DH logging
+    for r in results:
+        if r.get("error"):
+            logger.info(f"[VPN] {r.get('hostname', '?')} — ERROR: {r['error']}")
+        elif r.get("ike_version"):
+            logger.info(f"[VPN] {r.get('hostname', '?')} — {r.get('ike_version', '?')} | "
+                        f"DH: {r.get('dh_group', '?')} | Enc: {r.get('encryption', '?')} | "
+                        f"PFS: {r.get('pfs', False)} | Groups: {r.get('dh_groups_offered', [])}")
+        elif r.get("tls_version"):
+            logger.info(f"[VPN] {r.get('hostname', '?')} — SSL-VPN {r.get('product', '?')} | "
+                        f"TLS: {r.get('tls_version', '?')} | Cipher: {r.get('cipher_suite', '?')} | "
+                        f"Key: {r.get('key_algorithm', '?')}-{r.get('key_size', '?')}")
+        else:
+            logger.info(f"[VPN] {r.get('hostname', '?')} — No IKE/TLS data")
+
     return results
