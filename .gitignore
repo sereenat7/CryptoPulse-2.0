@@ -3,3 +3,11 @@ scanner/__pycache__/
 node_modules/
 *.pyc
 .env
+CHATBOT_STRATEGY.md
+ESLINT_FIXES.md
+GAP_ANALYSIS_CRITICAL.md
+PROMPT3_GAP_ANALYSIS.md
+PROMPT3_REALITY_CHECK.md
+WOW_FACTOR_ANALYSIS.md
+prompt3.txt
+temp_test_qms.py
