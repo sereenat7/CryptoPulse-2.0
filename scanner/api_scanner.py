@@ -256,7 +256,7 @@ async def _tls_check(hostname: str, port: int = 443) -> Optional[Dict]:
             ctx = ssl.create_default_context()
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
-            with socket.create_connection((hostname, port), timeout=8) as sock:
+            with socket.create_connection((hostname, port), timeout=5) as sock:
                 with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
                     result = {
                         "tls_version": ssock.version(),
@@ -292,7 +292,7 @@ async def _discover_oauth_config(hostname: str) -> Optional[Dict]:
     ]
 
     async with httpx.AsyncClient(
-        timeout=10.0,
+        timeout=5.0,
         verify=False,
         follow_redirects=True,
         headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0 (research@cryptopulse.in)"}
@@ -354,7 +354,7 @@ async def _detect_jwt_algorithm(hostname: str) -> Optional[Dict]:
     ]
 
     async with httpx.AsyncClient(
-        timeout=8.0,
+        timeout=5.0,
         verify=False,
         follow_redirects=True,
         headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
@@ -451,7 +451,7 @@ async def _check_api_docs(hostname: str) -> Optional[Dict]:
     ]
 
     async with httpx.AsyncClient(
-        timeout=8.0, verify=False, follow_redirects=True,
+        timeout=5.0, verify=False, follow_redirects=True,
         headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
     ) as client:
         for path, doc_type in doc_paths:
@@ -479,7 +479,7 @@ async def _check_aa_framework(hostname: str) -> Optional[Dict]:
     jwt_alg = None
 
     async with httpx.AsyncClient(
-        timeout=8.0, verify=False, follow_redirects=True,
+        timeout=5.0, verify=False, follow_redirects=True,
         headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
     ) as client:
         for path in AA_FRAMEWORK_PATHS:
@@ -520,7 +520,7 @@ async def _check_mtls(hostname: str) -> Optional[Dict]:
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
 
-            with socket.create_connection((hostname, 443), timeout=8) as sock:
+            with socket.create_connection((hostname, 443), timeout=5) as sock:
                 with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
                     # Send HTTP request
                     ssock.send(f"GET / HTTP/1.1\r\nHost: {hostname}\r\n\r\n".encode())
@@ -544,13 +544,46 @@ async def _check_mtls(hostname: str) -> Optional[Dict]:
 
 
 async def scan_api_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 3) -> List[Dict]:
-    """Scan multiple API endpoints with rate limiting."""
+    """Scan multiple API endpoints with rate limiting and host-level blacklisting."""
     results = []
+    dead_hosts: Set[str] = set()
+    dead_hosts_lock = asyncio.Lock()
     semaphore = asyncio.Semaphore(max_concurrent)
 
     async def scan_with_limit(endpoint):
         async with semaphore:
+            hostname = endpoint.get("hostname", "")
+
+            # Check if host is already marked dead — skip immediately
+            if hostname in dead_hosts:
+                logger.info(f"[API] Skipping {hostname} — host marked dead (503/unreachable)")
+                return {
+                    "hostname": hostname,
+                    "scan_time": datetime.now(timezone.utc).isoformat(),
+                    "discovery_method": endpoint.get("discovery_method", ""),
+                    "tls_version": None,
+                    "tls_score": 0,
+                    "jwt_algorithm": None,
+                    "jwt_algorithms_detected": [],
+                    "oauth_signing_algs": [],
+                    "oauth_endpoint": None,
+                    "mtls_required": False,
+                    "mtls_algorithm": None,
+                    "api_docs_found": False,
+                    "aa_framework": False,
+                    "waf_protected": False,
+                    "error": "Skipped — host marked dead (503/unreachable)",
+                }
+
             result = await scan_api_endpoint(endpoint)
+
+            # If result indicates 503 or TLS failure, mark host as dead
+            error_msg = (result.get("error") or "").lower()
+            if "503" in error_msg or ("tls connection" in error_msg and "failed" in error_msg):
+                async with dead_hosts_lock:
+                    dead_hosts.add(hostname)
+                    logger.info(f"[API] Marked {hostname} as dead host: {result.get('error')}")
+
             await asyncio.sleep(0.5)
             return result
 
@@ -563,7 +596,8 @@ async def scan_api_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 
         elif isinstance(r, Exception):
             logger.error(f"[API] Batch scan exception: {r}")
 
-    logger.info(f"[API] Scanned {len(results)} API endpoints, "
+    skipped_count = len([r for r in results if "Skipped" in (r.get("error") or "")])
+    logger.info(f"[API] Scanned {len(results)} API endpoints ({skipped_count} skipped as dead hosts), "
                 f"{len([r for r in results if r.get('jwt_algorithm')])} with JWT detected, "
                 f"{len([r for r in results if r.get('oauth_signing_algs')])} with OAuth config")
     return results

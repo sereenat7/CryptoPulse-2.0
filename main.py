@@ -26,7 +26,7 @@ from scanner.discovery import (
     resolve_cname_chain, discover_ecosystem, classify_vendor_role,
     extract_root_domain, classify_subdomain, is_cdn_edge_domain
 )
-from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint
+from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint, quick_port_check
 from scanner.qms_engine import (
     calculate_endpoint_qms, calculate_bank_qms, calculate_ecosystem_qms,
     calculate_confidentiality_horizon, get_threat_attribution, get_tier, get_tier_label,
@@ -191,13 +191,62 @@ BANK_SCAN_HISTORY: Dict[str, list] = defaultdict(list)
 
 
 async def _scan_bank_background(bank: dict):
-    """Quick TLS + ecosystem scan for a single bank — runs in background."""
+    """Quick TLS + ecosystem scan for a single bank — runs in background.
+
+    Fallback chain if the main domain is port-filtered:
+      1. Try domain:443
+      2. Try www.{domain}:443
+      3. CT log search for alternate live subdomains
+    """
     domain = bank["domain"]
     if domain in BANK_SCAN_CACHE:
         return  # Already cached
     try:
         loop = asyncio.get_event_loop()
+
+        # --- Step 1: Try main domain ---
         tls_result = await loop.run_in_executor(None, scan_single_host, domain, 443)
+        used_subdomain = domain
+
+        # --- Step 2: If main domain fails, try www.{domain} ---
+        if not tls_result or tls_result.get("error"):
+            logger.info(f"[STARTUP] Main domain {domain} unreachable, trying www.{domain}")
+            www_domain = f"www.{domain}"
+            if await loop.run_in_executor(None, quick_port_check, www_domain, 443):
+                tls_result = await loop.run_in_executor(None, scan_single_host, www_domain, 443)
+                if tls_result and not tls_result.get("error"):
+                    used_subdomain = www_domain
+                    logger.info(f"[STARTUP] Using {www_domain} as proxy for {bank['name']}")
+
+        # --- Step 3: If www also fails, try CT log discovery ---
+        if not tls_result or tls_result.get("error"):
+            logger.info(f"[STARTUP] www.{domain} also unreachable, trying CT log discovery for {bank['name']}")
+            try:
+                ct_results = await ct_log_search(domain, timeout=15)
+                # Filter out internal/CDN subdomains, take first 5 candidates
+                candidates = []
+                for entry in (ct_results or []):
+                    subdomain = entry if isinstance(entry, str) else entry.get("hostname", "")
+                    if not subdomain or subdomain == domain or subdomain == f"www.{domain}":
+                        continue
+                    sd_class = classify_subdomain(subdomain, domain)
+                    if sd_class in ("internal_skip", "cdn_skip", "wildcard_skip"):
+                        continue
+                    candidates.append(subdomain)
+                    if len(candidates) >= 5:
+                        break
+
+                for candidate in candidates:
+                    if await loop.run_in_executor(None, quick_port_check, candidate, 443):
+                        candidate_result = await loop.run_in_executor(None, scan_single_host, candidate, 443)
+                        if candidate_result and not candidate_result.get("error"):
+                            tls_result = candidate_result
+                            used_subdomain = candidate
+                            logger.info(f"[STARTUP] Using {candidate} as proxy for {bank['name']}")
+                            break
+            except Exception as ct_err:
+                logger.warning(f"[STARTUP] CT log discovery failed for {bank['name']}: {ct_err}")
+
         if tls_result and not tls_result.get("error"):
             tls_result["category"] = "web"
             bank_qms_data = calculate_bank_qms([tls_result])
@@ -260,6 +309,7 @@ async def _scan_bank_background(bank: dict):
                 "scanDate": datetime.now(timezone.utc).isoformat(),
                 "source": "startup_scan",
                 "domain": domain,
+                "scanned_host": used_subdomain,
             }
 
             # Store previous result for drift detection
@@ -271,12 +321,13 @@ async def _scan_bank_background(bank: dict):
                 })
 
             BANK_SCAN_CACHE[domain] = result
-            logger.info(f"[STARTUP] Scanned {bank['name']}: Bank QMS {bank_qms_data['score']}, Eco QMS {eco_qms_score}")
+            logger.info(f"[STARTUP] Scanned {bank['name']} (via {used_subdomain}): Bank QMS {bank_qms_data['score']}, Eco QMS {eco_qms_score}")
 
             # Auto-alert on score drop (Slack)
             await _check_drift_alert(bank, result)
         else:
-            logger.warning(f"[STARTUP] Scan failed for {bank['name']}: {tls_result.get('error') if tls_result else 'No response'}")
+            logger.warning(f"[STARTUP] Scan failed for {bank['name']} (all fallbacks exhausted): "
+                          f"{tls_result.get('error') if tls_result else 'No response'}")
     except Exception as e:
         logger.warning(f"[STARTUP] Error scanning {bank['name']}: {e}")
 
