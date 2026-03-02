@@ -121,7 +121,7 @@ BANK_DATA = [
     {"id": "federal", "name": "Federal Bank", "domain": "federalbank.co.in"},
     {"id": "rbl", "name": "RBL Bank", "domain": "rblbank.com"},
     {"id": "idbi", "name": "IDBI Bank", "domain": "idbibank.in"},
-    {"id": "canara", "name": "Canara Bank", "domain": "canarabank.com"},
+    {"id": "canara", "name": "Canara Bank", "domain": "canarabank.bank.in"},
     {"id": "union", "name": "Union Bank", "domain": "unionbankofindia.co.in"},
     {"id": "boi", "name": "Bank of India", "domain": "bankofindia.co.in"},
     {"id": "iob", "name": "Indian Overseas Bank", "domain": "iob.in"},
