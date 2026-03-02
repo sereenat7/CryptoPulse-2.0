@@ -102,7 +102,7 @@ export default function Settings() {
 
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '800px' }}>
-      <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+      <h1 className="glow-hover" style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         <SettingsIcon size={22} color="var(--text-muted)" /> Settings & Integrations
       </h1>
       <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>
@@ -110,7 +110,7 @@ export default function Settings() {
       </p>
 
       {/* JIRA */}
-      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem' }}>
+      <div className="card-hover" style={{ background: 'var(--bg-surface)', border: '2px solid var(--accent-cyan)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
           <Ticket size={20} color="var(--accent-cyan)" />
           <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>Jira Integration</h2>
@@ -158,7 +158,7 @@ export default function Settings() {
       </div>
 
       {/* SLACK */}
-      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem' }}>
+      <div className="cyber-hover" style={{ background: 'var(--bg-surface)', border: '2px solid rgba(0, 255, 148, 0.3)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
           <MessageSquare size={20} color="#00ff94" />
           <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>Slack Integration</h2>
@@ -194,8 +194,8 @@ export default function Settings() {
           </div>
         </div>
 
-        <button onClick={testSlack}
-          style={{ padding: '0.5rem 1rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '6px', color: '#00ff94', cursor: 'pointer', fontSize: '0.85rem' }}>
+        <button className="btn-secondary cyber-btn pulse-hover" onClick={testSlack}
+          style={{ padding: '0.5rem 1rem', background: 'rgba(0, 255, 148, 0.15)', border: '2px solid rgba(0, 255, 148, 0.4)', borderRadius: '6px', color: '#00ff94', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
           Test Connection
         </button>
         {testResults.slack && (

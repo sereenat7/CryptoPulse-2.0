@@ -41,7 +41,7 @@ export default function Enterprise() {
         const scanId = `CP-2026-${Date.now().toString(36).toUpperCase()}`;
         navigate(`/scan/${scanId}?domain=${encodeURIComponent(cleanDomain)}`);
       }
-    } catch (err) {
+    } catch (_err) {
       // Fallback if backend is unavailable
       const scanId = `CP-2026-${Date.now().toString(36).toUpperCase()}`;
       navigate(`/scan/${scanId}?domain=${encodeURIComponent(cleanDomain)}`);
@@ -171,12 +171,12 @@ export default function Enterprise() {
       </div>
 
       {/* What We Find Section */}
-      <div style={{ 
+      <div className="card-hover cyber-hover" style={{ 
         maxWidth: '800px', 
         margin: '0 auto 4rem',
         padding: '2rem',
         background: 'var(--bg-surface)',
-        border: '1px solid var(--border-color)',
+        border: '2px solid var(--accent-cyan)',
         borderRadius: '16px'
       }}>
         <h2 style={{ 
@@ -206,7 +206,7 @@ export default function Enterprise() {
       </div>
 
       {/* Trust Signals */}
-      <div style={{ 
+      <div className="cyber-row" style={{ 
         maxWidth: '800px', 
         margin: '0 auto 4rem',
         display: 'grid',
@@ -220,11 +220,13 @@ export default function Enterprise() {
         ].map((item, i) => (
           <div 
             key={i}
+            className="pulse-hover"
             style={{
               padding: '1.25rem',
               background: 'rgba(0, 255, 148, 0.05)',
-              border: '1px solid rgba(0, 255, 148, 0.15)',
-              borderRadius: '12px'
+              border: '2px solid rgba(0, 255, 148, 0.3)',
+              borderRadius: '12px',
+              transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)'
             }}
           >
             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.5rem', fontFamily: 'var(--font-mono)' }}>
@@ -253,7 +255,7 @@ export default function Enterprise() {
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
           gap: '1.5rem'
-        }}>
+        }} className="cyber-row">
           {[
             { time: '0-12s', title: 'Discovery', desc: 'CT logs, passive DNS, subfinder enumeration' },
             { time: '12-20s', title: 'Resolution', desc: 'dnsx bulk DNS resolution, live host confirmation' },
@@ -263,12 +265,14 @@ export default function Enterprise() {
           ].map((step, i) => (
             <div 
               key={i}
+              className="card-hover"
               style={{
                 padding: '1.25rem',
                 background: 'var(--bg-surface)',
-                border: '1px solid var(--border-color)',
+                border: '2px solid rgba(0, 180, 255, 0.2)',
                 borderRadius: '12px',
-                position: 'relative'
+                position: 'relative',
+                transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)'
               }}
             >
               <div style={{ 

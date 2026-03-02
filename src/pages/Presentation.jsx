@@ -131,7 +131,7 @@ export default function Presentation() {
   return (
     <div style={containerStyle}>
       {!isFullscreen && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.75rem' }}>
+        <div className="cyber-hover" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.75rem', paddingBottom: '1rem', borderBottom: '2px solid rgba(0, 180, 255, 0.15)', borderRadius: '0' }}>
           <Link to={`/results/${scanId}`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
             <ArrowLeft size={14} /> Back to results
           </Link>

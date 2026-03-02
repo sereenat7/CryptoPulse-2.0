@@ -146,7 +146,7 @@ export default function Pricing() {
       </div>
 
       {/* Billing Toggle */}
-      <div style={{ 
+      <div className="cyber-hover highlight-hover" style={{ 
         display: 'flex', 
         justifyContent: 'center', 
         gap: '0.5rem',
@@ -155,34 +155,40 @@ export default function Pricing() {
         padding: '4px',
         borderRadius: '8px',
         width: 'fit-content',
-        margin: '0 auto 3rem'
+        margin: '0 auto 3rem',
+        border: '2px solid rgba(0, 180, 255, 0.2)',
+        transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
       }}>
         <button
           onClick={() => setBillingPeriod('monthly')}
+          className="btn-secondary cyber-btn"
           style={{
             padding: '0.5rem 1.25rem',
             background: billingPeriod === 'monthly' ? 'var(--accent-cyan)' : 'transparent',
-            border: 'none',
+            border: billingPeriod === 'monthly' ? '2px solid var(--accent-cyan)' : '2px solid transparent',
             borderRadius: '6px',
             color: billingPeriod === 'monthly' ? '#000' : 'var(--text-secondary)',
             cursor: 'pointer',
             fontSize: '0.9rem',
-            fontWeight: 500
+            fontWeight: 500,
+            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
           }}
         >
           Monthly
         </button>
         <button
           onClick={() => setBillingPeriod('annual')}
+          className="btn-secondary cyber-btn"
           style={{
             padding: '0.5rem 1.25rem',
             background: billingPeriod === 'annual' ? 'var(--accent-cyan)' : 'transparent',
-            border: 'none',
+            border: billingPeriod === 'annual' ? '2px solid var(--accent-cyan)' : '2px solid transparent',
             borderRadius: '6px',
             color: billingPeriod === 'annual' ? '#000' : 'var(--text-secondary)',
             cursor: 'pointer',
             fontSize: '0.9rem',
-            fontWeight: 500
+            fontWeight: 500,
+            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
           }}
         >
           Annual — save 30%
@@ -200,14 +206,16 @@ export default function Pricing() {
         {PLANS.map(plan => (
           <div
             key={plan.id}
+            className="card-hover cyber-hover"
             style={{
               padding: '2rem',
-              background: plan.highlight ? 'linear-gradient(135deg, rgba(0, 180, 255, 0.1), rgba(0, 255, 148, 0.05))' : 'var(--bg-surface)',
-              border: plan.highlight ? '2px solid var(--accent-cyan)' : '1px solid var(--border-color)',
+              background: plan.highlight ? 'linear-gradient(135deg, rgba(0, 180, 255, 0.15), rgba(0, 255, 148, 0.08))' : 'var(--bg-surface)',
+              border: plan.highlight ? '2px solid var(--accent-cyan)' : '2px solid var(--border-color)',
               borderRadius: '16px',
               display: 'flex',
               flexDirection: 'column',
-              position: 'relative'
+              position: 'relative',
+              transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
             }}
           >
             {plan.highlight && (
@@ -319,16 +327,18 @@ export default function Pricing() {
           {ADD_ONS.map(addon => (
             <div
               key={addon.name}
+              className="highlight-hover cyber-row"
               style={{
                 padding: '1.25rem 1.5rem',
                 background: 'var(--bg-surface)',
-                border: '1px solid var(--border-color)',
+                border: '2px solid var(--border-color)',
                 borderRadius: '12px',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 flexWrap: 'wrap',
-                gap: '1rem'
+                gap: '1rem',
+                transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
               }}
             >
               <div>

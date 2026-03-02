@@ -45,16 +45,16 @@ export default function ApiDocs() {
         <ArrowLeft size={14} /> Back to Settings
       </Link>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+      <div className="cyber-hover" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem', paddingBottom: '1rem', borderBottom: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '0' }}>
         <Code2 size={24} color="var(--accent-cyan)" />
-        <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>CryptoPulse API</h1>
+        <h1 className="glow-hover" style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>CryptoPulse API</h1>
       </div>
       <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>
         {docs?.description || 'REST API for quantum-readiness scanning and assessment'}
       </p>
 
       {/* Base URL */}
-      <div style={{ padding: '1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '10px', marginBottom: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div className="card-hover" style={{ padding: '1rem', background: 'var(--bg-surface)', border: '2px solid rgba(0, 180, 255, 0.15)', borderRadius: '10px', marginBottom: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
         <div>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>BASE URL</div>
           <code style={{ color: 'var(--accent-cyan)', fontSize: '0.9rem' }}>{API_BASE}</code>
@@ -64,7 +64,7 @@ export default function ApiDocs() {
 
       {/* Rate Limits */}
       {docs?.rate_limits && (
-        <div style={{ padding: '1rem 1.5rem', background: 'rgba(249, 115, 22, 0.06)', border: '1px solid rgba(249, 115, 22, 0.15)', borderRadius: '10px', marginBottom: '2rem' }}>
+        <div className="pulse-hover" style={{ padding: '1rem 1.5rem', background: 'rgba(249, 115, 22, 0.1)', border: '2px solid rgba(249, 115, 22, 0.25)', borderRadius: '10px', marginBottom: '2rem', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
           <div style={{ fontWeight: 600, color: '#f97316', marginBottom: '0.5rem', fontSize: '0.85rem' }}>Rate Limits</div>
           {Object.entries(docs.rate_limits).map(([tier, limit]) => (
             <div key={tier} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.25rem 0', fontSize: '0.85rem' }}>
@@ -79,7 +79,7 @@ export default function ApiDocs() {
       <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '1rem' }}>Endpoints</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         {endpoints.map((ep, i) => (
-          <div key={i} style={{ padding: '1rem 1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '10px' }}>
+          <div className="cyber-input" key={i} style={{ padding: '1rem 1.25rem', background: 'var(--bg-surface)', border: '2px solid rgba(0, 180, 255, 0.1)', borderRadius: '10px', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.4rem' }}>
               <span style={{ padding: '2px 8px', borderRadius: '4px', fontSize: '0.7rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: METHOD_COLORS[ep.method] || 'var(--text-primary)', background: `${METHOD_COLORS[ep.method] || '#888'}15` }}>
                 {ep.method}

@@ -6,8 +6,8 @@ export default function Methodology() {
     <div className="container" style={{ padding: '3rem 24px 4rem', maxWidth: '800px' }}>
       
       {/* Header */}
-      <div style={{ marginBottom: '3rem' }}>
-        <h1 style={{ 
+      <div className="cyber-hover" style={{ marginBottom: '3rem', paddingBottom: '1.5rem', borderBottom: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '0' }}>
+        <h1 className="glow-hover" style={{ 
           fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', 
           fontWeight: 700, 
           marginBottom: '1rem',
@@ -73,14 +73,16 @@ export default function Methodology() {
             return (
               <div
                 key={i}
+                className="card-hover"
                 style={{
                   padding: '1.25rem 1.5rem',
                   background: 'var(--bg-surface)',
-                  border: '1px solid var(--border-color)',
+                  border: '2px solid rgba(0, 180, 255, 0.15)',
                   borderRadius: '12px',
                   display: 'flex',
                   gap: '1rem',
                   alignItems: 'flex-start',
+                  transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
                 }}
               >
                 <div style={{ 

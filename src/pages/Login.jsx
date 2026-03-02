@@ -36,22 +36,24 @@ export default function Login() {
     maxWidth: 440,
     margin: '4rem auto',
     background: 'rgba(255,255,255,0.03)',
-    border: '1px solid var(--border-color)',
+    border: '2px solid var(--border-color)',
     borderRadius: 16,
     padding: '2.5rem',
+    transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
+    position: 'relative',
   };
 
   const inputStyle = {
     width: '100%',
     padding: '0.75rem 1rem',
     background: 'rgba(255,255,255,0.05)',
-    border: '1px solid var(--border-color)',
+    border: '2px solid var(--border-color)',
     borderRadius: 8,
     color: 'var(--text-primary)',
     fontSize: '0.95rem',
     outline: 'none',
     boxSizing: 'border-box',
-    transition: 'all 0.2s ease',
+    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
   };
 
   const btnStyle = {
@@ -74,12 +76,12 @@ export default function Login() {
     flex: 1,
     padding: '0.7rem',
     background: 'rgba(255,255,255,0.06)',
-    border: '1px solid var(--border-color)',
+    border: '2px solid var(--border-color)',
     borderRadius: 8,
     color: 'var(--text-secondary)',
     cursor: 'pointer',
     fontSize: '0.9rem',
-    transition: 'all 0.2s ease',
+    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
   };
 
   return (
@@ -151,7 +153,7 @@ export default function Login() {
             }}
           />
         </div>
-        <button type="submit" disabled={loading} className="cyber-btn" style={btnStyle}
+        <button type="submit" disabled={loading} className="cyber-btn pulse-hover" style={btnStyle}
           onMouseEnter={e => {
             if (!loading) {
               e.currentTarget.style.transform = 'translateY(-2px) scale(1.02)';
@@ -172,7 +174,7 @@ export default function Login() {
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem' }}>
-        <button onClick={() => handleOAuth('google')} style={oauthBtn} className="btn-secondary"
+        <button onClick={() => handleOAuth('google')} style={oauthBtn} className="btn-secondary cyber-btn pulse-hover"
           onMouseEnter={e => {
             e.currentTarget.style.background = 'rgba(255,255,255,0.12)';
             e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
@@ -188,7 +190,7 @@ export default function Login() {
             e.currentTarget.style.transform = 'none';
           }}
         >{t('auth.google')}</button>
-        <button onClick={() => handleOAuth('github')} style={oauthBtn} className="btn-secondary"
+        <button onClick={() => handleOAuth('github')} style={oauthBtn} className="btn-secondary cyber-btn pulse-hover"
           onMouseEnter={e => {
             e.currentTarget.style.background = 'rgba(255,255,255,0.12)';
             e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';

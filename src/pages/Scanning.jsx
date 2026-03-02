@@ -25,10 +25,14 @@ export default function Scanning() {
         const url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}`;
         
         let eventSource;
+        let isMounted = true;
+        
         try {
             eventSource = new EventSource(url);
-        } catch (err) {
-            setError('Failed to connect to scanning server');
+        } catch (_err) {
+            setTimeout(() => {
+                if (isMounted) setError('Failed to connect to scanning server');
+            }, 0);
             return;
         }
 
@@ -90,6 +94,7 @@ export default function Scanning() {
         fetch(`${API_BASE}/api/scan/${scanId}/watch`, { method: 'POST' }).catch(() => {});
 
         return () => {
+            isMounted = false;
             eventSource.close();
         };
     }, [scanId, targetDomain, navigate]);
@@ -102,7 +107,7 @@ export default function Scanning() {
     }, [completedSteps, currentStep]);
 
     return (
-        <div className="container" style={{ padding: '3rem 24px 4rem', maxWidth: '800px' }}>
+        <div className="container cyber-hover" style={{ padding: '3rem 24px 4rem', maxWidth: '800px', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
             
             {/* Header */}
             <div style={{ 

@@ -22,12 +22,27 @@ const API_BASE = 'http://127.0.0.1:8000';
 
 function getTier(qms) { return getTierFromQms(qms); }
 
-/* ── Shared card style ── */
+/* ── Shared card style with cyber hover ── */
 const cardStyle = {
     padding: '1.5rem',
     background: 'var(--bg-surface)',
     border: '1px solid var(--border-color)',
     borderRadius: '16px',
+    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+    position: 'relative',
+    overflow: 'hidden',
+};
+
+// Enhanced card with cyber hover effect - for interactive cards
+const cyberCardStyle = {
+    padding: '1.5rem',
+    background: 'var(--bg-surface)',
+    border: '1px solid var(--border-color)',
+    borderRadius: '16px',
+    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+    position: 'relative',
+    overflow: 'hidden',
+    cursor: 'pointer',
 };
 const cardHeader = {
     color: 'var(--text-muted)',
@@ -109,7 +124,7 @@ export default function Results() {
 
     if (loading || !data) {
         return (
-            <div className="container" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="container cyber-hover pulse-hover" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
                 <div style={{ color: 'var(--text-secondary)' }}>
                     {error ? (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
@@ -160,7 +175,11 @@ export default function Results() {
                 alignItems: 'center',
                 marginBottom: '2rem',
                 flexWrap: 'wrap',
-                gap: '1.5rem'
+                gap: '1.5rem',
+                padding: '1.5rem',
+                border: '2px solid rgba(0, 180, 255, 0.2)',
+                borderRadius: '12px',
+                
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                     <div style={{ width: '48px', height: '48px', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -184,6 +203,7 @@ export default function Results() {
                 <div style={{ display: 'flex', gap: '0.75rem' }}>
                     <Link
                         to={`/reports/${scanId}?domain=${encodeURIComponent(domain)}`}
+                        className="btn-primary cyber-btn pulse-hover"
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -194,7 +214,9 @@ export default function Results() {
                             textDecoration: 'none',
                             borderRadius: '8px',
                             fontWeight: 600,
-                            fontSize: '0.85rem'
+                            fontSize: '0.85rem',
+                            border: '2px solid var(--accent-cyan)',
+                            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
                         }}
                     >
                         <Download size={16} /> Download Report
@@ -210,8 +232,12 @@ export default function Results() {
                 marginBottom: '2rem'
             }}>
                 
-                {/* Quadrant 1: Bank QMS + Migration Band */}
-                <div style={cardStyle}>
+{/* Quadrant 1: Bank QMS + Migration Band */}
+                <div 
+                    className="card-hover"
+                    style={cardStyle}
+    
+                >
                     <div style={cardHeader}>BANK QMS</div>
                     <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
                         <div style={{ 
@@ -422,7 +448,7 @@ export default function Results() {
                             const horizon = data.confidentialityHorizon?.[key] || data.moscaPerDataClass?.[key];
                             const status = (typeof horizon === 'object' ? horizon?.status : horizon) || 'UNKNOWN';
                             const sc = getStatusDisplay(status);
-                            const displayYear = (typeof horizon === 'object'
+const displayYear = (typeof horizon === 'object'
                                 ? (horizon?.action_deadline ?? horizon?.year ?? '—')
                                 : (horizon || '—'));
                             

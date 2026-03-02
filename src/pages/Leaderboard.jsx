@@ -108,8 +108,8 @@ export default function Leaderboard() {
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1100px' }}>
       {/* Header */}
-      <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-        <h1 style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+      <div className="cyber-hover" style={{ textAlign: 'center', marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '0' }}>
+        <h1 className="glow-hover" style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
           India Banking Quantum Readiness Index
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
@@ -123,15 +123,15 @@ export default function Leaderboard() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, staggerChildren: 0.1 }}
       >
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="card-hover" style={{ background: 'var(--bg-surface)', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Industry Average Bank QMS</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgBankQms) }}>{avgBankQms}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/100</span></div>
         </motion.div>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="card-hover" style={{ background: 'var(--bg-surface)', border: '2px solid rgba(0, 255, 148, 0.2)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Industry Average Ecosystem QMS</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgEcoQms) }}>{avgEcoQms}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/100</span></div>
         </motion.div>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="pulse-hover" style={{ background: 'var(--bg-surface)', border: '2px solid rgba(255, 107, 107, 0.2)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Banks Tracked</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{banks.length}</div>
         </motion.div>
