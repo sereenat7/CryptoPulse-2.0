@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Send, X, Zap, Shield, FileText, Scale, ChevronDown } from 'lucide-react';
+import { MessageSquare, Send, X, Zap, Shield, FileText, Scale, ChevronDown, Terminal, AlertTriangle } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -57,6 +57,8 @@ export default function ThreatAssistant({ scanId, scanData }) {
     { label: 'RBI Compliance', icon: <Scale size={13} />, query: 'What are RBI requirements for quantum security?' },
     { label: 'HNDL Attack', icon: <Shield size={13} />, query: 'Explain HNDL attack and its impact on our data' },
     { label: 'Migration Plan', icon: <Zap size={13} />, query: 'Show migration roadmap for PQC upgrade' },
+    { label: 'Root Cause', icon: <AlertTriangle size={13} />, query: 'Analyze root causes of our quantum vulnerabilities and explain why each crypto weakness exists' },
+    { label: 'Attack Simulation', icon: <Terminal size={13} />, query: 'Simulate a quantum attack on our infrastructure — show timeline, Shor\'s Algorithm impact, and financial exposure in crore' },
   ];
 
   const criticalCount = (scanData?.deprecatedFeatures?.length || 0) +

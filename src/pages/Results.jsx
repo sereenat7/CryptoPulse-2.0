@@ -21,6 +21,7 @@ import {
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import ThreatAssistant from '../components/ThreatAssistant';
 import RemediationTimeline from '../components/RemediationTimeline';
+import QuantumSimulation from '../components/QuantumSimulation';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -968,6 +969,11 @@ const displayYear = (typeof horizon === 'object'
                     </div>
                 </div>
             )}
+
+            {/* ═══════ Quantum Threat Intelligence Engine ═══════ */}
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <QuantumSimulation scanId={scanId} />
+            </div>
 
             {/* ═══════ PQC Migration Roadmap (Timeline) ═══════ */}
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
