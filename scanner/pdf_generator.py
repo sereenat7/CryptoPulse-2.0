@@ -582,3 +582,150 @@ def generate_pdf_report(scan_data: dict, cbom_data: dict = None) -> bytes:
 
     doc.build(elements)
     return buffer.getvalue()
+
+
+# ============================================================================
+# PQC READINESS CERTIFICATE — Standalone 1-page formal certificate
+# ============================================================================
+
+def generate_pqc_certificate(scan_id: str, scan_data: dict) -> bytes:
+    """
+    Generate a formal PQC Readiness Certificate PDF.
+    Awards certification levels:
+      - QUANTUM-READY (QMS 80+)
+      - MIGRATION-READY (QMS 60-79)
+      - AT-RISK (QMS < 60)
+    """
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=60, leftMargin=60, topMargin=40, bottomMargin=40)
+    styles = getSampleStyleSheet()
+
+    domain = scan_data.get("domain", "unknown")
+    bank_qms = _safe_score(scan_data.get("bankQms"), 0)
+    eco_qms = _safe_score(scan_data.get("ecosystemQms"), 0)
+    tier = scan_data.get("tier", "unknown") or "unknown"
+    scan_date = scan_data.get("scanDate", datetime.utcnow().isoformat())[:10]
+    tls_v = scan_data.get("tlsVersions", {})
+    key_algos = scan_data.get("keyAlgorithms", {})
+    hndl = scan_data.get("hndlStatus", "UNKNOWN")
+
+    # Determine certification level
+    if bank_qms >= 80:
+        cert_level = "QUANTUM-READY"
+        cert_color = colors.HexColor("#22c55e")
+        cert_desc = "This domain demonstrates strong post-quantum cryptography readiness."
+    elif bank_qms >= 60:
+        cert_level = "MIGRATION-READY"
+        cert_color = colors.HexColor("#f59e0b")
+        cert_desc = "This domain is prepared for PQC migration with moderate improvements needed."
+    else:
+        cert_level = "AT-RISK"
+        cert_color = colors.HexColor("#ef4444")
+        cert_desc = "This domain requires immediate action to achieve quantum readiness."
+
+    elements = []
+
+    # Border frame effect via a table
+    elements.append(Spacer(1, 0.3 * inch))
+
+    # Header
+    elements.append(Paragraph("CryptoPulse", ParagraphStyle(
+        "CertLogo", parent=styles["Title"], fontSize=20,
+        textColor=colors.HexColor("#00b4ff"), alignment=TA_CENTER, spaceAfter=2,
+    )))
+    elements.append(Paragraph("Quantum Security Assessment Platform", ParagraphStyle(
+        "CertSub", parent=styles["Normal"], fontSize=9,
+        textColor=colors.HexColor("#888888"), alignment=TA_CENTER, spaceAfter=20,
+    )))
+
+    # Decorative line
+    elements.append(HRFlowable(width="80%", thickness=2, color=cert_color, spaceAfter=20))
+
+    # Title
+    elements.append(Paragraph("POST-QUANTUM CRYPTOGRAPHY", ParagraphStyle(
+        "CertTitle1", parent=styles["Title"], fontSize=22,
+        textColor=colors.HexColor("#1a1a2e"), alignment=TA_CENTER, spaceAfter=2,
+    )))
+    elements.append(Paragraph("READINESS CERTIFICATE", ParagraphStyle(
+        "CertTitle2", parent=styles["Title"], fontSize=22,
+        textColor=colors.HexColor("#1a1a2e"), alignment=TA_CENTER, spaceAfter=25,
+    )))
+
+    # Certification level badge
+    elements.append(Paragraph(f'<font color="{cert_color.hexval()}">{cert_level}</font>', ParagraphStyle(
+        "CertBadge", parent=styles["Title"], fontSize=32,
+        alignment=TA_CENTER, spaceAfter=15,
+    )))
+
+    # Domain
+    elements.append(Paragraph(f"Awarded to", ParagraphStyle(
+        "CertAwarded", parent=styles["Normal"], fontSize=11,
+        textColor=colors.gray, alignment=TA_CENTER, spaceAfter=5,
+    )))
+    elements.append(Paragraph(f"<b>{domain}</b>", ParagraphStyle(
+        "CertDomain", parent=styles["Title"], fontSize=24,
+        textColor=colors.HexColor("#1a1a2e"), alignment=TA_CENTER, spaceAfter=20,
+    )))
+
+    # Description
+    elements.append(Paragraph(cert_desc, ParagraphStyle(
+        "CertDesc", parent=styles["Normal"], fontSize=11,
+        textColor=colors.HexColor("#555555"), alignment=TA_CENTER, spaceAfter=25,
+    )))
+
+    elements.append(HRFlowable(width="60%", thickness=1, color=colors.HexColor("#cccccc"), spaceAfter=20))
+
+    # Assessment details table
+    details = [
+        ["Assessment Metric", "Value"],
+        ["Quantum Migration Score (QMS)", f"{bank_qms}/100"],
+        ["Ecosystem QMS", f"{eco_qms}/100"],
+        ["Security Tier", tier.replace("-", " ").title()],
+        ["TLS 1.3 Coverage", f"{tls_v.get('tls13', 0)}%"],
+        ["TLS 1.2 Coverage", f"{tls_v.get('tls12', 0)}%"],
+        ["RSA-2048 Exposure", f"{key_algos.get('rsa2048', 0)}%"],
+        ["ECDSA Coverage", f"{key_algos.get('ecdsaP256', 0) + key_algos.get('ecdsaP384', 0)}%"],
+        ["HNDL Status", hndl],
+    ]
+
+    detail_table = Table(details, colWidths=[3.2 * inch, 2.5 * inch])
+    detail_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 10),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
+        ("TOPPADDING", (0, 0), (-1, 0), 8),
+        ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#f8f8f8")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8f8f8")]),
+    ]))
+    elements.append(detail_table)
+    elements.append(Spacer(1, 0.4 * inch))
+
+    # Compliance references
+    elements.append(Paragraph("Assessed Against:", ParagraphStyle(
+        "CertRef", parent=styles["Normal"], fontSize=9,
+        textColor=colors.gray, alignment=TA_CENTER, spaceAfter=5,
+    )))
+    elements.append(Paragraph(
+        "NIST IR 8547 | NIST FIPS 203 (ML-KEM) | NIST FIPS 204 (ML-DSA) | RBI Master Directions 2024 | India NQM Feb 2026",
+        ParagraphStyle("CertStandards", parent=styles["Normal"], fontSize=8,
+                       textColor=colors.HexColor("#666666"), alignment=TA_CENTER, spaceAfter=20),
+    ))
+
+    elements.append(HRFlowable(width="80%", thickness=2, color=cert_color, spaceAfter=15))
+
+    # Signature line
+    elements.append(Paragraph("Certified by CryptoPulse Scanner v2.0", ParagraphStyle(
+        "CertSig", parent=styles["Normal"], fontSize=10,
+        textColor=colors.HexColor("#333333"), alignment=TA_CENTER, spaceAfter=3,
+    )))
+    elements.append(Paragraph(f"Certificate ID: {scan_id} | Date: {scan_date} | Valid for 90 days", ParagraphStyle(
+        "CertMeta", parent=styles["Normal"], fontSize=8,
+        textColor=colors.HexColor("#999999"), alignment=TA_CENTER,
+    )))
+
+    doc.build(elements)
+    return buffer.getvalue()

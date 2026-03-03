@@ -1,0 +1,244 @@
+import { useState, useEffect, useRef } from 'react';
+import { MessageSquare, Send, X, Zap, Shield, FileText, Scale, ChevronDown, Terminal, AlertTriangle } from 'lucide-react';
+
+const API_BASE = 'http://127.0.0.1:8000';
+
+export default function ThreatAssistant({ scanId, scanData }) {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const messagesEndRef = useRef(null);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  useEffect(scrollToBottom, [messages]);
+
+  // Auto-open and analyze when scan data arrives
+  useEffect(() => {
+    if (scanData && scanData.bankQms !== undefined && messages.length === 0) {
+      setIsOpen(true);
+      sendQuery('Analyze these scan results and highlight critical findings');
+    }
+  }, [scanData?.bankQms]);
+
+  const sendQuery = async (text) => {
+    if (!text.trim()) return;
+    const userMsg = { role: 'user', content: text };
+    setMessages(prev => [...prev, userMsg]);
+    setLoading(true);
+
+    try {
+      const resp = await fetch(`${API_BASE}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, scan_id: scanId }),
+      });
+      const data = await resp.json();
+      setMessages(prev => [...prev, { role: 'assistant', content: data.response || 'No response received.' }]);
+    } catch (err) {
+      setMessages(prev => [...prev, { role: 'assistant', content: 'Could not connect to the backend. Make sure it is running on port 8000.' }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSend = () => {
+    if (!input.trim() || loading) return;
+    const text = input;
+    setInput('');
+    sendQuery(text);
+  };
+
+  const quickActions = [
+    { label: 'Executive Summary', icon: <FileText size={13} />, query: 'Generate executive summary for board meeting' },
+    { label: 'RBI Compliance', icon: <Scale size={13} />, query: 'What are RBI requirements for quantum security?' },
+    { label: 'HNDL Attack', icon: <Shield size={13} />, query: 'Explain HNDL attack and its impact on our data' },
+    { label: 'Migration Plan', icon: <Zap size={13} />, query: 'Show migration roadmap for PQC upgrade' },
+    { label: 'Root Cause', icon: <AlertTriangle size={13} />, query: 'Analyze root causes of our quantum vulnerabilities and explain why each crypto weakness exists' },
+    { label: 'Attack Simulation', icon: <Terminal size={13} />, query: 'Simulate a quantum attack on our infrastructure — show timeline, Shor\'s Algorithm impact, and financial exposure in crore' },
+  ];
+
+  const criticalCount = (scanData?.deprecatedFeatures?.length || 0) +
+    (scanData?.vendors?.filter(v => v.tier === 'critical')?.length || 0);
+
+  return (
+    <>
+      {/* Floating button */}
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        style={{
+          position: 'fixed', bottom: '24px', right: '24px', zIndex: 1000,
+          width: '56px', height: '56px', borderRadius: '50%',
+          background: 'linear-gradient(135deg, #00b4ff, #0066ff)',
+          border: 'none', cursor: 'pointer', display: 'flex',
+          alignItems: 'center', justifyContent: 'center',
+          boxShadow: '0 4px 20px rgba(0,180,255,0.4)',
+          transition: 'transform 0.2s',
+        }}
+        onMouseOver={e => e.currentTarget.style.transform = 'scale(1.1)'}
+        onMouseOut={e => e.currentTarget.style.transform = 'scale(1)'}
+      >
+        {isOpen ? <X size={24} color="white" /> : <MessageSquare size={24} color="white" />}
+        {criticalCount > 0 && !isOpen && (
+          <span style={{
+            position: 'absolute', top: '-4px', right: '-4px',
+            background: '#ef4444', color: 'white', fontSize: '11px', fontWeight: 700,
+            width: '22px', height: '22px', borderRadius: '50%',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>{criticalCount}</span>
+        )}
+      </button>
+
+      {/* Chat panel */}
+      {isOpen && (
+        <div style={{
+          position: 'fixed', bottom: '90px', right: '24px', zIndex: 999,
+          width: '420px', maxHeight: '600px',
+          background: 'var(--bg-main, #0a0a1a)',
+          border: '1px solid rgba(0,180,255,0.3)',
+          borderRadius: '16px',
+          display: 'flex', flexDirection: 'column',
+          boxShadow: '0 8px 40px rgba(0,0,0,0.5)',
+          overflow: 'hidden',
+        }}>
+          {/* Header */}
+          <div style={{
+            padding: '14px 16px',
+            background: 'linear-gradient(135deg, rgba(0,180,255,0.15), rgba(0,102,255,0.1))',
+            borderBottom: '1px solid rgba(0,180,255,0.2)',
+            display: 'flex', alignItems: 'center', gap: '10px',
+          }}>
+            <div style={{
+              width: '32px', height: '32px', borderRadius: '50%',
+              background: 'linear-gradient(135deg, #00b4ff, #0066ff)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <Zap size={16} color="white" />
+            </div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary, #fff)' }}>
+                Quantum Threat Assistant
+              </div>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted, #888)', fontFamily: 'var(--font-mono)' }}>
+                AI Security Analyst
+              </div>
+            </div>
+            <button onClick={() => setIsOpen(false)}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
+              <ChevronDown size={18} color="var(--text-muted, #888)" />
+            </button>
+          </div>
+
+          {/* Messages */}
+          <div style={{
+            flex: 1, overflowY: 'auto', padding: '12px 14px',
+            maxHeight: '380px', minHeight: '200px',
+          }}>
+            {messages.length === 0 && (
+              <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted, #666)' }}>
+                <Zap size={32} style={{ opacity: 0.4, marginBottom: '8px' }} />
+                <div style={{ fontSize: '0.85rem' }}>Ask me about your scan results, quantum threats, or regulatory compliance.</div>
+              </div>
+            )}
+            {messages.map((msg, i) => (
+              <div key={i} style={{
+                marginBottom: '12px',
+                display: 'flex',
+                justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
+              }}>
+                <div style={{
+                  maxWidth: '85%',
+                  padding: '10px 14px',
+                  borderRadius: msg.role === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+                  background: msg.role === 'user'
+                    ? 'linear-gradient(135deg, #0066ff, #00b4ff)'
+                    : 'rgba(255,255,255,0.06)',
+                  border: msg.role === 'user' ? 'none' : '1px solid rgba(255,255,255,0.08)',
+                  color: 'var(--text-primary, #eee)',
+                  fontSize: '0.82rem',
+                  lineHeight: 1.5,
+                  whiteSpace: 'pre-wrap',
+                }}>
+                  {msg.content}
+                </div>
+              </div>
+            ))}
+            {loading && (
+              <div style={{ display: 'flex', gap: '6px', padding: '8px 0' }}>
+                {[0, 1, 2].map(i => (
+                  <div key={i} style={{
+                    width: '8px', height: '8px', borderRadius: '50%',
+                    background: 'var(--accent-cyan, #00b4ff)', opacity: 0.6,
+                    animation: `pulse 1.2s ease-in-out ${i * 0.2}s infinite`,
+                  }} />
+                ))}
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Quick actions */}
+          <div style={{
+            padding: '8px 14px',
+            borderTop: '1px solid rgba(255,255,255,0.06)',
+            display: 'flex', gap: '6px', flexWrap: 'wrap',
+          }}>
+            {quickActions.map((action, i) => (
+              <button key={i}
+                onClick={() => { setInput(''); sendQuery(action.query); }}
+                disabled={loading}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '4px',
+                  padding: '5px 10px', fontSize: '0.7rem',
+                  background: 'rgba(0,180,255,0.08)',
+                  border: '1px solid rgba(0,180,255,0.2)',
+                  borderRadius: '20px', cursor: 'pointer',
+                  color: 'var(--accent-cyan, #00b4ff)',
+                  transition: 'all 0.2s',
+                }}
+                onMouseOver={e => { e.currentTarget.style.background = 'rgba(0,180,255,0.15)'; }}
+                onMouseOut={e => { e.currentTarget.style.background = 'rgba(0,180,255,0.08)'; }}
+              >
+                {action.icon} {action.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Input */}
+          <div style={{
+            padding: '10px 14px',
+            borderTop: '1px solid rgba(255,255,255,0.08)',
+            display: 'flex', gap: '8px',
+          }}>
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+              placeholder="Ask about threats, compliance..."
+              disabled={loading}
+              style={{
+                flex: 1, padding: '10px 14px',
+                background: 'rgba(255,255,255,0.05)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                borderRadius: '10px', fontSize: '0.85rem',
+                color: 'var(--text-primary, #eee)', outline: 'none',
+              }}
+            />
+            <button onClick={handleSend} disabled={loading || !input.trim()}
+              style={{
+                width: '40px', height: '40px', borderRadius: '10px',
+                background: input.trim() ? 'linear-gradient(135deg, #00b4ff, #0066ff)' : 'rgba(255,255,255,0.05)',
+                border: 'none', cursor: input.trim() ? 'pointer' : 'default',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+              <Send size={16} color={input.trim() ? 'white' : '#555'} />
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
