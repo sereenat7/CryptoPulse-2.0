@@ -16,7 +16,14 @@ import {
     Globe,
     Network,
     ShieldCheck,
-    Award
+    Award,
+    ChevronDown,
+    ChevronRight,
+    Scan,
+    Target,
+    ClipboardCheck,
+    Cpu,
+    MessageSquare,
 } from 'lucide-react';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import ThreatAssistant from '../components/ThreatAssistant';
@@ -58,6 +65,52 @@ const cardHeader = {
     textTransform: 'uppercase',
 };
 
+/* ── Phase divider for Scan → Analyze → Classify → Recommend → Certify flow ── */
+function PhaseDivider({ icon, label, sublabel }) {
+    return (
+        <div style={{
+            display: 'flex', alignItems: 'center', gap: '0.75rem',
+            margin: '2.5rem 0 1.25rem', padding: '0 0.25rem',
+        }}>
+            <div style={{
+                width: '32px', height: '32px', borderRadius: '8px',
+                background: 'rgba(0,180,255,0.08)', border: '1px solid rgba(0,180,255,0.2)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+            }}>
+                {icon}
+            </div>
+            <div style={{ flex: 1 }}>
+                <div style={{
+                    fontSize: '0.7rem', fontFamily: 'var(--font-mono)', fontWeight: 700,
+                    color: 'var(--accent-cyan)', letterSpacing: '0.08em', textTransform: 'uppercase',
+                }}>{label}</div>
+                {sublabel && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '1px' }}>{sublabel}</div>}
+            </div>
+            <div style={{ flex: 1, height: '1px', background: 'linear-gradient(90deg, rgba(0,180,255,0.2), transparent)' }} />
+        </div>
+    );
+}
+
+/* ── Collapsible section wrapper ── */
+function CollapsibleSection({ title, expanded, onToggle, count, children }) {
+    return (
+        <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
+            <button onClick={onToggle} style={{
+                width: '100%', background: 'none', border: 'none', cursor: 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: 0, marginBottom: expanded ? '1rem' : 0,
+            }}>
+                <div style={cardHeader}>{title} {count !== undefined && <span style={{ opacity: 0.5 }}>({count})</span>}</div>
+                {expanded
+                    ? <ChevronDown size={16} color="var(--text-muted)" />
+                    : <ChevronRight size={16} color="var(--text-muted)" />
+                }
+            </button>
+            {expanded && children}
+        </div>
+    );
+}
+
 export default function Results() {
     const { scanId } = useParams();
     const [searchParams] = useSearchParams();
@@ -65,6 +118,9 @@ export default function Results() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [remediationItems, setRemediationItems] = useState([]);
+    const [expandedSections, setExpandedSections] = useState({});
+
+    const toggleSection = (key) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
 
     const domain = searchParams.get('domain') || 'example.com';
 
@@ -262,11 +318,78 @@ export default function Results() {
                 </div>
             </div>
 
+            {/* ═══════ EXECUTIVE VERDICT — single-glance assessment ═══════ */}
+            {(() => {
+                const critCount = (data.deprecatedFeatures?.length || 0) + (data.vendors?.filter(v => v.tier === 'critical')?.length || 0);
+                const hndlOpen = data.hndlStatus === 'OPEN';
+                const verdictColor = data.bankQms >= 80 ? '#22c55e' : data.bankQms >= 60 ? '#f59e0b' : '#ef4444';
+                const verdictBg = data.bankQms >= 80 ? 'rgba(34,197,94,0.06)' : data.bankQms >= 60 ? 'rgba(245,158,11,0.06)' : 'rgba(239,68,68,0.06)';
+                const verdictBorder = data.bankQms >= 80 ? 'rgba(34,197,94,0.25)' : data.bankQms >= 60 ? 'rgba(245,158,11,0.25)' : 'rgba(239,68,68,0.25)';
+                const verdictText = data.bankQms >= 80
+                    ? `${data.domain} demonstrates quantum-ready cryptographic posture.`
+                    : data.bankQms >= 60
+                    ? `${data.domain} requires targeted migration to achieve PQC readiness.`
+                    : `${data.domain} has critical quantum vulnerabilities requiring immediate action.`;
+                return (
+                    <div className="animate-fade-in" style={{
+                        padding: '1.25rem 1.5rem', marginBottom: '2rem', borderRadius: '12px',
+                        background: verdictBg, border: `1px solid ${verdictBorder}`,
+                        display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap',
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: '1 1 300px' }}>
+                            <div style={{
+                                fontSize: '2.5rem', fontWeight: 800, fontFamily: 'var(--font-mono)',
+                                color: verdictColor, lineHeight: 1, minWidth: '60px', textAlign: 'center',
+                            }}>{data.bankQms}</div>
+                            <div>
+                                <div style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.3 }}>
+                                    {verdictText}
+                                </div>
+                                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                                    {bankTierConfig.label} — Ecosystem {data.ecosystemQms}/100
+                                    {data.ecosystemPenalty > 0 && <span style={{ color: '#ef4444' }}> (−{data.ecosystemPenalty} vendor penalty)</span>}
+                                </div>
+                            </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                            {hndlOpen && (
+                                <div style={{
+                                    padding: '0.35rem 0.75rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 700,
+                                    background: 'rgba(239,68,68,0.12)', color: '#ef4444', fontFamily: 'var(--font-mono)',
+                                    display: 'flex', alignItems: 'center', gap: '0.3rem',
+                                }}>
+                                    <AlertTriangle size={12} /> HNDL OPEN
+                                </div>
+                            )}
+                            {critCount > 0 && (
+                                <div style={{
+                                    padding: '0.35rem 0.75rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 700,
+                                    background: 'rgba(249,115,22,0.12)', color: '#f97316', fontFamily: 'var(--font-mono)',
+                                }}>
+                                    {critCount} CRITICAL
+                                </div>
+                            )}
+                            {data.deprecatedFeatures?.length > 0 && (
+                                <div style={{
+                                    padding: '0.35rem 0.75rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 700,
+                                    background: 'rgba(245,158,11,0.12)', color: '#f59e0b', fontFamily: 'var(--font-mono)',
+                                }}>
+                                    {data.deprecatedFeatures.length} DEPRECATED
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            })()}
+
+            {/* ═══════ PHASE: CLASSIFY — Risk Classification ═══════ */}
+            <PhaseDivider icon={<Target size={16} color="var(--accent-cyan)" />} label="Classify" sublabel="Cryptographic risk classification and posture scoring" />
+
             {/* Main 4-Quadrant Grid */}
             <div className="animate-fade-in"
-                style={{ 
-                display: 'grid', 
-                gridTemplateColumns: 'repeat(2, 1fr)', 
+                style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, 1fr)',
                 gap: '1.5rem',
                 marginBottom: '2rem'
             }}>
@@ -624,10 +747,21 @@ const displayYear = (typeof horizon === 'object'
                 </div>
             </div>
 
-            {/* Charts Section - Topic Specific */}
+            {/* ═══════ PHASE: ANALYZE — Deep Cryptographic Analysis ═══════ */}
+            <PhaseDivider icon={<Scan size={16} color="var(--accent-cyan)" />} label="Analyze" sublabel="Cipher suite validation, crypto inventory, and endpoint assessment" />
+
+            {/* Quantum Threat Intelligence Engine — moved up for analysis-first flow */}
+            <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
+                <QuantumSimulation scanId={scanId} />
+            </div>
+
+            {/* Charts Section - Topic Specific (collapsible) */}
             {(data.layersSummary || data.vpnFindings || data.apiFindings) && (
-                <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
-                    <div style={cardHeader}>SECURITY ANALYSIS CHARTS</div>
+                <CollapsibleSection
+                    title="SECURITY ANALYSIS CHARTS"
+                    expanded={expandedSections.charts !== false}
+                    onToggle={() => toggleSection('charts')}
+                >
                     
                     {/* Layer Scores Bar Chart */}
                     {data.layersSummary && Object.keys(data.layersSummary).length > 0 && (
@@ -678,15 +812,19 @@ const displayYear = (typeof horizon === 'object'
                             </ResponsiveContainer>
                         </div>
                     )}
-                </div>
+                </CollapsibleSection>
             )}
 
             {/* ══════════════════════════════════════════════════════
-                 6-LAYER SCORING BREAKDOWN
+                 6-LAYER SCORING BREAKDOWN (collapsible)
                  ══════════════════════════════════════════════════════ */}
             {data.layersSummary && Object.keys(data.layersSummary).length > 0 && (
-                <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
-                    <div style={cardHeader}>6-LAYER SCORING BREAKDOWN <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— NIST IR 8547 / BIS / RBI</span></div>
+                <CollapsibleSection
+                    title={<>6-LAYER SCORING BREAKDOWN <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— NIST IR 8547 / BIS / RBI</span></>}
+                    expanded={expandedSections.layers !== false}
+                    onToggle={() => toggleSection('layers')}
+                    count={Object.keys(data.layersSummary).length}
+                >
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem' }}>
                         {Object.entries(data.layersSummary).map(([key, val]) => {
                             const layerInfo = cfg.layers?.[key];
@@ -718,15 +856,21 @@ const displayYear = (typeof horizon === 'object'
                             );
                         })}
                     </div>
-                </div>
+                </CollapsibleSection>
             )}
 
             {/* ══════════════════════════════════════════════════════
-                 VPN & API FINDINGS GRID
+                 VPN & API FINDINGS GRID (collapsible, starts collapsed)
                  ══════════════════════════════════════════════════════ */}
             {((data.vpnFindings && data.vpnFindings.length > 0) || (data.apiFindings && data.apiFindings.length > 0)) && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1.5rem', marginBottom: '1.5rem' }}>
-                    
+                <CollapsibleSection
+                    title={<>ENDPOINT FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— VPN / API / JWT</span></>}
+                    expanded={!!expandedSections.endpoints}
+                    onToggle={() => toggleSection('endpoints')}
+                    count={(data.vpnFindings?.length || 0) + (data.apiFindings?.length || 0)}
+                >
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1.5rem' }}>
+
                     {/* VPN Findings */}
                     <div style={cardStyle}>
                         <div style={{...cardHeader, display: 'flex', alignItems: 'center', gap: '0.4rem'}}>
@@ -822,6 +966,7 @@ const displayYear = (typeof horizon === 'object'
                         )}
                     </div>
                 </div>
+                </CollapsibleSection>
             )}
 
             {/* Action Buttons */}
@@ -970,10 +1115,8 @@ const displayYear = (typeof horizon === 'object'
                 </div>
             )}
 
-            {/* ═══════ Quantum Threat Intelligence Engine ═══════ */}
-            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
-                <QuantumSimulation scanId={scanId} />
-            </div>
+            {/* ═══════ PHASE: RECOMMEND — Actionable Remediation ═══════ */}
+            <PhaseDivider icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Recommend" sublabel="PQC migration roadmap and actionable remediation steps" />
 
             {/* ═══════ PQC Migration Roadmap (Timeline) ═══════ */}
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
@@ -1012,6 +1155,9 @@ const displayYear = (typeof horizon === 'object'
                     </div>
                 </div>
             )}
+
+            {/* ═══════ PHASE: CERTIFY & EXPORT ═══════ */}
+            <PhaseDivider icon={<Award size={16} color="var(--accent-cyan)" />} label="Certify & Export" sublabel="PQC certification, reporting, and integration actions" />
 
             {/* Integration Actions */}
             <IntegrationActions scanId={scanId} domain={domain} data={data} />
@@ -1278,35 +1424,35 @@ function IntegrationActions({ scanId, domain, data }) {
             }}>
                 Integrations
             </div>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <button onClick={handleJiraExport} disabled={jiraLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#2684FF'}
                     onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
-                    <span style={{ fontSize: '1.5rem' }}>📋</span>
-                    {jiraLoading ? 'Creating...' : 'Create Jira Tickets'}
+                    <ClipboardCheck size={20} color="#2684FF" />
+                    {jiraLoading ? 'Creating...' : 'Jira Tickets'}
                 </button>
                 <button onClick={handleSlackNotify} disabled={slackLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#4A154B'}
                     onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
-                    <span style={{ fontSize: '1.5rem' }}>💬</span>
-                    {slackLoading ? 'Sending...' : 'Notify Slack'}
+                    <MessageSquare size={20} color="#4A154B" />
+                    {slackLoading ? 'Sending...' : 'Slack'}
                 </button>
                 <button onClick={handleTeamsNotify} disabled={teamsLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#6264A7'}
                     onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
-                    <span style={{ fontSize: '1.5rem' }}>🟣</span>
-                    {teamsLoading ? 'Sending...' : 'Notify Teams'}
+                    <Network size={20} color="#6264A7" />
+                    {teamsLoading ? 'Sending...' : 'Teams'}
                 </button>
                 <button onClick={handleSIEMExport} disabled={siemLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#ff6b35'}
                     onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
-                    <span style={{ fontSize: '1.5rem' }}>📡</span>
-                    {siemLoading ? 'Streaming...' : 'Export to SIEM'}
+                    <Cpu size={20} color="#ff6b35" />
+                    {siemLoading ? 'Streaming...' : 'SIEM Export'}
                 </button>
                 <button onClick={handleEmailAlert} disabled={emailLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#00b894'}
                     onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
-                    <span style={{ fontSize: '1.5rem' }}>📧</span>
+                    <FileText size={20} color="#00b894" />
                     {emailLoading ? 'Sending...' : 'Email Alert'}
                 </button>
                 <button onClick={handleExportJSON} style={actionBtnStyle}
