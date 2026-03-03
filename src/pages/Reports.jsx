@@ -192,7 +192,7 @@ export default function Reports() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button className="btn-secondary cyber-btn pulse-hover" onClick={handleDownloadPdf} disabled={pdfLoading}
+          <button className="btn-secondary cyber-btn pulse-hover" onClick={handleDownloadPdf} disabled={pdfLoading}
             style={{ padding: '0.5rem 1rem', background: 'rgba(139, 92, 246, 0.15)', border: '2px solid rgba(139, 92, 246, 0.4)', borderRadius: '6px', color: '#c4b5fd', cursor: 'pointer', fontSize: '0.85rem', opacity: pdfLoading ? 0.5 : 1, fontWeight: 600, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>{pdfLoading ? <><Loader size={14} /> Generating...</> : <><Download size={14} /> PDF Report</>}</span>
           </button>
@@ -330,8 +330,8 @@ export default function Reports() {
                   <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{f.label || key}</span>
                   <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: '0.5rem' }}>({f.weight ? `${Math.round(f.weight * 100)}%` : `${f.weight_pct || '—'}%`})</span>
                 </div>
-                <span style={{ color: f.score != null ? 'var(--accent-cyan)' : 'var(--text-muted)', fontSize: '0.9rem', fontWeight: f.score != null ? 600 : 400 }}>
-                  {f.score != null ? f.score : '—'}
+                <span style={{ color: (f.average_score ?? f.score) != null ? 'var(--accent-cyan)' : 'var(--text-muted)', fontSize: '0.9rem', fontWeight: (f.average_score ?? f.score) != null ? 600 : 400 }}>
+                  {(f.average_score ?? f.score) != null ? Math.round(f.average_score ?? f.score) : '—'}
                 </span>
               </div>
             ))}

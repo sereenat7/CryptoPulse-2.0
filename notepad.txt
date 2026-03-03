@@ -1,0 +1,212 @@
+sbi.co.in
+Scanned Mar 3, 2026
+|
+ID: CP-2026-AB2D6B4B
+|
+Live Scan
+Download Report
+BANK QMS
+44 ±
+Migration-Challenging
+2-4 years
+LOW CONFIDENCE
+4 endpoints
+2 sources
+2 endpoints scanned • 2 successful
+
+ACTION REQUIRED
+ECOSYSTEM QMS — BIS PENALTY MODEL
+36
+Migration-At-Risk
+Penalty: −8 pts from 0 vendors
+8 points weaker
+than your own infrastructure.
+The risk originates in your vendor chain.
+CONFIDENTIALITY HORIZON — MOSCA'S THEOREM
+KYC Documents
+(7yr)
+2026
+Loan Agreements
+(20yr)
+2026
+Transaction Records
+(7yr)
+2026
+Audit Logs
+(7yr)
+2026
+UPI Transactions
+(7yr)
+2026
+Session Keys
+(0yr)
+SAFE
+HNDL: MONITORED | CRQC: 2031
+CRITICAL FINDING
+No critical vendor found
+SECURITY ANALYSIS CHARTS
+6-Layer Security Scores
+Protocol Security
+Algorithm Strength
+Certificate Lifecycle
+Cipher Hygiene
+Crypto Agility
+PQC Adoption
+0
+25
+50
+75
+100
+Endpoint Security Scores
+sbi.co.in
+0
+25
+50
+100
+6-LAYER SCORING BREAKDOWN — NIST IR 8547 / BIS / RBI
+Protocol Security (25%)
+65
+Algorithm Strength (25%)
+25
+Certificate Lifecycle (20%)
+15
+Cipher Hygiene (15%)
+100
+Crypto Agility (10%)
+35
+PQC Adoption (5%)
+0
+VPN FINDINGS
+— IKE / SSL-VPN
+No VPN endpoints discovered
+API / JWT FINDINGS
+— OAuth / mTLS
+sbi.co.in
+58
+Ecosystem Graph
+Migration Roadmap
+Full CBOM
+Board Presentation
+SCAN CONFIDENCE
+LOW
+Confidence Level
+±15
+Score Margin
+4
+Endpoints Sampled
+2
+Data Sources
+Neural Ecosystem Map — sbi.co.in
+0 vendors · Neural network topology · CNAME chains, CT logs & DNS
+
+SVG
+JSON
+Neural
+List
+36
+Ecosystem QMS
+0
+Vendors Found
+0
+Scan Report — sbi.co.in
+Scanned 2026-03-03 · Duration: —
+
+PDF Report
+Download Report
+Download CBOM
+Executive Brief
+Technical Report
+CBOM JSON
+Regulatory
+44
+Bank QMS
+Migration-Challenging
+36
+Ecosystem QMS
+HNDL Status
+CRITICAL
+Executive Summary
+sbi.co.in was scanned on 2026-03-03 using CryptoPulse's 5-layer assessment pipeline. The scan identified 0 vendors in the cryptographic ecosystem through CT log analysis, CNAME chain resolution, and DNS inspection.
+
+The organization scored 44/100 on the Quantum Migration Score (QMS), placing it in the Migration-Challenging tier. Significant infrastructure changes are needed before quantum threats materialize.
+
+TLS configuration uses — with —-— keys and — cipher suite.
+
+Key Findings
+TLS Version: —
+Upgrade recommended
+Key Strength: —-—
+Consider upgrading key size
+Ecosystem Size: 0 vendors
+Manageable supply chain
+HNDL Risk: CRITICAL
+HNDL risk monitored
+Results Dashboard
+Ecosystem Graph
+Scan Report — sbi.co.in
+Scanned 2026-03-03 · Duration: —
+
+PDF Report
+Download Report
+Download CBOM
+Executive Brief
+Technical Report
+CBOM JSON
+Regulatory
+TLS Configuration
+TLS Version
+—
+Key Algorithm
+—
+Key Size
+— bits
+Cipher Suite
+—
+QMS Factor Breakdown
+Weighted across 6 layers. Higher = more quantum-ready.
+protocol_security(25%)
+—
+algorithm_strength(25%)
+—
+certificate_lifecycle(20%)
+—
+cipher_hygiene(15%)
+—
+crypto_agility(10%)
+—
+pqc_adoption(5%)
+—
+Vendor Ecosystem (0)
+No vendors discovered
+
+Results Dashboard
+Ecosystem Graph
+Cryp
+Back to results
+Scan Report — sbi.co.in
+Scanned 2026-03-03 · Duration: —
+
+PDF Report
+Download Report
+Download CBOM
+Executive Brief
+Technical Report
+CBOM JSON
+Regulatory
+Regulatory Compliance Mapping
+How this scan maps to current and upcoming regulatory requirements.
+
+NIST IR 8547
+Non-Compliant
+Transition to Post-Quantum Cryptography Standards. Organizations must inventory cryptographic assets and create migration plans.
+India NQM (Feb 2026)
+National Quantum Mission mandates quantum-safe encryption for critical financial infrastructure by 2026.
+RBI Master Directions
+Partial
+RBI cyber security framework requires banks to implement controls against emerging cryptographic threats.
+SEBI Circular
+Monitoring
+Securities market infrastructure operators must maintain cryptographic resilience. Quantum readiness guidelines pending.
+Results Dashboard
+Ecosystem Graph
+CryptoPulse ©

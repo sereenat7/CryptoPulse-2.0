@@ -11,6 +11,7 @@ import logging
 import random
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from typing import Optional, Dict, Any
 
 import socket
@@ -307,7 +308,7 @@ async def _scan_bank_background(bank: dict):
                 "tlsVersion": tls_result.get("tls_version"),
                 "cipherSuite": tls_result.get("cipher_suite"),
                 "keyInfo": tls_result.get("key_info"),
-                "scanDate": datetime.now(timezone.utc).isoformat(),
+                "scanDate": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
                 "source": "startup_scan",
                 "domain": domain,
                 "scanned_host": used_subdomain,
@@ -1367,10 +1368,14 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     # Migration band for the overall score
     overall_migration = get_migration_band(bank_qms_data["score"])
 
+    primary_tls = successful_tls[0] if successful_tls else {}
     results = {
         "scanId": scan_id,
         "domain": domain,
         "scanDate": datetime.now(timezone.utc).isoformat(),
+        "tlsVersion": primary_tls.get("tls_version", "Unknown"),
+        "cipherSuite": primary_tls.get("cipher_suite", "Unknown"),
+        "keyInfo": primary_tls.get("key_info", {"algorithm": "Unknown", "size": "Unknown"}),
         # ── Scores ──
         "bankQms": bank_score,
         "ecosystemQms": ecosystem_qms_data["score"],
