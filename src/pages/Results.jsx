@@ -1,23 +1,26 @@
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { fetchTierConfig, getTierConfig, getTierFromQms, getTierDisplay, getTierColor, getStatusDisplay } from '../tierConfig';
-import { 
-    ArrowLeft, 
-    Download, 
-    AlertTriangle, 
+import {
+    ArrowLeft,
+    Download,
+    AlertTriangle,
     Search,
-    ShieldAlert, 
-    CheckCircle2, 
-    Shield, 
-    Key, 
-    FileText, 
+    ShieldAlert,
+    CheckCircle2,
+    Shield,
+    Key,
+    FileText,
     BarChart,
     Lock,
     Globe,
     Network,
-    ShieldCheck
+    ShieldCheck,
+    Award
 } from 'lucide-react';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
+import ThreatAssistant from '../components/ThreatAssistant';
+import RemediationTimeline from '../components/RemediationTimeline';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -202,6 +205,39 @@ export default function Results() {
                     </div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.75rem' }}>
+                    <button
+                        onClick={async () => {
+                            try {
+                                const resp = await fetch(`${API_BASE}/api/scan/${scanId}/pqc-certificate`);
+                                if (resp.ok) {
+                                    const blob = await resp.blob();
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = `PQC-Certificate-${data.domain || scanId}.pdf`;
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                }
+                            } catch { /* backend unavailable */ }
+                        }}
+                        className="cyber-btn pulse-hover"
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.5rem',
+                            padding: '0.625rem 1.25rem',
+                            background: 'rgba(34,197,94,0.1)',
+                            color: '#22c55e',
+                            borderRadius: '8px',
+                            fontWeight: 600,
+                            fontSize: '0.85rem',
+                            border: '2px solid rgba(34,197,94,0.3)',
+                            cursor: 'pointer',
+                            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                        }}
+                    >
+                        <Award size={16} /> PQC Certificate
+                    </button>
                     <Link
                         to={`/reports/${scanId}?domain=${encodeURIComponent(domain)}`}
                         className="btn-primary cyber-btn pulse-hover"
@@ -933,6 +969,11 @@ const displayYear = (typeof horizon === 'object'
                 </div>
             )}
 
+            {/* ═══════ PQC Migration Roadmap (Timeline) ═══════ */}
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <RemediationTimeline scanData={data} />
+            </div>
+
             {/* ═══════ Remediation Tracker (Kanban) ═══════ */}
             {remediationItems.length > 0 && (
                 <div style={{ ...cardStyle, marginBottom: '2rem' }}>
@@ -1034,6 +1075,9 @@ const displayYear = (typeof horizon === 'object'
                     </Link>
                 </div>
             </div>
+
+            {/* ═══════ Quantum Threat Intelligence Assistant ═══════ */}
+            <ThreatAssistant scanId={scanId} scanData={data} />
         </div>
     );
 }

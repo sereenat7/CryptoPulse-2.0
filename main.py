@@ -3040,6 +3040,278 @@ async def download_pdf_report(scan_id: str):
 
 
 # ============================================================================
+# QUANTUM THREAT INTELLIGENCE CHATBOT
+# ============================================================================
+
+class ChatRequest(BaseModel):
+    message: str
+    scan_id: Optional[str] = None
+
+
+def _build_chat_context(results: dict) -> str:
+    """Build scan context string for the chatbot LLM."""
+    domain = results.get("domain", "unknown")
+    bank_qms = results.get("bankQms", "?")
+    eco_qms = results.get("ecosystemQms", "?")
+    tier = results.get("tier", "?")
+    tls_v = results.get("tlsVersions", {})
+    key_algos = results.get("keyAlgorithms", {})
+    vendors = results.get("vendors", [])
+    hndl = results.get("hndlStatus", "?")
+    horizon = results.get("confidentialityHorizon", {})
+    deprecated = results.get("deprecatedFeatures", [])
+    vpn = results.get("vpnFindings", [])
+    api_f = results.get("apiFindings", [])
+    endpoints = results.get("endpoints", {})
+    reg = results.get("regulatoryCompliance", {})
+
+    vendor_lines = "\n".join(
+        f"  - {v.get('name','?')} | Role: {v.get('role','?')} | QMS: {v.get('qms','?')} | Tier: {v.get('tier','?')}"
+        for v in vendors[:15]
+    )
+    horizon_lines = "\n".join(
+        f"  - {k}: status={v.get('status','?')}, years_remaining={v.get('years_remaining','?')}"
+        for k, v in (horizon if isinstance(horizon, dict) else {}).items()
+    )
+
+    return f"""CURRENT SCAN DATA FOR {domain}:
+Bank QMS Score: {bank_qms}/100 (Tier: {tier})
+Ecosystem QMS Score: {eco_qms}/100
+HNDL Status: {hndl}
+Endpoints: {endpoints.get('total',0)} total, {endpoints.get('successful',0)} successful
+TLS Versions: TLS 1.3={tls_v.get('tls13',0)}%, TLS 1.2={tls_v.get('tls12',0)}%, TLS 1.1/1.0={tls_v.get('tls11',0)}%
+Key Algorithms: RSA-2048={key_algos.get('rsa2048',0)}%, RSA-4096={key_algos.get('rsa4096',0)}%, ECDSA P-256={key_algos.get('ecdsaP256',0)}%, ECDSA P-384={key_algos.get('ecdsaP384',0)}%
+Deprecated Features: {', '.join(deprecated) if deprecated else 'None'}
+VPN Endpoints: {len(vpn)} scanned
+API Endpoints: {len(api_f)} scanned
+
+VENDORS ({len(vendors)}):
+{vendor_lines or '  None discovered'}
+
+CONFIDENTIALITY HORIZON (Mosca Theorem):
+{horizon_lines or '  Not calculated'}
+
+REGULATORY COMPLIANCE:
+{json.dumps(reg, indent=2) if reg else '  Not evaluated'}"""
+
+
+@app.post("/api/chat")
+async def chat_endpoint(request: ChatRequest):
+    """Quantum Threat Intelligence Chatbot — analyzes scan results with Gemini."""
+    scan_context = ""
+    if request.scan_id and request.scan_id in SCAN_STORE:
+        results = SCAN_STORE[request.scan_id].get("results", {})
+        if results:
+            scan_context = _build_chat_context(results)
+
+    system_prompt = f"""You are CryptoPulse Quantum Threat Intelligence Assistant — an expert AI security analyst
+specializing in post-quantum cryptography risk assessment for Indian financial institutions.
+
+Your role:
+- Analyze cryptographic scan results and explain threats in plain language
+- Provide specific, actionable recommendations citing NIST IR 8547, RBI Master Directions, India NQM Feb 2026
+- Quantify financial impact (use Indian Rupees, crore/lakh)
+- Explain HNDL (Harvest Now, Decrypt Later) attacks with specific timelines
+- Reference Mosca's Theorem for data class risk assessment
+- Be direct, specific, and use the actual scan data — never be generic
+
+{scan_context}
+
+RULES:
+- Always reference specific findings from the scan data above
+- Use financial impact numbers (estimate in crore/lakh)
+- Cite specific regulations (RBI, NIST, CERT-In, SEBI)
+- Suggest concrete next steps with timelines
+- Keep responses concise (200-400 words)
+- Format with bullet points and sections using markdown"""
+
+    api_key = os.environ.get("GEMINI_API_KEY") or INTEGRATION_SETTINGS.get("llm_api_key")
+    if not api_key:
+        return _chat_fallback(request.message, scan_context)
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
+                json={
+                    "contents": [
+                        {"role": "user", "parts": [{"text": system_prompt}]},
+                        {"role": "model", "parts": [{"text": "I'm ready to analyze. What would you like to know?"}]},
+                        {"role": "user", "parts": [{"text": request.message}]},
+                    ],
+                    "generationConfig": {"temperature": 0.4, "maxOutputTokens": 2048},
+                },
+                headers={"Content-Type": "application/json"},
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                content = data["candidates"][0]["content"]["parts"][0]["text"]
+                return {"response": content, "source": "gemini"}
+            else:
+                logger.error(f"[CHAT] Gemini error: {resp.status_code}")
+                return _chat_fallback(request.message, scan_context)
+    except Exception as e:
+        logger.error(f"[CHAT] Gemini failed: {e}")
+        return _chat_fallback(request.message, scan_context)
+
+
+def _chat_fallback(message: str, scan_context: str) -> dict:
+    """Rule-based fallback when no LLM API key is available."""
+    msg = message.lower()
+    if any(w in msg for w in ["analyze", "summary", "finding", "critical"]):
+        lines = [l for l in scan_context.split("\n") if l.strip()][:15]
+        return {"response": f"**Scan Analysis Summary**\n\n" + "\n".join(lines) +
+            "\n\n**Key Risks:**\n- RSA-2048 endpoints vulnerable to Shor's Algorithm (CRQC 2031-2035)\n"
+            "- TLS 1.2 lacks PQC cipher suite support\n- HNDL window open for long-lived data\n\n"
+            "**Actions:**\n1. Immediate: Disable deprecated features, upgrade TLS 1.0/1.1\n"
+            "2. Short-term: Migrate to TLS 1.3 + ECDSA P-384\n"
+            "3. Medium-term: Deploy hybrid PQC (ML-KEM + X25519)\n\n"
+            "*Set GEMINI_API_KEY for detailed AI analysis.*", "source": "fallback"}
+    elif any(w in msg for w in ["rsa", "vulnerable", "quantum", "shor"]):
+        return {"response": "**Why RSA-2048 is Quantum-Vulnerable**\n\n"
+            "RSA-2048 relies on factoring difficulty.\n\n"
+            "- **Classical:** ~300 trillion years\n- **Quantum (Shor's):** ~8 hours\n\n"
+            "**NIST IR 8547:** RSA-2048 deprecated 2030, disallowed 2035.\n\n"
+            "**Recommendation:** Migrate to ML-KEM (FIPS 203) + ML-DSA (FIPS 204).", "source": "fallback"}
+    elif any(w in msg for w in ["hndl", "harvest", "decrypt"]):
+        return {"response": "**HNDL Attack (Harvest Now, Decrypt Later)**\n\n"
+            "Nation-states store encrypted traffic TODAY, decrypt when quantum arrives.\n\n"
+            "**Banking Data at Risk:**\n- KYC Documents (20yr shelf): 2026-2055\n"
+            "- Loan Agreements (30yr): 2026-2065\n- Transaction Records (7yr): 2026-2042\n\n"
+            "**Mosca's Inequality:** X + Y > Z means your data is ALREADY at risk.\n"
+            "Begin PQC migration immediately.", "source": "fallback"}
+    elif any(w in msg for w in ["rbi", "regulation", "compliance", "nist"]):
+        return {"response": "**Regulatory Requirements**\n\n"
+            "1. **RBI Master Directions (2024):** Crypto inventory + vendor assessment required\n"
+            "2. **India NQM (Feb 2026):** PQC pilot by Q4 2026, CBOM to CERT-In\n"
+            "3. **NIST IR 8547:** RSA-2048 deprecated 2030, disallowed 2035\n"
+            "4. **PCI DSS 4.0:** Strong crypto for cardholder data\n\n"
+            "Banks scoring below 60 QMS face regulatory non-compliance risk.", "source": "fallback"}
+    elif any(w in msg for w in ["executive", "board", "report", "brief"]):
+        return {"response": "**Executive Brief**\n\n"
+            "Your digital infrastructure faces quantum computing threats. Key endpoints use encryption "
+            "breakable by 2031-2035.\n\n**Impact:** Hundreds of crores in potential losses\n"
+            "**Regulatory Risk:** Non-compliance with RBI + NIST IR 8547\n"
+            "**Timeline:** Adversaries harvesting data NOW\n\n"
+            "**Recommendation:** Approve quantum migration program within 18 months. "
+            "Use the Download Report button for a full PDF.", "source": "fallback"}
+    else:
+        return {"response": "I'm the **CryptoPulse Quantum Threat Assistant**. I can help with:\n\n"
+            "- **\"Analyze findings\"** — Scan result summary\n"
+            "- **\"Why is RSA vulnerable?\"** — Quantum threats explained\n"
+            "- **\"Explain HNDL attack\"** — Harvest Now, Decrypt Later\n"
+            "- **\"RBI compliance\"** — Regulatory requirements\n"
+            "- **\"Executive brief\"** — Board-ready summary\n\n"
+            "Ask me anything about your scan results or quantum security!", "source": "fallback"}
+
+
+# ============================================================================
+# PQC READINESS CERTIFICATE
+# ============================================================================
+
+@app.get("/api/scan/{scan_id}/pqc-certificate")
+async def get_pqc_certificate(scan_id: str):
+    """Generate a formal PQC Readiness Certificate PDF."""
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    scan_entry = SCAN_STORE[scan_id]
+    if scan_entry["status"] != "completed" or not scan_entry.get("results"):
+        raise HTTPException(status_code=400, detail="Scan not completed yet")
+
+    results = scan_entry["results"]
+    from scanner.pdf_generator import generate_pqc_certificate
+    try:
+        pdf_bytes = generate_pqc_certificate(scan_id, results)
+    except Exception as e:
+        logger.error(f"PQC certificate generation failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+    domain = results.get("domain", "scan")
+    filename = f"pqc_certificate_{domain}_{scan_id[:8]}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Content-Length": str(len(pdf_bytes))},
+    )
+
+
+# ============================================================================
+# BULK DOMAIN SCANNING
+# ============================================================================
+
+BULK_SCAN_STORE: Dict[str, Dict] = {}
+
+
+class BulkScanRequest(BaseModel):
+    domains: list
+    email: Optional[str] = None
+
+
+@app.post("/api/scan/bulk")
+async def start_bulk_scan(request: BulkScanRequest, req: Request):
+    """Start scanning multiple domains. Max 5 per request."""
+    if len(request.domains) > 5:
+        raise HTTPException(status_code=400, detail="Maximum 5 domains per bulk scan")
+    if len(request.domains) < 1:
+        raise HTTPException(status_code=400, detail="At least 1 domain required")
+
+    validated = []
+    for d in request.domains:
+        try:
+            clean = validate_domain(d.strip())
+            validated.append(clean)
+        except Exception:
+            raise HTTPException(status_code=400, detail=f"Invalid domain: {d}")
+
+    bulk_id = f"BULK-{hashlib.sha256(f'{validated}-{time.time()}'.encode()).hexdigest()[:8].upper()}"
+    scans = {}
+    for domain in validated:
+        sid = generate_scan_id(domain)
+        SCAN_STORE[sid] = {
+            "scanId": sid, "domain": domain, "status": "pending",
+            "progress": 0, "startTime": datetime.now(timezone.utc).isoformat(),
+        }
+        scans[domain] = {"scanId": sid, "status": "pending", "progress": 0}
+
+    BULK_SCAN_STORE[bulk_id] = {
+        "bulkScanId": bulk_id, "domains": validated, "scans": scans,
+        "startTime": datetime.now(timezone.utc).isoformat(), "status": "scanning",
+    }
+
+    async def _run_bulk():
+        for domain, info in BULK_SCAN_STORE[bulk_id]["scans"].items():
+            sid = info["scanId"]
+            info["status"] = "scanning"
+            try:
+                async for _ in real_scan_pipeline(sid, domain):
+                    pass
+                info["status"] = "completed"
+                info["progress"] = 100
+                if sid in SCAN_STORE and SCAN_STORE[sid].get("results"):
+                    info["bankQms"] = SCAN_STORE[sid]["results"].get("bankQms")
+                    info["tier"] = SCAN_STORE[sid]["results"].get("tier")
+            except Exception as e:
+                info["status"] = "failed"
+                info["error"] = str(e)
+                logger.error(f"[BULK] Scan failed for {domain}: {e}")
+        BULK_SCAN_STORE[bulk_id]["status"] = "completed"
+
+    asyncio.create_task(_run_bulk())
+    return {"bulkScanId": bulk_id, "domains": validated, "scans": scans, "status": "scanning"}
+
+
+@app.get("/api/scan/bulk/{bulk_scan_id}")
+async def get_bulk_scan_status(bulk_scan_id: str):
+    """Get status of a bulk scan."""
+    if bulk_scan_id not in BULK_SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Bulk scan not found")
+    bulk = BULK_SCAN_STORE[bulk_scan_id]
+    completed = sum(1 for s in bulk["scans"].values() if s["status"] == "completed")
+    return {**bulk, "completedCount": completed, "totalCount": len(bulk["scans"]),
+            "progress": round(completed / max(len(bulk["scans"]), 1) * 100)}
+
+
+# ============================================================================
 # MAIN
 # ============================================================================
 
