@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, Loader, CheckCircle2, Share2, AlertTriangle, Search, Globe, Lock, Network, Shield, BarChart3 } from 'lucide-react';
 
@@ -19,9 +19,6 @@ export default function Scanning() {
     const [scanComplete, setScanComplete] = useState(false);
     const [error, setError] = useState(null);
     const terminalRef = useRef(null);
-
-    // Animated statistics counters
-    const [stats, setStats] = useState({ endpoints: 0, handshakes: 0, ciphers: 0 });
 
     // Pipeline phases config
     const pipelinePhases = [
@@ -49,13 +46,12 @@ export default function Scanning() {
         return 'discovery';
     };
 
-    // Parse step text for stats updates
-    useEffect(() => {
+    // Derive stats from scan progress (useMemo to avoid cascading renders)
+    const stats = useMemo(() => {
         const allSteps = [...completedSteps, ...(currentStep ? [currentStep] : [])];
         let endpoints = 0, handshakes = 0, ciphers = 0;
         allSteps.forEach(step => {
             const text = (step.text || '').toLowerCase();
-            // Try to extract numbers from step text
             const nums = text.match(/(\d+)/g);
             if (nums) {
                 const n = parseInt(nums[0], 10);
@@ -70,11 +66,10 @@ export default function Scanning() {
                 }
             }
         });
-        // Fallback: derive from progress if no numbers found
         if (endpoints === 0 && progress > 10) endpoints = Math.floor(progress * 0.4);
         if (handshakes === 0 && progress > 40) handshakes = Math.floor((progress - 40) * 0.3);
         if (ciphers === 0 && progress > 50) ciphers = Math.floor((progress - 50) * 0.25);
-        setStats({ endpoints, handshakes, ciphers });
+        return { endpoints, handshakes, ciphers };
     }, [completedSteps, currentStep, progress]);
 
     useEffect(() => {
