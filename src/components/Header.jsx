@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import LanguageToggle from './LanguageToggle';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
-import { Settings, Users, Building2, LayoutDashboard } from 'lucide-react';
+import { Settings, Users, Building2, LayoutDashboard, Shield } from 'lucide-react';
 
 export default function Header() {
     const location = useLocation();
@@ -91,8 +91,16 @@ export default function Header() {
                         <Link to="/methodology" style={navLinkStyle('/methodology')}>
                             How It Works
                         </Link>
-                        <Link 
-                            to="/enterprise" 
+                        <Link to="/threat-intelligence" style={{
+                            ...navLinkStyle('/threat-intelligence'),
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem'
+                        }}>
+                            <Shield size={15} /> Threat Intel
+                        </Link>
+                        <Link
+                            to="/enterprise"
                             style={{ 
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -143,6 +151,14 @@ export default function Header() {
                         </Link>
                         <Link to="/methodology" style={navLinkStyle('/methodology')}>
                             Methodology
+                        </Link>
+                        <Link to="/threat-intelligence" style={{
+                            ...navLinkStyle('/threat-intelligence'),
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem'
+                        }}>
+                            <Shield size={15} /> Threat Intel
                         </Link>
                         <Link to="/settings" style={{
                             ...navLinkStyle('/settings'),

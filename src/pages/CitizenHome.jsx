@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { fetchTierConfig, getTierFromQms, getTierDisplay } from '../tierConfig';
 import { getBankLogoPath } from '../lib/bankLogos';
 import { ChevronDown, Building2, ArrowRight, AlertTriangle, ShieldAlert, BarChart3, Zap } from 'lucide-react';

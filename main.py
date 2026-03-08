@@ -3723,6 +3723,264 @@ async def get_root_cause_analysis(scan_id: str):
 
 
 # ============================================================================
+# SBOM + CBOM CORRELATION ENGINE — Software BOM ↔ Crypto BOM Mapping
+# ============================================================================
+
+CRYPTO_LIBRARY_RISK = {
+    "openssl/1.0": {"risk": "critical", "pqc_support": False, "reason": "EOL, no PQC, known vulnerabilities", "upgrade": "OpenSSL 3.5+"},
+    "openssl/1.1": {"risk": "critical", "pqc_support": False, "reason": "EOL Sep 2023, no PQC support", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.0": {"risk": "high", "pqc_support": False, "reason": "No native PQC, requires OQS provider", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.1": {"risk": "high", "pqc_support": False, "reason": "No native PQC", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.2": {"risk": "medium", "pqc_support": False, "reason": "Partial PQC via provider", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.3": {"risk": "medium", "pqc_support": False, "reason": "Improved but no native ML-KEM", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.4": {"risk": "low", "pqc_support": True, "reason": "ML-KEM support added", "upgrade": "OpenSSL 3.5+ recommended"},
+    "openssl/3.5": {"risk": "minimal", "pqc_support": True, "reason": "Native ML-KEM, ML-DSA support", "upgrade": "Current"},
+    "nginx": {"risk": "depends", "pqc_support": False, "reason": "Inherits from linked OpenSSL version", "upgrade": "Rebuild with OpenSSL 3.5+"},
+    "apache": {"risk": "depends", "pqc_support": False, "reason": "Inherits from mod_ssl/OpenSSL version", "upgrade": "Rebuild with OpenSSL 3.5+"},
+    "java/8": {"risk": "critical", "pqc_support": False, "reason": "TLS 1.2 max, no PQC", "upgrade": "Java 21+"},
+    "java/11": {"risk": "high", "pqc_support": False, "reason": "TLS 1.3 support but no PQC", "upgrade": "Java 21+"},
+    "java/17": {"risk": "medium", "pqc_support": False, "reason": "Good TLS but no native PQC", "upgrade": "Java 21+"},
+    "java/21": {"risk": "low", "pqc_support": True, "reason": "ML-KEM support via JCE", "upgrade": "Current"},
+    "bouncycastle": {"risk": "medium", "pqc_support": True, "reason": "PQC support since 1.78", "upgrade": "Latest version"},
+    "gnutls": {"risk": "high", "pqc_support": False, "reason": "Limited PQC support", "upgrade": "GnuTLS 3.8+"},
+    "node.js": {"risk": "depends", "pqc_support": False, "reason": "Inherits from linked OpenSSL", "upgrade": "Node 22+ with OpenSSL 3.5"},
+}
+
+# Estimation matrix: migration effort hours by risk level
+_MIGRATION_EFFORT = {
+    "critical": {"effort": "high", "hours": 80},
+    "high": {"effort": "medium", "hours": 40},
+    "medium": {"effort": "medium", "hours": 24},
+    "low": {"effort": "low", "hours": 8},
+    "minimal": {"effort": "minimal", "hours": 2},
+    "depends": {"effort": "medium", "hours": 32},
+}
+
+
+def _infer_software_stack(results: dict) -> list[dict]:
+    """
+    Infer the software stack from TLS handshake behaviour, cipher suites,
+    key algorithms, and other scan artefacts.  Returns a list of detected
+    component dicts.
+    """
+    components: list[dict] = []
+    tls_version = results.get("tlsVersion", "")
+    cipher_suite = results.get("cipherSuite", "")
+    key_info = results.get("keyInfo", {})
+    key_algo = key_info.get("algorithm", "")
+    key_size = key_info.get("size", "")
+    tls_pcts = results.get("tlsVersions", {})
+    key_pcts = results.get("keyAlgorithms", {})
+    deprecated = results.get("deprecatedFeatures", [])
+
+    detected_algos: list[str] = []
+    if key_algo and key_size:
+        detected_algos.append(f"{key_algo}-{key_size}")
+    if cipher_suite and cipher_suite != "Unknown":
+        detected_algos.append(cipher_suite)
+    # Add key-algo family names from percentages
+    if key_pcts.get("rsa2048", 0) > 0:
+        detected_algos.append("RSA-2048")
+    if key_pcts.get("rsa4096", 0) > 0:
+        detected_algos.append("RSA-4096")
+    if key_pcts.get("ecdsaP256", 0) > 0:
+        detected_algos.append("ECDSA-P256")
+    if key_pcts.get("ecdsaP384", 0) > 0:
+        detected_algos.append("ECDSA-P384")
+    detected_algos = list(dict.fromkeys(detected_algos))  # dedupe, preserve order
+
+    # --- OpenSSL version inference ---
+    openssl_key = None
+    detection_hints: list[str] = []
+
+    has_tls13 = tls_pcts.get("tls13", 0) > 0 or "1.3" in tls_version
+    has_tls12_only = tls_pcts.get("tls13", 0) == 0 and tls_pcts.get("tls12", 0) > 0
+    has_legacy_tls = (tls_pcts.get("tls11", 0) + tls_pcts.get("tls10", 0)) > 0
+    has_chacha = "CHACHA20" in cipher_suite.upper()
+    has_ecdsa = key_pcts.get("ecdsaP256", 0) + key_pcts.get("ecdsaP384", 0) > 0
+
+    if has_legacy_tls and not has_tls13:
+        openssl_key = "openssl/1.0"
+        detection_hints.append("Legacy TLS 1.0/1.1 active, no TLS 1.3")
+    elif has_tls12_only and not has_tls13 and not has_chacha:
+        openssl_key = "openssl/1.1"
+        detection_hints.append("TLS 1.2 only, no ChaCha20 preference — likely OpenSSL 1.1.x")
+    elif has_tls12_only and not has_tls13 and has_chacha:
+        openssl_key = "openssl/1.1"
+        detection_hints.append("TLS 1.2 with ChaCha20 but no TLS 1.3 — likely OpenSSL 1.1.1")
+    elif has_tls13 and not has_ecdsa:
+        openssl_key = "openssl/3.0"
+        detection_hints.append("TLS 1.3 with RSA-only certs — likely OpenSSL 3.0.x")
+    elif has_tls13 and has_ecdsa:
+        openssl_key = "openssl/3.0"
+        detection_hints.append("TLS 1.3 with ECDSA — OpenSSL 3.x family")
+    else:
+        openssl_key = "openssl/3.0"
+        detection_hints.append("TLS handshake behaviour consistent with OpenSSL 3.x")
+
+    # Refine: check for deprecated features that hint at older versions
+    deprecated_lower = [d.lower() for d in deprecated]
+    if any("rc4" in d or "des" in d or "md5" in d for d in deprecated_lower):
+        if openssl_key in ("openssl/3.0", "openssl/3.1"):
+            openssl_key = "openssl/1.1"
+            detection_hints.append("Deprecated ciphers (RC4/DES/MD5) suggest older OpenSSL")
+
+    lib = CRYPTO_LIBRARY_RISK.get(openssl_key, {})
+    effort = _MIGRATION_EFFORT.get(lib.get("risk", "medium"), _MIGRATION_EFFORT["medium"])
+    components.append({
+        "software": openssl_key.replace("/", " ").title().replace("Openssl", "OpenSSL"),
+        "library_key": openssl_key,
+        "detected_via": "TLS handshake behaviour / cipher suite analysis",
+        "detection_hints": detection_hints,
+        "crypto_algorithms": detected_algos,
+        "quantum_risk": lib.get("risk", "unknown"),
+        "pqc_support": lib.get("pqc_support", False),
+        "reason": lib.get("reason", ""),
+        "upgrade_path": lib.get("upgrade", ""),
+        "migration_effort": effort["effort"],
+        "estimated_hours": effort["hours"],
+    })
+
+    # --- Java runtime inference ---
+    # If cipher suite names use Java-style naming (TLS_) or GCM predominates
+    # with RSA, it could indicate a Java backend
+    java_hints: list[str] = []
+    if cipher_suite.startswith("TLS_") and "WITH" in cipher_suite.upper():
+        java_hints.append("JSSE-style cipher suite naming detected")
+    if key_pcts.get("rsa2048", 0) > 60 and has_tls12_only:
+        java_hints.append("Heavy RSA-2048 usage with TLS 1.2 — common in Java 8/11 stacks")
+
+    if java_hints:
+        java_key = "java/11" if has_tls12_only else "java/17"
+        if has_legacy_tls:
+            java_key = "java/8"
+        jlib = CRYPTO_LIBRARY_RISK[java_key]
+        jeffort = _MIGRATION_EFFORT.get(jlib["risk"], _MIGRATION_EFFORT["medium"])
+        components.append({
+            "software": java_key.replace("/", " ").title(),
+            "library_key": java_key,
+            "detected_via": "Cipher suite naming convention / TLS behaviour",
+            "detection_hints": java_hints,
+            "crypto_algorithms": detected_algos,
+            "quantum_risk": jlib["risk"],
+            "pqc_support": jlib["pqc_support"],
+            "reason": jlib["reason"],
+            "upgrade_path": jlib["upgrade"],
+            "migration_effort": jeffort["effort"],
+            "estimated_hours": jeffort["hours"],
+        })
+
+    # --- Web server inference from vendors / domain patterns ---
+    vendors = results.get("vendors", [])
+    vendor_domains = [v.get("name", "").lower() for v in vendors]
+    if any("cloudflare" in d for d in vendor_domains):
+        components.append({
+            "software": "Cloudflare CDN (reverse proxy)",
+            "library_key": "nginx",
+            "detected_via": "Vendor ecosystem — Cloudflare detected in CNAME chain",
+            "detection_hints": ["Cloudflare uses Nginx/BoringSSL internally"],
+            "crypto_algorithms": detected_algos,
+            "quantum_risk": "low",
+            "pqc_support": True,
+            "reason": "Cloudflare supports X25519Kyber768 hybrid PQC since 2023",
+            "upgrade_path": "Already PQC-capable via Cloudflare edge",
+            "migration_effort": "minimal",
+            "estimated_hours": 2,
+        })
+    if any("akamai" in d for d in vendor_domains):
+        components.append({
+            "software": "Akamai CDN (reverse proxy)",
+            "library_key": "nginx",
+            "detected_via": "Vendor ecosystem — Akamai detected in CNAME chain",
+            "detection_hints": ["Akamai edge servers detected"],
+            "crypto_algorithms": detected_algos,
+            "quantum_risk": "medium",
+            "pqc_support": False,
+            "reason": "Akamai PQC support in preview; not generally available",
+            "upgrade_path": "Enable PQC via Akamai property configuration",
+            "migration_effort": "low",
+            "estimated_hours": 8,
+        })
+
+    return components
+
+
+@app.get("/api/scan/{scan_id}/sbom-cbom-correlation")
+async def get_sbom_cbom_correlation(scan_id: str):
+    """
+    Software BOM ↔ Crypto BOM correlation.
+    Maps which software components introduce quantum-vulnerable cryptography
+    by cross-referencing TLS scan data with known crypto library risk profiles.
+    """
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    entry = SCAN_STORE[scan_id]
+    if entry["status"] != "completed" or not entry.get("results"):
+        raise HTTPException(status_code=400, detail="Scan not completed yet")
+
+    results = entry["results"]
+    domain = results.get("domain", "unknown")
+
+    # --- Infer software components and correlate with CBOM ---
+    correlations = _infer_software_stack(results)
+
+    # --- Build summary ---
+    total = len(correlations)
+    critical_count = sum(1 for c in correlations if c["quantum_risk"] == "critical")
+    high_count = sum(1 for c in correlations if c["quantum_risk"] == "high")
+    pqc_ready = sum(1 for c in correlations if c.get("pqc_support"))
+
+    risk_order = {"critical": 4, "high": 3, "medium": 2, "low": 1, "minimal": 0, "depends": 2, "unknown": 2}
+    worst_risk = max((c["quantum_risk"] for c in correlations), key=lambda r: risk_order.get(r, 2), default="unknown")
+
+    # Overall supply-chain risk based on worst component
+    if critical_count > 0:
+        overall_risk = "critical"
+    elif high_count > 0:
+        overall_risk = "high"
+    elif worst_risk in ("medium", "depends"):
+        overall_risk = "medium"
+    else:
+        overall_risk = "low"
+
+    summary = {
+        "total_components": total,
+        "critical_components": critical_count,
+        "high_risk_components": high_count,
+        "pqc_ready_components": pqc_ready,
+        "overall_supply_chain_risk": overall_risk,
+    }
+
+    # --- Generate actionable recommendations ---
+    recommendations: list[str] = []
+    seen: set[str] = set()
+
+    for c in correlations:
+        upgrade = c.get("upgrade_path", "")
+        risk = c.get("quantum_risk", "")
+        sw = c.get("software", "")
+
+        if risk in ("critical", "high") and upgrade and upgrade not in seen:
+            recommendations.append(f"Upgrade {sw} — {upgrade} for PQC support")
+            seen.add(upgrade)
+
+    # Always-relevant supply-chain recommendations
+    recommendations.append("Verify all upstream dependencies use quantum-safe libraries")
+    recommendations.append("Mandate CycloneDX 1.5 CBOM from critical third-party vendors")
+    if not any(c.get("pqc_support") for c in correlations):
+        recommendations.append("No PQC-ready components detected — prioritise ML-KEM / ML-DSA migration")
+    recommendations.append("Establish continuous SBOM-CBOM monitoring in CI/CD pipeline")
+
+    return {
+        "scan_id": scan_id,
+        "domain": domain,
+        "correlations": correlations,
+        "summary": summary,
+        "supply_chain_recommendations": recommendations,
+    }
+
+
+# ============================================================================
 # QUANTUM ATTACK SIMULATION ENGINE
 # ============================================================================
 

@@ -22,20 +22,99 @@ from datetime import datetime, timezone
 
 logger = logging.getLogger("cryptopulse.vpn")
 
-# VPN hostname patterns banks typically use
+# VPN hostname patterns banks typically use — expanded for Indian banking sector
 VPN_HOSTNAME_PATTERNS = [
-    "vpn", "remotevpn", "anyconnect", "gateway", "ssl-vpn",
-    "sslvpn", "partner-vpn", "remote", "globalprotect", "gp",
-    "ra-vpn", "ravpn", "ipsec", "tunnel", "connect",
+    # Standard VPN prefixes
+    "vpn", "remotevpn", "sslvpn", "globalprotect", "anyconnect",
+    "remote", "ra", "access", "gateway", "gw",
+    # Product-specific prefixes
+    "citrix", "netscaler", "pulse", "f5",
+    # Additional common patterns
+    "ras", "ssl", "tunnel", "connect", "gp",
+    "ra-vpn", "ravpn", "ssl-vpn", "partner-vpn",
+    "ipsec",
+    # Banking / financial network gateways
     "swift-gw", "swiftnet", "alliance-gateway",
     "npci-connect", "settlement-gw",
+    # Fortinet patterns
+    "fortigate", "fortivpn",
 ]
 
-# SSL-VPN ports to check
-SSL_VPN_PORTS = [443, 4443, 10443, 8443, 1194]
+# PNB-specific VPN hostnames to probe directly
+PNB_SPECIFIC_HOSTNAMES = [
+    "vpn.pnb.co.in", "remote.pnb.co.in", "sslvpn.pnb.co.in",
+    "globalprotect.pnb.co.in", "anyconnect.pnb.co.in",
+    "gateway.pnb.co.in", "ra.pnb.co.in", "access.pnb.co.in",
+    "citrix.pnb.co.in", "netscaler.pnb.co.in", "pulse.pnb.co.in",
+    "f5.pnb.co.in", "ras.pnb.co.in", "tunnel.pnb.co.in",
+    "connect.pnb.co.in", "gw.pnb.co.in",
+]
+
+# SSL-VPN ports to check — expanded for banking VPN products
+SSL_VPN_PORTS = [
+    443,    # Standard HTTPS / SSL-VPN
+    4443,   # Cisco AnyConnect alternate
+    8443,   # Palo Alto GlobalProtect / generic alt-HTTPS
+    10443,  # Fortinet SSL-VPN
+    1194,   # OpenVPN
+    8888,   # Citrix Gateway
+    9443,   # Citrix Gateway alternate
+    444,    # Pulse Secure / Ivanti Connect Secure
+    10000,  # Fortinet admin / SSL-VPN
+]
 
 # IKE ports
 IKE_PORTS = [500, 4500]
+
+# ── VPN product fingerprinting patterns ──
+# Maps URL path fragments and HTTP response signatures to VPN products.
+# Each entry: (product_name, [(method, path, response_pattern), ...])
+VPN_FINGERPRINT_PATHS = [
+    {
+        "product": "Cisco AnyConnect",
+        "paths": ["/+CSCOE+/logon.html", "/+CSCOT+/oem-customization"],
+        "response_markers": ["+CSCOE+", "+CSCOT+", "webvpn", "AnyConnect"],
+    },
+    {
+        "product": "Palo Alto GlobalProtect",
+        "paths": ["/global-protect/login.esp", "/ssl-vpn/hipreport.esp"],
+        "response_markers": ["GlobalProtect", "global-protect", "ssl-vpn", "PanOS"],
+    },
+    {
+        "product": "Fortinet FortiGate",
+        "paths": ["/remote/login", "/remote/info"],
+        "response_markers": ["FortiGate", "fortinet", "/remote/login", "fortitoken"],
+    },
+    {
+        "product": "Pulse Secure / Ivanti",
+        "paths": ["/dana-na/auth/url_default/welcome.cgi", "/dana/"],
+        "response_markers": ["dana-na", "dana/", "Pulse Secure", "Ivanti"],
+    },
+    {
+        "product": "Citrix NetScaler Gateway",
+        "paths": ["/vpn/index.html", "/cgi/login"],
+        "response_markers": ["Citrix", "NetScaler", "nsc_", "NSC_"],
+    },
+    {
+        "product": "F5 BIG-IP APM",
+        "paths": ["/my.policy", "/tmui/login.jsp"],
+        "response_markers": ["F5", "BIG-IP", "my.policy", "tmui"],
+    },
+]
+
+# DH groups and their quantum-risk classification
+DH_GROUP_QUANTUM_RISK = {
+    1:  {"bits": 768,  "type": "MODP",  "quantum_vulnerable": True,  "classical_risk": "CRITICAL", "note": "DH-768 — classically broken NOW"},
+    2:  {"bits": 1024, "type": "MODP",  "quantum_vulnerable": True,  "classical_risk": "CRITICAL", "note": "DH-1024 — classically weak, quantum trivial"},
+    5:  {"bits": 1536, "type": "MODP",  "quantum_vulnerable": True,  "classical_risk": "WEAK",     "note": "DH-1536 — below NIST minimum"},
+    14: {"bits": 2048, "type": "MODP",  "quantum_vulnerable": True,  "classical_risk": "SAFE",     "note": "DH-2048 — classically OK, quantum-vulnerable via Shor's"},
+    15: {"bits": 3072, "type": "MODP",  "quantum_vulnerable": True,  "classical_risk": "SAFE",     "note": "DH-3072 — classically strong, still quantum-vulnerable"},
+    16: {"bits": 4096, "type": "MODP",  "quantum_vulnerable": True,  "classical_risk": "SAFE",     "note": "DH-4096 — classically strong, still quantum-vulnerable"},
+    19: {"bits": 256,  "type": "ECP",   "quantum_vulnerable": True,  "classical_risk": "SAFE",     "note": "ECP-256 — Shor's breaks all ECC"},
+    20: {"bits": 384,  "type": "ECP",   "quantum_vulnerable": True,  "classical_risk": "SAFE",     "note": "ECP-384 — current best practice, quantum-vulnerable"},
+    21: {"bits": 521,  "type": "ECP",   "quantum_vulnerable": True,  "classical_risk": "SAFE",     "note": "ECP-521 — strongest ECC, still quantum-vulnerable"},
+    31: {"bits": 256,  "type": "Curve", "quantum_vulnerable": True,  "classical_risk": "SAFE",     "note": "Curve25519 — modern, quantum-vulnerable"},
+}
 
 
 async def discover_vpn_endpoints(domain: str, subdomains: Set[str],
@@ -66,7 +145,8 @@ async def discover_vpn_endpoints(domain: str, subdomains: Set[str],
     base_domain = domain.split(".")
     if len(base_domain) >= 2:
         loop = asyncio.get_event_loop()
-        for pattern in VPN_HOSTNAME_PATTERNS[:10]:
+        # Probe all patterns (not just first 10) for thorough discovery
+        for pattern in VPN_HOSTNAME_PATTERNS:
             candidate = f"{pattern}.{domain}"
             if candidate not in seen_hosts:
                 try:
@@ -76,6 +156,23 @@ async def discover_vpn_endpoints(domain: str, subdomains: Set[str],
                         "hostname": candidate,
                         "discovery_method": "dns_bruteforce",
                         "pattern_matched": pattern,
+                        "type": "unknown",
+                    })
+                except socket.gaierror:
+                    pass
+
+    # Method 2b: Probe PNB-specific hostnames if scanning a PNB domain
+    if "pnb" in domain.lower():
+        loop = asyncio.get_event_loop()
+        for candidate in PNB_SPECIFIC_HOSTNAMES:
+            if candidate not in seen_hosts:
+                try:
+                    await loop.run_in_executor(None, socket.gethostbyname, candidate)
+                    seen_hosts.add(candidate)
+                    vpn_endpoints.append({
+                        "hostname": candidate,
+                        "discovery_method": "pnb_specific",
+                        "pattern_matched": candidate.split(".")[0],
                         "type": "unknown",
                     })
                 except socket.gaierror:
@@ -221,24 +318,52 @@ def _ssl_vpn_check(hostname: str, port: int) -> Optional[Dict]:
                     "port": port,
                 }
 
-                # Try to identify VPN product from HTTP response
+                # Try to identify VPN product via deep fingerprinting
+                product_identified = False
                 try:
-                    ssock.send(b"GET / HTTP/1.1\r\nHost: " + hostname.encode() + b"\r\n\r\n")
-                    response = ssock.recv(4096).decode("utf-8", errors="ignore")
-                    if "GlobalProtect" in response:
-                        result["product"] = "Palo Alto GlobalProtect"
-                    elif "AnyConnect" in response or "webvpn" in response:
-                        result["product"] = "Cisco AnyConnect"
-                    elif "FortiGate" in response or "fortinet" in response.lower():
-                        result["product"] = "Fortinet FortiGate"
-                    elif "Citrix" in response or "NetScaler" in response:
-                        result["product"] = "Citrix Gateway"
-                    elif "F5" in response or "BIG-IP" in response:
-                        result["product"] = "F5 BIG-IP APM"
-                    else:
+                    # Phase 1: Probe known VPN-specific URL paths
+                    for fp in VPN_FINGERPRINT_PATHS:
+                        if product_identified:
+                            break
+                        for path in fp["paths"]:
+                            try:
+                                req = (f"GET {path} HTTP/1.1\r\n"
+                                       f"Host: {hostname}\r\n"
+                                       f"User-Agent: CryptoPulse-Scanner/2.0\r\n"
+                                       f"Connection: close\r\n\r\n").encode()
+                                ssock.send(req)
+                                response = ssock.recv(8192).decode("utf-8", errors="ignore")
+                                for marker in fp["response_markers"]:
+                                    if marker in response:
+                                        result["product"] = fp["product"]
+                                        result["fingerprint_path"] = path
+                                        result["fingerprint_marker"] = marker
+                                        product_identified = True
+                                        break
+                                if product_identified:
+                                    break
+                            except Exception:
+                                continue
+
+                    # Phase 2: Fallback — generic GET / with broad signature matching
+                    if not product_identified:
+                        ssock.send(b"GET / HTTP/1.1\r\nHost: " + hostname.encode() + b"\r\n\r\n")
+                        response = ssock.recv(4096).decode("utf-8", errors="ignore")
+                        for fp in VPN_FINGERPRINT_PATHS:
+                            for marker in fp["response_markers"]:
+                                if marker in response:
+                                    result["product"] = fp["product"]
+                                    result["fingerprint_marker"] = marker
+                                    product_identified = True
+                                    break
+                            if product_identified:
+                                break
+
+                    if not product_identified:
                         result["product"] = "Unknown SSL-VPN"
                 except Exception:
-                    result["product"] = "SSL-VPN (banner unavailable)"
+                    if not product_identified:
+                        result["product"] = "SSL-VPN (banner unavailable)"
 
                 # Extract certificate info
                 if cert_der:

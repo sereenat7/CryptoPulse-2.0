@@ -26,6 +26,18 @@ import Pricing from './pages/Pricing';
 import Methodology from './pages/Methodology';
 import ResponsibleScanning from './pages/ResponsibleScanning';
 import ApiDocs from './pages/ApiDocs';
+import ThreatIntelligence from './pages/ThreatIntelligence';
+
+function NotFound() {
+  return (
+    <div style={{ textAlign: 'center', padding: '6rem 2rem' }}>
+      <div style={{ fontSize: '4rem', fontWeight: 800, color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>404</div>
+      <h2 style={{ color: 'var(--text-primary)', marginBottom: '1rem' }}>Page Not Found</h2>
+      <p style={{ color: 'var(--text-muted)', marginBottom: '2rem' }}>The quantum realm you're looking for doesn't exist.</p>
+      <a href="/" style={{ color: 'var(--accent-cyan)', textDecoration: 'none' }}>Return to CryptoPulse</a>
+    </div>
+  );
+}
 
 export default function App() {
   return (
@@ -62,6 +74,10 @@ export default function App() {
           <Route path="methodology" element={<Methodology />} />
           <Route path="responsible-scanning" element={<ResponsibleScanning />} />
           <Route path="api-docs" element={<ApiDocs />} />
+          <Route path="threat-intelligence" element={<ThreatIntelligence />} />
+
+          {/* 404 CATCH-ALL */}
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </AuthProvider>
