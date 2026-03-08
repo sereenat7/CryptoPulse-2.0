@@ -26,6 +26,8 @@ import {
     MessageSquare,
     Brain,
     Code,
+    Skull,
+    Flag,
 } from 'lucide-react';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import ThreatAssistant from '../components/ThreatAssistant';
@@ -36,6 +38,9 @@ import ComplianceDashboard from '../components/ComplianceDashboard';
 import QuantumRiskPredictor from '../components/QuantumRiskPredictor';
 import CBOMAttestation from '../components/CBOMAttestation';
 import EmergingTechDashboard from '../components/EmergingTechDashboard';
+import ContagionAnalysis from '../components/ContagionAnalysis';
+import HNDLSimulator from '../components/HNDLSimulator';
+import IndiaNQMTracker from '../components/IndiaNQMTracker';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -327,7 +332,10 @@ export default function Results() {
                     { id: 'analyze', label: 'ANALYZE' },
                     { id: 'recommend', label: 'RECOMMEND' },
                     { id: 'predict', label: 'PREDICT' },
+                    { id: 'simulate', label: 'SIMULATE' },
+                    { id: 'contagion', label: 'CONTAGION' },
                     { id: 'comply', label: 'COMPLY' },
+                    { id: 'nqm', label: 'NQM' },
                     { id: 'innovate', label: 'INNOVATE' },
                     { id: 'remediate', label: 'REMEDIATE' },
                     { id: 'certify', label: 'CERTIFY' },
@@ -1207,6 +1215,18 @@ const displayYear = (typeof horizon === 'object'
                 <QuantumRiskPredictor scanData={data} />
             </div>
 
+            {/* ═══════ PHASE: SIMULATE — HNDL Attack Simulation ═══════ */}
+            <PhaseDivider id="phase-simulate" icon={<Skull size={16} color="#ef4444" />} label="Simulate" sublabel="Harvest Now, Decrypt Later attack simulation and Mosca's Inequality analysis" />
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <HNDLSimulator scanData={data} />
+            </div>
+
+            {/* ═══════ PHASE: CONTAGION — Cross-Bank Systemic Risk ═══════ */}
+            <PhaseDivider id="phase-contagion" icon={<Network size={16} color="#f59e0b" />} label="Contagion" sublabel="Cross-bank quantum contagion analysis and systemic risk assessment" />
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <ContagionAnalysis scanData={data} />
+            </div>
+
             {/* ═══════ PHASE: COMPLY — Regulatory Compliance ═══════ */}
             <PhaseDivider id="phase-comply" icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Comply" sublabel="Regulatory compliance mapping — RBI, NIST, CERT-In, India NQM, PCI DSS" />
 
@@ -1224,6 +1244,12 @@ const displayYear = (typeof horizon === 'object'
             <PhaseDivider id="phase-remediate" icon={<Code size={16} color="var(--accent-cyan)" />} label="Remediate" sublabel="Ready-to-deploy PQC server configurations" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <PQCConfigGenerator scanData={data} />
+            </div>
+
+            {/* ═══════ PHASE: NQM — India National Quantum Mission Compliance ═══════ */}
+            <PhaseDivider id="phase-nqm" icon={<Flag size={16} color="#f59e0b" />} label="NQM Compliance" sublabel="India National Quantum Mission roadmap tracking and CII compliance" />
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <IndiaNQMTracker scanData={data} />
             </div>
 
             {/* ═══════ PHASE: CERTIFY & EXPORT ═══════ */}
