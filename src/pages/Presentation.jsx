@@ -33,7 +33,7 @@ export default function Presentation() {
         } else {
           setError('Presentation data not available');
         }
-      } catch (err) {
+      } catch {
         setError('Could not connect to backend.');
       } finally {
         setLoading(false);

@@ -11,6 +11,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!configured || !supabase) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
       return;
     }
@@ -82,6 +83,7 @@ export function AuthProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
@@ -101,6 +103,7 @@ export function RequireAuth({ children }) {
   }
   if (!user) {
     // Redirect to login
+    // eslint-disable-next-line react-hooks/immutability
     window.location.href = '/login';
     return null;
   }

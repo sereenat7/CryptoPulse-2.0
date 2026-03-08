@@ -45,17 +45,6 @@ const cardStyle = {
     overflow: 'hidden',
 };
 
-// Enhanced card with cyber hover effect - for interactive cards
-const cyberCardStyle = {
-    padding: '1.5rem',
-    background: 'var(--bg-surface)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '16px',
-    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
-    position: 'relative',
-    overflow: 'hidden',
-    cursor: 'pointer',
-};
 const cardHeader = {
     color: 'var(--text-muted)',
     fontSize: '0.7rem',
@@ -173,7 +162,7 @@ export default function Results() {
                 } else {
                     setError(`Failed to load results (status ${response.status})`);
                 }
-            } catch (err) {
+            } catch {
                 setError('Could not connect to the backend server. Make sure it is running on port 8000.');
             } finally {
                 setLoading(false);
@@ -778,7 +767,7 @@ const displayYear = (typeof horizon === 'object'
                                     <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
                                     <Tooltip contentStyle={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px' }} />
                                     <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
-                                        {Object.entries(data.layersSummary).map(([key, val], index) => {
+                                        {Object.entries(data.layersSummary).map(([, val], index) => {
                                             const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
                                             return <Cell key={`cell-${index}`} fill={getTierColor(score)} />;
                                         })}
@@ -1280,7 +1269,7 @@ function IntegrationActions({ scanId, domain, data }) {
             } else {
                 setJiraStatus({ ok: false, msg: result.message || 'Failed' });
             }
-        } catch (err) {
+        } catch {
             setJiraStatus({ ok: false, msg: 'Could not connect to backend' });
         } finally {
             setJiraLoading(false);
@@ -1314,7 +1303,7 @@ function IntegrationActions({ scanId, domain, data }) {
             } else {
                 setSlackStatus({ ok: false, msg: result.message || 'Failed' });
             }
-        } catch (err) {
+        } catch {
             setSlackStatus({ ok: false, msg: 'Could not connect to backend' });
         } finally {
             setSlackLoading(false);
@@ -1344,7 +1333,7 @@ function IntegrationActions({ scanId, domain, data }) {
             } else {
                 setTeamsStatus({ ok: false, msg: result.message || 'Failed' });
             }
-        } catch (err) {
+        } catch {
             setTeamsStatus({ ok: false, msg: 'Could not connect to backend' });
         } finally {
             setTeamsLoading(false);
@@ -1368,7 +1357,7 @@ function IntegrationActions({ scanId, domain, data }) {
             } else {
                 setSiemStatus({ ok: false, msg: result.message || 'Failed' });
             }
-        } catch (err) {
+        } catch {
             setSiemStatus({ ok: false, msg: 'Could not connect to backend' });
         } finally {
             setSiemLoading(false);
@@ -1392,7 +1381,7 @@ function IntegrationActions({ scanId, domain, data }) {
             } else {
                 setEmailStatus({ ok: false, msg: result.message || 'Failed' });
             }
-        } catch (err) {
+        } catch {
             setEmailStatus({ ok: false, msg: 'Could not connect to backend' });
         } finally {
             setEmailLoading(false);

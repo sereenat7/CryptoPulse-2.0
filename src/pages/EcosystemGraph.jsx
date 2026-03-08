@@ -1,6 +1,6 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { fetchTierConfig, getTierFromQms, getTierDisplay, getTierColor, getTierLabel } from '../tierConfig';
+import { fetchTierConfig, getTierColor, getTierLabel } from '../tierConfig';
 import {
   AlertTriangle, ArrowLeft, FileText, Network, Building2, CreditCard, Globe, Wrench, Lock, Radio, Cloud, Settings,
   Download, FileJson, Image as ImageIcon, ShieldAlert
@@ -157,7 +157,7 @@ export default function EcosystemGraph() {
         } else {
           setError('Scan results not found');
         }
-      } catch (err) {
+      } catch {
         setError('Could not connect to backend server.');
       } finally {
         setLoading(false);

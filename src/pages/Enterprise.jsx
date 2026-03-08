@@ -48,7 +48,7 @@ export default function Enterprise() {
         const scanId = `CP-2026-${Date.now().toString(36).toUpperCase()}`;
         navigate(`/scan/${scanId}?domain=${encodeURIComponent(cleanDomain)}`);
       }
-    } catch (_err) {
+    } catch {
       // Fallback if backend is unavailable
       const scanId = `CP-2026-${Date.now().toString(36).toUpperCase()}`;
       navigate(`/scan/${scanId}?domain=${encodeURIComponent(cleanDomain)}`);

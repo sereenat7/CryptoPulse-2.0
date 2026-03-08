@@ -6,7 +6,7 @@ import { Settings, Users, Building2, LayoutDashboard } from 'lucide-react';
 
 export default function Header() {
     const location = useLocation();
-    const { user, signOut, configured } = useAuth();
+    const { user, signOut } = useAuth();
     const { t } = useLanguage();
     
     // Determine if we're in the enterprise/CISO section

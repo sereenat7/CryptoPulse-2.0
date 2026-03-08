@@ -38,7 +38,7 @@ export default function ThreatAssistant({ scanId, scanData }) {
       });
       const data = await resp.json();
       setMessages(prev => [...prev, { role: 'assistant', content: data.response || 'No response received.' }]);
-    } catch (err) {
+    } catch {
       setMessages(prev => [...prev, { role: 'assistant', content: 'Could not connect to the backend. Make sure it is running on port 8000.' }]);
     } finally {
       setLoading(false);

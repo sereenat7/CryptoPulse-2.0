@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { getTierFromQms, getTierDisplay, getTierColor } from '../tierConfig';
 import { getBankLogoPath } from '../lib/bankLogos';
 import {
@@ -20,7 +19,7 @@ export default function Dashboard() {
       try {
         const stored = JSON.parse(localStorage.getItem('cryptopulse_scans') || '[]');
         setScans(stored);
-      } catch { }
+      } catch { /* noop */ }
 
       try {
         const resp = await fetch(`${API_BASE}/api/scan-history`);
@@ -28,7 +27,7 @@ export default function Dashboard() {
           const data = await resp.json();
           setBankHistory(data.banks || []);
         }
-      } catch { }
+      } catch { /* noop */ }
     };
     fetchData();
   }, []);
@@ -44,10 +43,10 @@ export default function Dashboard() {
             const data = await resp.json();
             setBankHistory(data.banks || []);
           }
-        } catch { }
+        } catch { /* noop */ }
         setRescanning(null);
       }, 5000);
-    } catch {
+    } catch { /* ignore */
       setRescanning(null);
     }
   };

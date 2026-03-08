@@ -35,7 +35,7 @@ export default function Reports() {
         if (!resResults.ok && !resCbom.ok) {
           setError('Scan data not found');
         }
-      } catch (_err) {
+      } catch {
         setError('Could not connect to backend server.');
       } finally {
         setLoading(false);

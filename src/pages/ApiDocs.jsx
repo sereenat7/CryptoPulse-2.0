@@ -21,7 +21,7 @@ export default function ApiDocs() {
       try {
         const resp = await fetch(`${API_BASE}/api/docs-info`);
         if (resp.ok) setDocs(await resp.json());
-      } catch {}
+      } catch { /* ignore */ }
       setLoading(false);
     };
     fetchDocs();

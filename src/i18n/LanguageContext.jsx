@@ -14,7 +14,7 @@ export function LanguageProvider({ children }) {
 
   const switchLang = useCallback((newLang) => {
     setLang(newLang);
-    try { localStorage.setItem('cryptplus_lang', newLang); } catch {}
+    try { localStorage.setItem('cryptplus_lang', newLang); } catch { /* ignore */ }
   }, []);
 
   const toggle = useCallback(() => {
@@ -43,6 +43,7 @@ export function LanguageProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useLanguage() {
   const ctx = useContext(LanguageContext);
   if (!ctx) throw new Error('useLanguage must be used within LanguageProvider');

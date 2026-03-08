@@ -29,7 +29,7 @@ export default function Scanning() {
         
         try {
             eventSource = new EventSource(url);
-        } catch (_err) {
+        } catch {
             setTimeout(() => {
                 if (isMounted) setError('Failed to connect to scanning server');
             }, 0);

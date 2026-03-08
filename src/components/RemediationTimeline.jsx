@@ -27,7 +27,7 @@ function buildItems(scanData) {
   const keys = scanData.keyAlgorithms || {};
   const deprecated = scanData.deprecatedFeatures || [];
   const vendors = scanData.vendors || [];
-  const bankQms = scanData.bankQms || 0;
+  const _bankQms = scanData.bankQms || 0;
   const hndl = scanData.hndlStatus;
 
   // Phase 1: Immediate

@@ -36,7 +36,7 @@ export default function Settings() {
             setSettings(prev => ({ ...prev, ...data.settings }));
           }
         }
-      } catch (err) { /* ignore */ }
+      } catch { /* ignore */ }
     };
     fetchSettings();
   }, []);
@@ -56,7 +56,7 @@ export default function Settings() {
       } else {
         setError('Failed to save settings');
       }
-    } catch (err) {
+    } catch {
       setError('Could not connect to backend');
     } finally {
       setSaving(false);

@@ -28,7 +28,7 @@ jobs:
         run: npm ci
 
       - name: Lint
-        run: npm run lint
+        run: npm run lint -- --max-warnings=5
 
       - name: Build
         run: npm run build
@@ -88,17 +88,19 @@ jobs:
           from main import app
           client = TestClient(app, raise_server_exceptions=False)
 
-          # Health check
-          r = client.get('/health')
-          assert r.status_code == 200, f'Health failed: {r.text}'
-          print('✓ GET /health')
+          # Root / health check
+          r = client.get('/')
+          assert r.status_code == 200, f'Root failed: {r.text}'
+          assert r.json().get('version') == '2.0'
+          print('✓ GET / (health)')
 
-          # Banks endpoint
+          # Banks endpoint — returns {banks: [...]}
           r = client.get('/api/banks')
           assert r.status_code == 200, f'Banks failed: {r.text}'
           data = r.json()
-          assert isinstance(data, list) and len(data) > 0, 'No banks returned'
-          print(f'✓ GET /api/banks ({len(data)} banks)')
+          banks = data.get('banks', data) if isinstance(data, dict) else data
+          assert len(banks) > 0, 'No banks returned'
+          print(f'✓ GET /api/banks ({len(banks)} banks)')
 
           # Leaderboard endpoint
           r = client.get('/api/leaderboard')
@@ -106,9 +108,9 @@ jobs:
           print(f'✓ GET /api/leaderboard (status={r.status_code})')
 
           # Scan initiation
-          r = client.post('/api/scan', json={'domain': 'example.com'})
+          r = client.post('/api/scan/start', json={'domain': 'example.com'})
           assert r.status_code in (200, 201, 429), f'Scan init failed: {r.text}'
-          print(f'✓ POST /api/scan (status={r.status_code})')
+          print(f'✓ POST /api/scan/start (status={r.status_code})')
 
           # API docs
           r = client.get('/openapi.json')
