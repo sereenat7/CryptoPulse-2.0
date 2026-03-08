@@ -43,6 +43,10 @@ export default function App() {
   return (
     <AuthProvider>
       <Routes>
+        {/* STANDALONE PRESENTATION (no Layout chrome -- fullscreen deck for hackathon demo) */}
+        <Route path="presentation" element={<Presentation />} />
+        <Route path="presentation/:scanId" element={<Presentation />} />
+
         <Route path="/" element={<Layout />}>
           {/* CITIZEN PORTAL (PUBLIC) */}
           <Route index element={<CitizenHome />} />
@@ -59,7 +63,6 @@ export default function App() {
           <Route path="results/:scanId" element={<Results />} />
           <Route path="ecosystem/:scanId" element={<EcosystemGraph />} />
           <Route path="reports/:scanId" element={<Reports />} />
-          <Route path="presentation/:scanId" element={<Presentation />} />
           <Route path="settings" element={<RequireAuth><Settings /></RequireAuth>} />
 
           {/* DASHBOARD (AUTH REQUIRED) */}
