@@ -34,6 +34,8 @@ import QuantumSimulation from '../components/QuantumSimulation';
 import PQCConfigGenerator from '../components/PQCConfigGenerator';
 import ComplianceDashboard from '../components/ComplianceDashboard';
 import QuantumRiskPredictor from '../components/QuantumRiskPredictor';
+import CBOMAttestation from '../components/CBOMAttestation';
+import EmergingTechDashboard from '../components/EmergingTechDashboard';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -326,7 +328,9 @@ export default function Results() {
                     { id: 'recommend', label: 'RECOMMEND' },
                     { id: 'predict', label: 'PREDICT' },
                     { id: 'comply', label: 'COMPLY' },
+                    { id: 'innovate', label: 'INNOVATE' },
                     { id: 'remediate', label: 'REMEDIATE' },
+                    { id: 'certify', label: 'CERTIFY' },
                 ].map((phase, idx, arr) => (
                     <span key={phase.id} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                         <button
@@ -1210,6 +1214,12 @@ const displayYear = (typeof horizon === 'object'
                 <ComplianceDashboard scanData={data} />
             </div>
 
+            {/* ═══════ PHASE: INNOVATE — Emerging Technology Readiness ═══════ */}
+            <PhaseDivider id="phase-innovate" icon={<Cpu size={16} color="var(--accent-cyan)" />} label="Innovate" sublabel="Emerging technology readiness — QKD, crypto agility, zero-trust alignment" />
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <EmergingTechDashboard scanData={data} />
+            </div>
+
             {/* ═══════ PHASE: REMEDIATE — PQC Server Configurations ═══════ */}
             <PhaseDivider id="phase-remediate" icon={<Code size={16} color="var(--accent-cyan)" />} label="Remediate" sublabel="Ready-to-deploy PQC server configurations" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
@@ -1217,7 +1227,12 @@ const displayYear = (typeof horizon === 'object'
             </div>
 
             {/* ═══════ PHASE: CERTIFY & EXPORT ═══════ */}
-            <PhaseDivider icon={<Award size={16} color="var(--accent-cyan)" />} label="Certify & Export" sublabel="PQC certification, reporting, and integration actions" />
+            <PhaseDivider id="phase-certify" icon={<Award size={16} color="var(--accent-cyan)" />} label="Certify & Export" sublabel="PQC certification, reporting, and integration actions" />
+
+            {/* CBOM Attestation */}
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <CBOMAttestation scanId={scanId} scanData={data} />
+            </div>
 
             {/* Integration Actions */}
             <IntegrationActions scanId={scanId} domain={domain} data={data} />

@@ -40,7 +40,11 @@ from scanner.qms_engine import (
 from scanner.cbom_generator import generate_cbom
 from scanner.osint_enrichment import enrich_domain as osint_enrich_domain
 from scanner.pdf_generator import generate_pdf_report
-from scanner.vpn_scanner import discover_vpn_endpoints, scan_vpn_endpoints_batch
+from scanner.vpn_scanner import (
+    discover_vpn_endpoints, scan_vpn_endpoints_batch,
+    vpn_results_to_cbom_components, vpn_results_to_ecosystem_nodes,
+    calculate_vpn_penalty,
+)
 from scanner.api_scanner import discover_api_endpoints, scan_api_endpoints_batch
 
 # Database (optional — falls back to in-memory if Supabase not configured)
@@ -1313,6 +1317,18 @@ async def real_scan_pipeline(scan_id: str, domain: str):
             vpn_qms["product"] = vr.get("product", "")
             vpn_qms_results.append(vpn_qms)
 
+    # VPN penalty — weak VPN crypto penalizes overall bank QMS
+    vpn_penalty_data = calculate_vpn_penalty(vpn_results)
+    if vpn_penalty_data["penalty"] > 0:
+        bank_score = max(0, bank_score - vpn_penalty_data["penalty"])
+        bank_qms_data["vpn_penalty"] = vpn_penalty_data["penalty"]
+        bank_qms_data["vpn_penalty_detail"] = vpn_penalty_data["detail"]
+        logger.info(f"[QMS] VPN penalty applied: -{vpn_penalty_data['penalty']} "
+                    f"({vpn_penalty_data['detail']}). Adjusted Bank QMS: {bank_score}")
+
+    # VPN ecosystem nodes
+    vpn_ecosystem_nodes = vpn_results_to_ecosystem_nodes(vpn_results)
+
     # API QMS scoring
     api_qms_results = []
     for ar in api_results:
@@ -1352,6 +1368,27 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         vendor_data=vendor_data,
         confidentiality_horizon=conf_horizon,
     )
+
+    # Merge VPN components and vulnerabilities into CBOM
+    if vpn_results:
+        vpn_cbom_components, vpn_cbom_vulns = vpn_results_to_cbom_components(vpn_results, scan_id)
+        cbom["components"].extend(vpn_cbom_components)
+        cbom["vulnerabilities"].extend(vpn_cbom_vulns)
+        # Update compositions to include VPN bom-refs
+        if cbom.get("compositions"):
+            cbom["compositions"][0]["assemblies"].extend(
+                [c["bom-ref"] for c in vpn_cbom_components if "bom-ref" in c]
+            )
+        # Add VPN stats to CBOM extensions
+        cbom.setdefault("extensions", {}).setdefault("cryptopulse", {})["vpn"] = {
+            "endpointCount": len([v for v in vpn_results if not v.get("error")]),
+            "products": list(set(v.get("product", "Unknown") for v in vpn_results if not v.get("error"))),
+            "avgVpnSubscore": round(
+                sum(v.get("crypto_assessment", {}).get("vpn_qms_subscore", 0)
+                    for v in vpn_results if not v.get("error"))
+                / max(1, len([v for v in vpn_results if not v.get("error")]))
+            ),
+        }
 
     await asyncio.sleep(0.3)
 
@@ -1434,9 +1471,10 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "confidence": confidence,
         # ── Endpoints ──
         "endpoints": {
-            "total": len(tls_results),
-            "successful": len(successful_tls),
+            "total": len(tls_results) + len(vpn_results),
+            "successful": len(successful_tls) + len([v for v in vpn_results if not v.get("error")]),
             "failed": len(failed_tls),
+            "vpn": len([v for v in vpn_results if not v.get("error")]),
             **cat_counts,
         },
         "tlsVersions": tls_version_pcts,
@@ -1449,6 +1487,8 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         # ── VPN Findings ──
         "vpnFindings": vpn_qms_results,
         "vpnEndpointCount": len(vpn_results),
+        "vpnPenalty": vpn_penalty_data,
+        "vpnEcosystemNodes": vpn_ecosystem_nodes,
         # ── API/JWT Findings ──
         "apiFindings": api_qms_results,
         "apiEndpointCount": len(api_results),

@@ -653,4 +653,398 @@ async def scan_vpn_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 
         else:
             logger.info(f"[VPN] {r.get('hostname', '?')} — No IKE/TLS data")
 
+    # Enrich each result with VPN-specific crypto assessment
+    for r in results:
+        if not r.get("error"):
+            r["crypto_assessment"] = assess_vpn_crypto(r)
+
     return results
+
+
+# ============================================================================
+# VPN CRYPTO ASSESSMENT — Quantum-readiness analysis per endpoint
+# ============================================================================
+
+def assess_vpn_crypto(vpn_result: Dict) -> Dict[str, Any]:
+    """
+    Perform a detailed cryptographic assessment of a VPN endpoint.
+    Evaluates quantum vulnerability, IKE config, PFS, auth method,
+    and produces a VPN-specific QMS sub-score.
+
+    Citations:
+      NIST SP 800-131A Rev 2 — minimum key strengths
+      IETF draft-ietf-ipsecme-ikev2-pqc — PQC IKE extension
+      NIST IR 8547 — quantum migration timeline
+    """
+    assessment: Dict[str, Any] = {
+        "quantum_vulnerable": True,  # All current VPNs are quantum-vulnerable
+        "risk_factors": [],
+        "recommendations": [],
+        "vpn_qms_subscore": 0,
+    }
+
+    risk_factors = assessment["risk_factors"]
+    recommendations = assessment["recommendations"]
+    subscore = 100  # Start at 100, deduct for weaknesses
+
+    # ── 1. IKE Version Assessment ──
+    ike_version = vpn_result.get("ike_version", "")
+    if ike_version == "IKEv1":
+        risk_factors.append({
+            "factor": "ike_version",
+            "severity": "HIGH",
+            "detail": "IKEv1 — aggressive mode allows offline brute-force of PSK; "
+                      "no support for AEAD ciphers in Phase 1",
+        })
+        recommendations.append("Migrate from IKEv1 to IKEv2 immediately. "
+                               "IKEv1 aggressive mode exposes hash of PSK.")
+        subscore -= 30
+    elif ike_version == "IKEv2+IKEv1":
+        risk_factors.append({
+            "factor": "ike_version",
+            "severity": "MEDIUM",
+            "detail": "IKEv1 fallback enabled — downgrade attacks possible",
+        })
+        recommendations.append("Disable IKEv1 fallback. IKEv2-only is recommended.")
+        subscore -= 15
+    elif not ike_version and vpn_result.get("type") == "ipsec":
+        risk_factors.append({
+            "factor": "ike_version",
+            "severity": "UNKNOWN",
+            "detail": "IKE version could not be determined",
+        })
+        subscore -= 10
+
+    # ── 2. DH Group / Key Exchange Assessment ──
+    dh_group = vpn_result.get("dh_group", 0)
+    dh_info = DH_GROUP_QUANTUM_RISK.get(dh_group)
+
+    if dh_info:
+        assessment["dh_group_info"] = dh_info
+        # All DH/ECC groups are quantum-vulnerable
+        risk_factors.append({
+            "factor": "key_exchange_quantum",
+            "severity": "HIGH",
+            "detail": f"DH Group {dh_group} ({dh_info['type']}-{dh_info['bits']}) — "
+                      f"quantum-vulnerable via Shor's algorithm. {dh_info['note']}",
+        })
+        recommendations.append(
+            f"DH Group {dh_group} is quantum-vulnerable. Plan migration to PQC key exchange "
+            f"(IETF draft-ietf-ipsecme-ikev2-pqc) when standards finalize."
+        )
+
+        # Classical risk penalty
+        if dh_info["classical_risk"] == "CRITICAL":
+            risk_factors.append({
+                "factor": "key_exchange_classical",
+                "severity": "CRITICAL",
+                "detail": f"DH Group {dh_group} ({dh_info['bits']}-bit) is classically broken or weak NOW",
+            })
+            recommendations.append(
+                f"URGENT: Upgrade from DH Group {dh_group} to at minimum Group 14 (2048-bit). "
+                f"Prefer Group 19/20 (ECP-256/384)."
+            )
+            subscore -= 40
+        elif dh_info["classical_risk"] == "WEAK":
+            subscore -= 20
+        elif dh_group == 14:
+            # 2048-bit MODP: classically OK but quantum-vulnerable, minimum acceptable
+            subscore -= 10
+        # ECP groups get less penalty (better classical strength)
+        elif dh_info["type"] == "ECP" or dh_info["type"] == "Curve":
+            subscore -= 5  # Only quantum penalty, good classical posture
+    elif dh_group > 0:
+        subscore -= 15  # Unknown group
+
+    # ── 3. PFS (Perfect Forward Secrecy) Assessment ──
+    pfs = vpn_result.get("pfs", False)
+    if not pfs:
+        risk_factors.append({
+            "factor": "no_pfs",
+            "severity": "HIGH",
+            "detail": "No Perfect Forward Secrecy — compromise of long-term key "
+                      "allows decryption of all past sessions (HNDL attack vector OPEN)",
+        })
+        recommendations.append("Enable PFS on all VPN tunnels. Without PFS, "
+                               "harvested VPN traffic is decryptable when keys are compromised.")
+        subscore -= 20
+
+    # ── 4. Authentication Method Assessment ──
+    auth = (vpn_result.get("authentication") or "").upper()
+    if "PSK" in auth or "PRE-SHARED" in auth:
+        risk_factors.append({
+            "factor": "auth_psk",
+            "severity": "MEDIUM",
+            "detail": "Pre-shared key (PSK) authentication — weaker than certificate-based auth; "
+                      "offline brute-force possible if IKEv1 aggressive mode is used",
+        })
+        recommendations.append("Migrate from PSK to certificate-based authentication (X.509). "
+                               "PSK is harder to rotate and audit at scale.")
+        subscore -= 15
+    elif not auth or auth == "UNKNOWN":
+        subscore -= 5  # Unknown auth, mild penalty
+
+    # ── 5. Encryption Assessment ──
+    encryption = (vpn_result.get("encryption") or "").upper()
+    if "3DES" in encryption:
+        risk_factors.append({
+            "factor": "encryption_3des",
+            "severity": "CRITICAL",
+            "detail": "3DES encryption — 64-bit block size, Sweet32 vulnerability (CVE-2016-2183)",
+        })
+        recommendations.append("Replace 3DES with AES-256-GCM immediately.")
+        subscore -= 25
+    elif "AES-128" in encryption or "AES_128" in encryption:
+        subscore -= 5  # AES-128 is acceptable but AES-256 preferred
+    elif not encryption or encryption == "UNKNOWN":
+        subscore -= 5
+
+    # ── 6. SSL-VPN TLS Assessment ──
+    tls_version = vpn_result.get("tls_version", "")
+    if tls_version == "TLSv1" or tls_version == "TLSv1.0":
+        risk_factors.append({
+            "factor": "tls_deprecated",
+            "severity": "CRITICAL",
+            "detail": "TLS 1.0 on VPN gateway — deprecated by RFC 8996, known vulnerabilities",
+        })
+        subscore -= 30
+    elif tls_version == "TLSv1.1":
+        risk_factors.append({
+            "factor": "tls_deprecated",
+            "severity": "HIGH",
+            "detail": "TLS 1.1 on VPN gateway — deprecated by RFC 8996",
+        })
+        subscore -= 20
+    elif tls_version == "TLSv1.2":
+        # TLS 1.2 is OK but 1.3 preferred for PQC readiness
+        risk_factors.append({
+            "factor": "tls_no_pqc_path",
+            "severity": "LOW",
+            "detail": "TLS 1.2 — no native hybrid PQC handshake support; TLS 1.3 required for PQC",
+        })
+        subscore -= 5
+
+    # ── 7. Cipher suite PFS check for SSL-VPN ──
+    cipher_suite = vpn_result.get("cipher_suite", "")
+    if cipher_suite:
+        if "RSA" in cipher_suite and "ECDHE" not in cipher_suite and "DHE" not in cipher_suite:
+            risk_factors.append({
+                "factor": "ssl_vpn_no_pfs",
+                "severity": "HIGH",
+                "detail": f"SSL-VPN cipher {cipher_suite} uses static RSA key exchange — no forward secrecy",
+            })
+            subscore -= 15
+
+    # Clamp score
+    subscore = max(0, min(100, subscore))
+    assessment["vpn_qms_subscore"] = subscore
+
+    # Overall quantum readiness
+    assessment["quantum_readiness"] = (
+        "NONE" if subscore < 30 else
+        "MINIMAL" if subscore < 50 else
+        "PARTIAL" if subscore < 70 else
+        "MODERATE"
+        # No VPN can be "READY" — PQC IKE does not exist yet
+    )
+
+    return assessment
+
+
+# ============================================================================
+# CBOM & ECOSYSTEM INTEGRATION HELPERS
+# ============================================================================
+
+def vpn_results_to_cbom_components(vpn_results: List[Dict], scan_id: str) -> tuple:
+    """
+    Convert VPN scan results into CycloneDX 1.5 CBOM components and vulnerabilities.
+    Returns (components, vulnerabilities) to be merged into the main CBOM.
+    """
+    components = []
+    vulnerabilities = []
+
+    for i, vr in enumerate(vpn_results):
+        if vr.get("error"):
+            continue
+
+        hostname = vr.get("hostname", f"vpn-endpoint-{i}")
+        bom_prefix = f"crypto-vpn-{i}"
+
+        # VPN Protocol component
+        vpn_type = vr.get("type", "unknown")
+        product = vr.get("product", "Unknown")
+        components.append({
+            "type": "cryptographic-asset",
+            "bom-ref": f"{bom_prefix}-proto",
+            "name": f"VPN Endpoint — {hostname}",
+            "version": vr.get("ike_version") or vr.get("tls_version") or "Unknown",
+            "description": f"{vpn_type.upper()} endpoint ({product}) on {hostname}",
+            "cryptoProperties": {
+                "assetType": "protocol",
+                "algorithmProperties": {
+                    "primitive": "kex",
+                    "parameterSetIdentifier": vr.get("encryption") or vr.get("cipher_suite") or "Unknown",
+                    "executionEnvironment": "vpn-gateway",
+                },
+                "protocolProperties": {
+                    "version": vr.get("ike_version") or vr.get("tls_version") or "Unknown",
+                    "cipherSuites": [{"name": vr.get("cipher_suite", vr.get("encryption", ""))}],
+                },
+            },
+        })
+
+        # VPN Key Exchange component
+        dh_group = vr.get("dh_group", 0)
+        if dh_group:
+            dh_info = DH_GROUP_QUANTUM_RISK.get(dh_group, {})
+            components.append({
+                "type": "cryptographic-asset",
+                "bom-ref": f"{bom_prefix}-kex",
+                "name": f"VPN Key Exchange — {hostname}",
+                "version": f"DH-Group-{dh_group}",
+                "description": f"IKE DH Group {dh_group} ({dh_info.get('type', '?')}-{dh_info.get('bits', '?')} bit)",
+                "cryptoProperties": {
+                    "assetType": "related-crypto-material",
+                    "algorithmProperties": {
+                        "primitive": "kex",
+                        "parameterSetIdentifier": f"DH-Group-{dh_group}",
+                    },
+                },
+            })
+
+            # Quantum vulnerability for DH group
+            vulnerabilities.append({
+                "id": f"NIST-IR8547-VPN-DH{dh_group}-{hostname}",
+                "source": {"name": "NIST IR 8547"},
+                "description": (
+                    f"VPN endpoint {hostname} uses DH Group {dh_group} "
+                    f"({dh_info.get('type', 'MODP')}-{dh_info.get('bits', '?')} bit). "
+                    f"All finite-field and elliptic-curve DH are vulnerable to Shor's algorithm on CRQC. "
+                    f"{dh_info.get('note', '')}"
+                ),
+                "affects": [{"ref": f"{bom_prefix}-kex"}],
+                "ratings": [{
+                    "severity": "critical" if dh_info.get("classical_risk") == "CRITICAL" else "high",
+                    "method": "other",
+                    "source": {"name": "NIST IR 8547"},
+                }],
+                "recommendation": (
+                    "No PQC IKE standard exists yet. Monitor IETF draft-ietf-ipsecme-ikev2-pqc. "
+                    "In the interim, use strongest available DH group (ECP-384 / Group 20) "
+                    "and enable PFS to limit exposure window."
+                ),
+            })
+
+        # SSL-VPN cipher vulnerability
+        cipher_suite = vr.get("cipher_suite", "")
+        if cipher_suite and "RSA" in cipher_suite and "ECDHE" not in cipher_suite:
+            vulnerabilities.append({
+                "id": f"HNDL-VPN-NO-PFS-{hostname}",
+                "source": {"name": "CryptoPulse Scanner"},
+                "description": (
+                    f"VPN endpoint {hostname} uses {cipher_suite} without forward secrecy. "
+                    f"Harvested VPN traffic is fully decryptable by CRQC. HNDL vector: OPEN."
+                ),
+                "affects": [{"ref": f"{bom_prefix}-proto"}],
+                "ratings": [{"severity": "critical", "method": "other"}],
+                "recommendation": "Enable ECDHE key exchange on VPN gateway. "
+                                  "Disable static RSA key exchange.",
+            })
+
+        # No PFS vulnerability
+        if not vr.get("pfs", False):
+            vulnerabilities.append({
+                "id": f"VPN-NO-PFS-{hostname}",
+                "source": {"name": "NIST SP 800-131A Rev 2"},
+                "description": (
+                    f"VPN endpoint {hostname} does not use Perfect Forward Secrecy. "
+                    f"Long-term key compromise decrypts all past sessions."
+                ),
+                "affects": [{"ref": f"{bom_prefix}-proto"}],
+                "ratings": [{"severity": "high", "method": "other"}],
+                "recommendation": "Configure PFS (DH group renegotiation per session) on all VPN tunnels.",
+            })
+
+    logger.info(f"[VPN-CBOM] Generated {len(components)} VPN components, {len(vulnerabilities)} vulnerabilities")
+    return components, vulnerabilities
+
+
+def vpn_results_to_ecosystem_nodes(vpn_results: List[Dict]) -> List[Dict]:
+    """
+    Convert VPN scan results into ecosystem graph nodes.
+    Each VPN endpoint becomes a node with crypto metadata.
+    """
+    nodes = []
+    for vr in vpn_results:
+        if vr.get("error"):
+            continue
+
+        hostname = vr.get("hostname", "")
+        assessment = vr.get("crypto_assessment", {})
+        subscore = assessment.get("vpn_qms_subscore", 0)
+
+        nodes.append({
+            "id": f"vpn:{hostname}",
+            "label": hostname,
+            "type": "vpn_endpoint",
+            "subtype": vr.get("type", "unknown"),
+            "product": vr.get("product", "Unknown"),
+            "qms": subscore,
+            "quantum_readiness": assessment.get("quantum_readiness", "NONE"),
+            "risk_count": len(assessment.get("risk_factors", [])),
+            "ike_version": vr.get("ike_version", ""),
+            "dh_group": vr.get("dh_group", 0),
+            "tls_version": vr.get("tls_version", ""),
+            "pfs": vr.get("pfs", False),
+        })
+
+    return nodes
+
+
+def calculate_vpn_penalty(vpn_results: List[Dict]) -> Dict[str, Any]:
+    """
+    Calculate a penalty to apply to the overall Bank QMS based on VPN weaknesses.
+    Weak VPN crypto should drag down the bank's overall quantum readiness score.
+
+    Returns dict with 'penalty' (int, 0-15) and 'detail' (str).
+    """
+    if not vpn_results:
+        return {"penalty": 0, "detail": "No VPN endpoints discovered"}
+
+    successful = [vr for vr in vpn_results if not vr.get("error")]
+    if not successful:
+        return {"penalty": 0, "detail": "No VPN endpoints responded"}
+
+    # Average VPN QMS subscore
+    subscores = []
+    for vr in successful:
+        assessment = vr.get("crypto_assessment", {})
+        subscores.append(assessment.get("vpn_qms_subscore", 50))
+
+    avg_subscore = sum(subscores) / len(subscores)
+
+    # Critical findings count
+    critical_count = 0
+    for vr in successful:
+        assessment = vr.get("crypto_assessment", {})
+        for rf in assessment.get("risk_factors", []):
+            if rf.get("severity") in ("CRITICAL", "HIGH"):
+                critical_count += 1
+
+    # Penalty formula:
+    #   Base: (100 - avg_subscore) * 0.10 → up to 10 points
+    #   Critical findings: +1 per critical/high finding, capped at 5
+    base_penalty = round((100 - avg_subscore) * 0.10)
+    critical_penalty = min(critical_count, 5)
+    total_penalty = min(base_penalty + critical_penalty, 15)  # Cap at 15
+
+    return {
+        "penalty": total_penalty,
+        "detail": (
+            f"{len(successful)} VPN endpoints, avg subscore {avg_subscore:.0f}/100, "
+            f"{critical_count} critical/high findings"
+        ),
+        "avg_vpn_subscore": round(avg_subscore),
+        "critical_finding_count": critical_count,
+        "vpn_endpoint_count": len(successful),
+    }
