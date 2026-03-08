@@ -62,14 +62,15 @@ async def discover_vpn_endpoints(domain: str, subdomains: Set[str],
                     })
                 break
 
-    # Method 2: Generate common VPN hostnames to check
+    # Method 2: Generate common VPN hostnames to check (async DNS via executor)
     base_domain = domain.split(".")
     if len(base_domain) >= 2:
+        loop = asyncio.get_event_loop()
         for pattern in VPN_HOSTNAME_PATTERNS[:10]:
             candidate = f"{pattern}.{domain}"
             if candidate not in seen_hosts:
                 try:
-                    socket.gethostbyname(candidate)
+                    await loop.run_in_executor(None, socket.gethostbyname, candidate)
                     seen_hosts.add(candidate)
                     vpn_endpoints.append({
                         "hostname": candidate,

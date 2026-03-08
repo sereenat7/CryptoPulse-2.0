@@ -26,7 +26,8 @@ from sse_starlette.sse import EventSourceResponse
 from scanner.discovery import (
     validate_domain, ct_log_search, resolve_subdomains,
     resolve_cname_chain, discover_ecosystem, classify_vendor_role,
-    extract_root_domain, classify_subdomain, is_cdn_edge_domain
+    extract_root_domain, classify_subdomain, is_cdn_edge_domain,
+    extract_cdn_vendor, _cdn_vendor_main_domain,
 )
 from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint, quick_port_check
 from scanner.qms_engine import (
@@ -1096,10 +1097,20 @@ async def real_scan_pipeline(scan_id: str, domain: str):
                 root = extract_root_domain(cname_target)
                 if root and root != domain and root not in vendor_data:
                     role = classify_vendor_role(cname_target, host["hostname"])
+                    # Resolve scannable_domain: CDN edge nodes can't be scanned
+                    # directly — map them to their main domain instead
+                    cdn_edge = is_cdn_edge_domain(cname_target)
+                    if cdn_edge:
+                        cdn_vendor = extract_cdn_vendor(cname_target)
+                        scannable_domain = _cdn_vendor_main_domain(cdn_vendor) if cdn_vendor else root
+                    else:
+                        scannable_domain = root
                     vendor_data[root] = {
                         "role": role,
                         "discovered_via": f"CNAME from {host['hostname']}",
                         "cname_target": cname_target,
+                        "is_cdn_edge": cdn_edge,
+                        "scannable_domain": scannable_domain,
                     }
                     ecosystem_hosts.add(cname_target)
 

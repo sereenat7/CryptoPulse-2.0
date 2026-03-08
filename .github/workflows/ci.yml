@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ── Frontend: lint + build ──────────────────────────────────────
+  frontend-ci:
+    name: Frontend CI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+          retention-days: 7
+
+  # ── Backend: full feature test suite ──────────────────────────
+  backend-ci:
+    name: Backend CI
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest pytest-asyncio httpx
+
+      - name: Syntax check — all Python modules
+        run: |
+          python -m py_compile main.py
+          for f in scanner/*.py workers/*.py db/*.py; do
+            echo "Checking $f..."
+            python -m py_compile "$f"
+          done
+
+      - name: Run backend feature tests
+        run: pytest tests/ -v --tb=short
+        env:
+          SUPABASE_URL: ""
+          SUPABASE_SERVICE_KEY: ""
+          REDIS_URL: redis://localhost:6379/0
+          SHODAN_API_KEY: ""
+          CENSYS_PAT: ""
+          GEMINI_API_KEY: ""
+
+      - name: API smoke test (FastAPI TestClient)
+        run: |
+          python -c "
+          import os
+          os.environ.setdefault('SUPABASE_URL', '')
+          os.environ.setdefault('SUPABASE_SERVICE_KEY', '')
+          from fastapi.testclient import TestClient
+          from main import app
+          client = TestClient(app, raise_server_exceptions=False)
+
+          # Health check
+          r = client.get('/health')
+          assert r.status_code == 200, f'Health failed: {r.text}'
+          print('✓ GET /health')
+
+          # Banks endpoint
+          r = client.get('/api/banks')
+          assert r.status_code == 200, f'Banks failed: {r.text}'
+          data = r.json()
+          assert isinstance(data, list) and len(data) > 0, 'No banks returned'
+          print(f'✓ GET /api/banks ({len(data)} banks)')
+
+          # Leaderboard endpoint
+          r = client.get('/api/leaderboard')
+          assert r.status_code in (200, 503), f'Leaderboard failed: {r.text}'
+          print(f'✓ GET /api/leaderboard (status={r.status_code})')
+
+          # Scan initiation
+          r = client.post('/api/scan', json={'domain': 'example.com'})
+          assert r.status_code in (200, 201, 429), f'Scan init failed: {r.text}'
+          print(f'✓ POST /api/scan (status={r.status_code})')
+
+          # API docs
+          r = client.get('/openapi.json')
+          assert r.status_code == 200
+          print('✓ GET /openapi.json')
+
+          print()
+          print('All API smoke tests passed.')
+          "
+
+  # ── Docker: build image ────────────────────────────────────────
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [frontend-ci, backend-ci]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: false
+          tags: cryptplus-backend:ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
