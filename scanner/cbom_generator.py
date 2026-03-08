@@ -4,6 +4,7 @@
 # Aligned to India's Feb 2026 NQM mandate
 
 import uuid
+import hashlib
 import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Any
@@ -176,7 +177,7 @@ def generate_cbom(
         deprecated = tls_result.get("deprecated_features", [])
         for dep in deprecated:
             vulnerabilities.append({
-                "id": f"CP-{scan_id}-{hostname}-{len(vulnerabilities)}",
+                "id": f"CP-{hashlib.sha256(f'{scan_id}:{hostname}:{dep}'.encode()).hexdigest()[:16]}",
                 "source": {"name": "CryptoPulse Scanner", "url": "https://cryptopulse.in"},
                 "description": f"Deprecated cryptographic feature on {hostname}: {dep}",
                 "affects": [{"ref": f"crypto-tls-{i}"}],

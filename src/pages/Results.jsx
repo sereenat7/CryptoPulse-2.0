@@ -24,11 +24,16 @@ import {
     ClipboardCheck,
     Cpu,
     MessageSquare,
+    Brain,
+    Code,
 } from 'lucide-react';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import ThreatAssistant from '../components/ThreatAssistant';
 import RemediationTimeline from '../components/RemediationTimeline';
 import QuantumSimulation from '../components/QuantumSimulation';
+import PQCConfigGenerator from '../components/PQCConfigGenerator';
+import ComplianceDashboard from '../components/ComplianceDashboard';
+import QuantumRiskPredictor from '../components/QuantumRiskPredictor';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
@@ -55,11 +60,12 @@ const cardHeader = {
 };
 
 /* ── Phase divider for Scan → Analyze → Classify → Recommend → Certify flow ── */
-function PhaseDivider({ icon, label, sublabel }) {
+function PhaseDivider({ icon, label, sublabel, id }) {
     return (
-        <div style={{
+        <div id={id} style={{
             display: 'flex', alignItems: 'center', gap: '0.75rem',
             margin: '2.5rem 0 1.25rem', padding: '0 0.25rem',
+            scrollMarginTop: '1rem',
         }}>
             <div style={{
                 width: '32px', height: '32px', borderRadius: '8px',
@@ -307,6 +313,46 @@ export default function Results() {
                 </div>
             </div>
 
+            {/* ═══════ PHASE NAVIGATOR ═══════ */}
+            <div style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem',
+                marginBottom: '2rem', padding: '0.75rem 1rem',
+                background: 'var(--bg-surface)', border: '1px solid var(--border-color)',
+                borderRadius: '12px', flexWrap: 'wrap',
+            }}>
+                {[
+                    { id: 'classify', label: 'CLASSIFY' },
+                    { id: 'analyze', label: 'ANALYZE' },
+                    { id: 'recommend', label: 'RECOMMEND' },
+                    { id: 'predict', label: 'PREDICT' },
+                    { id: 'comply', label: 'COMPLY' },
+                    { id: 'remediate', label: 'REMEDIATE' },
+                ].map((phase, idx, arr) => (
+                    <span key={phase.id} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                        <button
+                            onClick={() => {
+                                const el = document.getElementById(`phase-${phase.id}`);
+                                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            style={{
+                                background: 'none', border: '1px solid transparent', cursor: 'pointer',
+                                padding: '0.35rem 0.75rem', borderRadius: '6px',
+                                fontSize: '0.7rem', fontWeight: 700, fontFamily: 'var(--font-mono)',
+                                color: 'var(--accent-cyan)', letterSpacing: '0.06em',
+                                transition: 'all 0.15s',
+                            }}
+                            onMouseOver={e => { e.currentTarget.style.background = 'rgba(0,180,255,0.08)'; e.currentTarget.style.borderColor = 'rgba(0,180,255,0.2)'; }}
+                            onMouseOut={e => { e.currentTarget.style.background = 'none'; e.currentTarget.style.borderColor = 'transparent'; }}
+                        >
+                            {phase.label}
+                        </button>
+                        {idx < arr.length - 1 && (
+                            <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', opacity: 0.5 }}>&rarr;</span>
+                        )}
+                    </span>
+                ))}
+            </div>
+
             {/* ═══════ EXECUTIVE VERDICT — single-glance assessment ═══════ */}
             {(() => {
                 const critCount = (data.deprecatedFeatures?.length || 0) + (data.vendors?.filter(v => v.tier === 'critical')?.length || 0);
@@ -372,7 +418,7 @@ export default function Results() {
             })()}
 
             {/* ═══════ PHASE: CLASSIFY — Risk Classification ═══════ */}
-            <PhaseDivider icon={<Target size={16} color="var(--accent-cyan)" />} label="Classify" sublabel="Cryptographic risk classification and posture scoring" />
+            <PhaseDivider id="phase-classify" icon={<Target size={16} color="var(--accent-cyan)" />} label="Classify" sublabel="Cryptographic risk classification and posture scoring" />
 
             {/* Main 4-Quadrant Grid */}
             <div className="animate-fade-in"
@@ -737,7 +783,7 @@ const displayYear = (typeof horizon === 'object'
             </div>
 
             {/* ═══════ PHASE: ANALYZE — Deep Cryptographic Analysis ═══════ */}
-            <PhaseDivider icon={<Scan size={16} color="var(--accent-cyan)" />} label="Analyze" sublabel="Cipher suite validation, crypto inventory, and endpoint assessment" />
+            <PhaseDivider id="phase-analyze" icon={<Scan size={16} color="var(--accent-cyan)" />} label="Analyze" sublabel="Cipher suite validation, crypto inventory, and endpoint assessment" />
 
             {/* Quantum Threat Intelligence Engine — moved up for analysis-first flow */}
             <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
@@ -1105,11 +1151,16 @@ const displayYear = (typeof horizon === 'object'
             )}
 
             {/* ═══════ PHASE: RECOMMEND — Actionable Remediation ═══════ */}
-            <PhaseDivider icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Recommend" sublabel="PQC migration roadmap and actionable remediation steps" />
+            <PhaseDivider id="phase-recommend" icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Recommend" sublabel="PQC migration roadmap and actionable remediation steps" />
 
             {/* ═══════ PQC Migration Roadmap (Timeline) ═══════ */}
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <RemediationTimeline scanData={data} />
+            </div>
+
+            {/* ═══════ PQC Configuration Generator ═══════ */}
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <PQCConfigGenerator scanData={data} />
             </div>
 
             {/* ═══════ Remediation Tracker (Kanban) ═══════ */}
@@ -1144,6 +1195,26 @@ const displayYear = (typeof horizon === 'object'
                     </div>
                 </div>
             )}
+
+            {/* ═══════ PHASE: PREDICT — AI Quantum Risk Timeline ═══════ */}
+            <PhaseDivider id="phase-predict" icon={<Brain size={16} color="var(--accent-cyan)" />} label="Predict" sublabel="AI-powered quantum risk timeline and what-if scenario modeling" />
+
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <QuantumRiskPredictor scanData={data} />
+            </div>
+
+            {/* ═══════ PHASE: COMPLY — Regulatory Compliance ═══════ */}
+            <PhaseDivider id="phase-comply" icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Comply" sublabel="Regulatory compliance mapping — RBI, NIST, CERT-In, India NQM, PCI DSS" />
+
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <ComplianceDashboard scanData={data} />
+            </div>
+
+            {/* ═══════ PHASE: REMEDIATE — PQC Server Configurations ═══════ */}
+            <PhaseDivider id="phase-remediate" icon={<Code size={16} color="var(--accent-cyan)" />} label="Remediate" sublabel="Ready-to-deploy PQC server configurations" />
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <PQCConfigGenerator scanData={data} />
+            </div>
 
             {/* ═══════ PHASE: CERTIFY & EXPORT ═══════ */}
             <PhaseDivider icon={<Award size={16} color="var(--accent-cyan)" />} label="Certify & Export" sublabel="PQC certification, reporting, and integration actions" />

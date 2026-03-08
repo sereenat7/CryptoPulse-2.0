@@ -9,6 +9,7 @@ import time
 import hashlib
 import logging
 import random
+import uuid
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
@@ -106,6 +107,7 @@ def check_rate_limit(ip: str) -> bool:
 
 SCAN_STORE: Dict[str, Dict[str, Any]] = {}
 WATCHERS_STORE: Dict[str, int] = {}
+ATTESTATION_STORE: Dict[str, Dict[str, Any]] = {}
 ALERT_SIGNUPS: list = []
 
 # Pre-seeded bank data for citizen leaderboard
@@ -183,6 +185,37 @@ def generate_scan_id(domain: str) -> str:
     hash_input = f"{domain}-{timestamp}".encode()
     short_hash = hashlib.sha256(hash_input).hexdigest()[:8]
     return f"CP-2026-{short_hash.upper()}"
+
+
+# ============================================================================
+# MERKLE TREE — Tamper-proof component integrity verification
+# ============================================================================
+
+def build_merkle_tree(items: list) -> dict:
+    """Build a simple Merkle tree from a list of items."""
+    if not items:
+        return {"root": hashlib.sha256(b"empty").hexdigest(), "leaves": [], "depth": 0}
+
+    leaves = [hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest() for item in items]
+    tree = [leaves]
+    current_level = leaves
+
+    while len(current_level) > 1:
+        next_level = []
+        for i in range(0, len(current_level), 2):
+            left = current_level[i]
+            right = current_level[i + 1] if i + 1 < len(current_level) else left
+            combined = hashlib.sha256((left + right).encode()).hexdigest()
+            next_level.append(combined)
+        tree.append(next_level)
+        current_level = next_level
+
+    return {
+        "root": current_level[0],
+        "leaves": leaves,
+        "depth": len(tree),
+        "tree": tree
+    }
 
 
 # ============================================================================
@@ -1642,23 +1675,217 @@ async def get_results(scan_id: str):
 @app.get("/api/cbom/{scan_id}")
 async def get_cbom(scan_id: str):
     """Get the CycloneDX 1.5 CBOM generated from real scan data."""
-    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
-        return SCAN_STORE[scan_id]["cbom"]
+    cbom_data = None
 
-    # Fallback: try Supabase DB
-    if db_configured():
+    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
+        cbom_data = SCAN_STORE[scan_id]["cbom"]
+    elif db_configured():
         try:
             db_scan = await db_get_scan(scan_id)
             if db_scan and db_scan.get("cbom"):
                 SCAN_STORE[scan_id] = db_scan
-                return db_scan["cbom"]
+                cbom_data = db_scan["cbom"]
         except Exception as e:
             logger.warning(f"DB lookup for CBOM {scan_id} failed: {e}")
 
-    raise HTTPException(
-        status_code=404,
-        detail="CBOM not found. Run a scan first."
-    )
+    if not cbom_data:
+        raise HTTPException(
+            status_code=404,
+            detail="CBOM not found. Run a scan first."
+        )
+
+    # Add attestation availability info
+    attestation_available = scan_id in ATTESTATION_STORE
+    if isinstance(cbom_data, dict):
+        cbom_data["attestation_available"] = attestation_available
+        if attestation_available:
+            cbom_data["attestation_id"] = ATTESTATION_STORE[scan_id]["attestation"]["attestation_id"]
+            cbom_data["attestation_url"] = f"/api/cbom/{scan_id}/attestation"
+
+    return cbom_data
+
+
+# ============================================================================
+# CBOM ATTESTATION — Blockchain-style tamper-proof audit trails
+# ============================================================================
+
+class CBOMVerifyRequest(BaseModel):
+    cbom: Dict[str, Any]
+    attestation: Dict[str, Any]
+
+
+@app.post("/api/cbom/{scan_id}/attest")
+async def attest_cbom(scan_id: str):
+    """
+    Generate a blockchain-style attestation for a CBOM.
+    Creates a SHA-256 hash and Merkle tree for tamper-proof audit trail.
+    """
+    # Retrieve CBOM data
+    cbom = None
+    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
+        cbom = SCAN_STORE[scan_id]["cbom"]
+    elif db_configured():
+        try:
+            db_scan = await db_get_scan(scan_id)
+            if db_scan and db_scan.get("cbom"):
+                cbom = db_scan["cbom"]
+        except Exception as e:
+            logger.warning(f"DB lookup for CBOM attestation {scan_id} failed: {e}")
+
+    if not cbom:
+        raise HTTPException(status_code=404, detail="CBOM not found. Run a scan first.")
+
+    # Generate SHA-256 hash of the full CBOM
+    cbom_json = json.dumps(cbom, sort_keys=True)
+    cbom_hash = hashlib.sha256(cbom_json.encode()).hexdigest()
+
+    # Build Merkle tree from CBOM components
+    components = cbom.get("components", [])
+    merkle = build_merkle_tree(components)
+
+    # Extract domain and QMS from scan store
+    scan_entry = SCAN_STORE.get(scan_id, {})
+    domain = scan_entry.get("domain", "unknown")
+    results = scan_entry.get("results", {})
+    qms_score = results.get("bankQms", results.get("qms", None))
+
+    # Create attestation record
+    attestation_id = f"ATT-{uuid.uuid4().hex[:12].upper()}"
+    timestamp = datetime.now(timezone.utc).isoformat()
+
+    attestation = {
+        "attestation_id": attestation_id,
+        "scan_id": scan_id,
+        "domain": domain,
+        "timestamp": timestamp,
+        "cbom_hash_sha256": cbom_hash,
+        "merkle_root": merkle["root"],
+        "merkle_depth": merkle["depth"],
+        "merkle_leaves_count": len(merkle["leaves"]),
+        "qms_score_at_attestation": qms_score,
+        "component_count": len(components),
+        "signer": "CryptoPulse Attestation Engine v1.0",
+        "algorithm": "SHA-256 + Merkle Tree",
+        "status": "attested",
+        "verification_url": f"/api/cbom/{scan_id}/attestation"
+    }
+
+    # Store attestation
+    ATTESTATION_STORE[scan_id] = {
+        "attestation": attestation,
+        "cbom_hash": cbom_hash,
+        "merkle": merkle,
+        "cbom_snapshot": cbom
+    }
+
+    logger.info(f"CBOM attestation created: {attestation_id} for scan {scan_id}")
+
+    return {
+        "success": True,
+        "attestation": attestation,
+        "merkle_tree_summary": {
+            "root": merkle["root"],
+            "depth": merkle["depth"],
+            "total_leaves": len(merkle["leaves"])
+        }
+    }
+
+
+@app.get("/api/cbom/{scan_id}/attestation")
+async def get_attestation(scan_id: str):
+    """
+    Retrieve and verify a stored CBOM attestation.
+    Re-hashes the current CBOM to detect any tampering.
+    """
+    if scan_id not in ATTESTATION_STORE:
+        raise HTTPException(
+            status_code=404,
+            detail="No attestation found for this scan. Use POST /api/cbom/{scan_id}/attest first."
+        )
+
+    stored = ATTESTATION_STORE[scan_id]
+    attestation = stored["attestation"]
+    original_hash = stored["cbom_hash"]
+
+    # Re-hash current CBOM to verify integrity
+    current_cbom = None
+    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
+        current_cbom = SCAN_STORE[scan_id]["cbom"]
+
+    verification_status = "unverifiable"
+    if current_cbom:
+        current_hash = hashlib.sha256(
+            json.dumps(current_cbom, sort_keys=True).encode()
+        ).hexdigest()
+        if current_hash == original_hash:
+            verification_status = "valid"
+        else:
+            verification_status = "tampered"
+
+    return {
+        "attestation": attestation,
+        "verification": {
+            "status": verification_status,
+            "original_hash": original_hash,
+            "current_hash": current_hash if current_cbom else None,
+            "integrity_intact": verification_status == "valid",
+            "verified_at": datetime.now(timezone.utc).isoformat()
+        }
+    }
+
+
+@app.post("/api/cbom/verify")
+async def verify_cbom(request: CBOMVerifyRequest):
+    """
+    Verify a CBOM against a provided attestation record.
+    Accepts any CBOM JSON and attestation, checks if the hash matches.
+    """
+    cbom = request.cbom
+    attestation = request.attestation
+
+    # Compute hash of the provided CBOM
+    cbom_json = json.dumps(cbom, sort_keys=True)
+    computed_hash = hashlib.sha256(cbom_json.encode()).hexdigest()
+
+    # Get the expected hash from the attestation
+    expected_hash = attestation.get("cbom_hash_sha256")
+    if not expected_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="Attestation record missing 'cbom_hash_sha256' field."
+        )
+
+    # Compare hashes
+    hashes_match = computed_hash == expected_hash
+
+    # Also verify Merkle root if components are present
+    components = cbom.get("components", [])
+    merkle = build_merkle_tree(components)
+    expected_merkle = attestation.get("merkle_root")
+    merkle_match = merkle["root"] == expected_merkle if expected_merkle else None
+
+    # Determine overall result
+    if hashes_match and (merkle_match is None or merkle_match):
+        result = "valid"
+    elif not hashes_match:
+        result = "tampered"
+    else:
+        result = "invalid"
+
+    return {
+        "verification_result": result,
+        "details": {
+            "cbom_hash_match": hashes_match,
+            "computed_hash": computed_hash,
+            "expected_hash": expected_hash,
+            "merkle_root_match": merkle_match,
+            "computed_merkle_root": merkle["root"],
+            "expected_merkle_root": expected_merkle,
+            "component_count": len(components),
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "signer": attestation.get("signer", "unknown")
+        }
+    }
 
 
 # ============================================================================
@@ -3786,6 +4013,320 @@ Format as markdown with code blocks. Be specific to the findings."""
         "scan_id": scan_id,
         "domain": domain,
         "bank_qms": bank_qms,
+    }
+
+
+# ============================================================================
+# QUANTUM THREAT INTELLIGENCE FEED
+# ============================================================================
+
+# 24-hour cache for NVD CVE results
+_THREAT_INTEL_CACHE: Dict[str, Dict[str, Any]] = {}
+_THREAT_INTEL_CACHE_TTL = 86400  # 24 hours
+
+QUANTUM_RELEVANT_KEYWORDS = [
+    "rsa", "ecc", "ecdsa", "ecdh", "key exchange", "diffie-hellman",
+    "elliptic curve", "post-quantum", "quantum", "lattice", "kyber",
+    "dilithium", "sphincs", "shor", "grover",
+]
+
+NVD_SEARCH_KEYWORDS = ["TLS", "RSA", "cryptographic", "key exchange", "cipher"]
+
+QUANTUM_TIMELINE = [
+    {"year": 2019, "event": "Google achieves quantum supremacy (53 qubits)", "source": "Nature", "impact": "low"},
+    {"year": 2022, "event": "IBM unveils 433-qubit Osprey processor", "source": "IBM", "impact": "low"},
+    {"year": 2023, "event": "IBM launches 1,121-qubit Condor processor", "source": "IBM", "impact": "medium"},
+    {"year": 2024, "event": "NIST publishes FIPS 203/204/205 PQC standards", "source": "NIST", "impact": "high"},
+    {"year": 2024, "event": "Google publishes Willow chip with 105 qubits and real-time error correction", "source": "Google/Nature", "impact": "high"},
+    {"year": 2025, "event": "Microsoft announces Majorana 1 topological qubit chip", "source": "Microsoft", "impact": "high"},
+    {"year": 2025, "event": "Chrome and Firefox enable ML-KEM hybrid key exchange by default", "source": "Google/Mozilla", "impact": "high"},
+    {"year": 2025, "event": "India National Quantum Mission allocated Rs 6,003 crore", "source": "DST India", "impact": "medium"},
+    {"year": 2026, "event": "India DST mandates CBOM for public-facing systems FY 2027-28", "source": "DST Task Force", "impact": "critical"},
+    {"year": 2028, "event": "NIST IR 8547: RSA-2048 deprecated for federal use", "source": "NIST", "impact": "critical"},
+    {"year": 2030, "event": "Estimated 15-25% probability of CRQC", "source": "Global Risk Institute 2024", "impact": "critical"},
+    {"year": 2031, "event": "GRI median estimate: 19-34% CRQC probability", "source": "Global Risk Institute", "impact": "critical"},
+    {"year": 2035, "event": "NIST IR 8547: RSA-2048 disallowed entirely", "source": "NIST", "impact": "critical"},
+]
+
+# Static advisory rules mapping scan findings to regulatory/standard references
+ADVISORY_RULES = [
+    {
+        "condition_key": "keyAlgorithms",
+        "match_keywords": ["RSA-2048", "RSA-1024"],
+        "severity": "critical",
+        "title": "RSA-2048 Deprecation Notice",
+        "advisory": "NIST IR 8547 deprecates RSA-2048 by 2028 and disallows it entirely by 2035. Begin PQC migration immediately.",
+        "reference": "https://csrc.nist.gov/pubs/ir/8547/final",
+        "regulation": "NIST IR 8547",
+    },
+    {
+        "condition_key": "tlsVersions",
+        "match_keywords": ["TLSv1.0", "TLSv1.1"],
+        "severity": "high",
+        "title": "Deprecated TLS Protocol Detected",
+        "advisory": "RFC 8996 formally deprecates TLS 1.0 and TLS 1.1. These versions have known cryptographic weaknesses.",
+        "reference": "https://www.rfc-editor.org/rfc/rfc8996",
+        "regulation": "RFC 8996",
+    },
+    {
+        "condition_key": "tlsVersions",
+        "match_keywords": ["TLSv1.2"],
+        "severity": "medium",
+        "title": "TLS 1.2 Lacks PQC Key Exchange Support",
+        "advisory": "TLS 1.2 does not support ML-KEM hybrid key exchange. Upgrade to TLS 1.3 for post-quantum readiness.",
+        "reference": "https://datatracker.ietf.org/doc/draft-ietf-tls-hybrid-design/",
+        "regulation": "IETF PQC-TLS Draft",
+    },
+    {
+        "condition_key": "keyAlgorithms",
+        "match_keywords": ["ECDSA-P256", "ECDSA-P384", "ECDH"],
+        "severity": "high",
+        "title": "ECC Algorithms Vulnerable to Quantum Attack",
+        "advisory": "Elliptic curve algorithms (ECDSA, ECDH) are broken by Shor's algorithm on a CRQC. Transition to ML-DSA (FIPS 204) and ML-KEM (FIPS 203).",
+        "reference": "https://csrc.nist.gov/projects/post-quantum-cryptography",
+        "regulation": "NIST FIPS 203/204",
+    },
+    {
+        "condition_key": "deprecatedFeatures",
+        "match_keywords": ["3DES", "DES", "RC4"],
+        "severity": "critical",
+        "title": "Broken/Weak Symmetric Ciphers",
+        "advisory": "3DES, DES, and RC4 are considered broken. Migrate to AES-256-GCM or ChaCha20-Poly1305.",
+        "reference": "https://csrc.nist.gov/publications/detail/sp/800-131a/rev-2/final",
+        "regulation": "NIST SP 800-131A Rev 2",
+    },
+    {
+        "condition_key": "deprecatedFeatures",
+        "match_keywords": ["SHA-1"],
+        "severity": "high",
+        "title": "SHA-1 Hash Algorithm Deprecated",
+        "advisory": "SHA-1 has known collision attacks. Use SHA-256 or SHA-3 for all cryptographic hashing.",
+        "reference": "https://csrc.nist.gov/projects/hash-functions",
+        "regulation": "NIST SP 800-131A",
+    },
+    {
+        "condition_key": "keyAlgorithms",
+        "match_keywords": ["RSA-4096"],
+        "severity": "medium",
+        "title": "RSA-4096 Provides Limited Quantum Protection",
+        "advisory": "RSA-4096 only marginally increases Shor's algorithm cost. Transition to ML-KEM/ML-DSA for quantum safety.",
+        "reference": "https://csrc.nist.gov/pubs/ir/8547/final",
+        "regulation": "NIST IR 8547",
+    },
+    {
+        "condition_key": None,
+        "match_keywords": [],
+        "severity": "info",
+        "title": "India DST CBOM Mandate (FY 2027-28)",
+        "advisory": "India DST Task Force mandates Cryptographic Bill of Materials (CBOM) for all public-facing systems by FY 2027-28. Ensure CBOM generation capability.",
+        "reference": "https://dst.gov.in/quantum-mission",
+        "regulation": "DST Quantum Mission",
+    },
+]
+
+
+def _is_quantum_relevant(description: str) -> bool:
+    """Check if a CVE description mentions quantum-relevant cryptographic terms."""
+    desc_lower = description.lower()
+    return any(kw in desc_lower for kw in QUANTUM_RELEVANT_KEYWORDS)
+
+
+def _extract_cvss_score(vuln: dict) -> Optional[float]:
+    """Extract the highest CVSS score from a CVE vulnerability entry."""
+    metrics = vuln.get("cve", {}).get("metrics", {})
+    # Try CVSS v3.1 first, then v3.0, then v2
+    for key in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+        metric_list = metrics.get(key, [])
+        if metric_list:
+            score = metric_list[0].get("cvssData", {}).get("baseScore")
+            if score is not None:
+                return float(score)
+    return None
+
+
+@app.get("/api/threat-intel/quantum-cves")
+async def get_quantum_cves():
+    """Returns recent high-severity CVEs related to cryptographic vulnerabilities from NIST NVD."""
+    cache_key = "quantum_cves"
+    now = time.time()
+
+    # Check cache
+    if cache_key in _THREAT_INTEL_CACHE:
+        cached = _THREAT_INTEL_CACHE[cache_key]
+        if now - cached["timestamp"] < _THREAT_INTEL_CACHE_TTL:
+            logger.info("Returning cached quantum CVE data")
+            return cached["data"]
+
+    all_cves = []
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for keyword in NVD_SEARCH_KEYWORDS:
+            try:
+                resp = await client.get(
+                    "https://services.nvd.nist.gov/rest/json/cves/2.0",
+                    params={
+                        "keywordSearch": keyword,
+                        "cvssV3Severity": "HIGH",
+                        "resultsPerPage": 20,
+                    },
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    vulns = data.get("vulnerabilities", [])
+                    all_cves.extend(vulns)
+                elif resp.status_code == 403:
+                    logger.warning(f"NVD API rate limited for keyword '{keyword}'")
+                else:
+                    logger.warning(f"NVD API returned {resp.status_code} for keyword '{keyword}'")
+                # Respect NVD rate limits (6 sec between requests without API key)
+                await asyncio.sleep(6)
+            except httpx.TimeoutException:
+                logger.error(f"NVD API timeout for keyword '{keyword}'")
+            except Exception as e:
+                logger.error(f"NVD API error for keyword '{keyword}': {e}")
+
+    # Deduplicate by CVE ID
+    seen_ids = set()
+    unique_cves = []
+    for vuln in all_cves:
+        cve_id = vuln.get("cve", {}).get("id", "")
+        if cve_id and cve_id not in seen_ids:
+            seen_ids.add(cve_id)
+            unique_cves.append(vuln)
+
+    # Filter for CVSS >= 7.0 and sort by score descending
+    scored_cves = []
+    for vuln in unique_cves:
+        score = _extract_cvss_score(vuln)
+        if score is not None and score >= 7.0:
+            cve_data = vuln.get("cve", {})
+            descriptions = cve_data.get("descriptions", [])
+            desc_en = next(
+                (d["value"] for d in descriptions if d.get("lang") == "en"),
+                descriptions[0]["value"] if descriptions else "No description available",
+            )
+            references = [
+                {"url": ref.get("url", ""), "source": ref.get("source", "")}
+                for ref in cve_data.get("references", [])[:3]
+            ]
+            scored_cves.append({
+                "cve_id": cve_data.get("id", ""),
+                "description": desc_en,
+                "cvss_score": score,
+                "published_date": cve_data.get("published", ""),
+                "quantum_relevant": _is_quantum_relevant(desc_en),
+                "remediation_references": references,
+            })
+
+    # Sort by CVSS score descending, quantum-relevant first
+    scored_cves.sort(key=lambda x: (x["quantum_relevant"], x["cvss_score"]), reverse=True)
+    top_cves = scored_cves[:10]
+
+    result = {
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "source": "NIST National Vulnerability Database (NVD)",
+        "total_analyzed": len(unique_cves),
+        "high_severity_count": len(scored_cves),
+        "quantum_relevant_count": sum(1 for c in top_cves if c["quantum_relevant"]),
+        "cves": top_cves,
+    }
+
+    # Cache the result
+    _THREAT_INTEL_CACHE[cache_key] = {"timestamp": now, "data": result}
+    logger.info(f"Fetched {len(top_cves)} quantum-relevant CVEs from NVD")
+    return result
+
+
+@app.get("/api/threat-intel/quantum-timeline")
+async def get_quantum_timeline():
+    """Returns a curated timeline of quantum computing milestones and their impact on cryptography."""
+    current_year = datetime.now().year
+    return {
+        "timeline": QUANTUM_TIMELINE,
+        "current_year": current_year,
+        "past_events": [e for e in QUANTUM_TIMELINE if e["year"] <= current_year],
+        "future_events": [e for e in QUANTUM_TIMELINE if e["year"] > current_year],
+        "critical_events": [e for e in QUANTUM_TIMELINE if e["impact"] == "critical"],
+        "summary": {
+            "total_milestones": len(QUANTUM_TIMELINE),
+            "years_until_crqc_risk": 2030 - current_year,
+            "years_until_rsa2048_deprecated": 2028 - current_year,
+            "years_until_rsa2048_disallowed": 2035 - current_year,
+        },
+    }
+
+
+@app.get("/api/threat-intel/advisories")
+async def get_threat_advisories(scan_id: Optional[str] = None):
+    """Returns security advisories. If scan_id is provided, advisories are personalized to scan findings."""
+    advisories = []
+    scan_context = None
+
+    if scan_id and scan_id in SCAN_STORE:
+        entry = SCAN_STORE[scan_id]
+        if entry.get("status") == "completed" and entry.get("results"):
+            scan_context = entry["results"]
+
+    if scan_context:
+        # Generate personalized advisories based on scan results
+        for rule in ADVISORY_RULES:
+            if rule["condition_key"] is None:
+                # Always include unconditional advisories
+                advisories.append({
+                    "title": rule["title"],
+                    "severity": rule["severity"],
+                    "advisory": rule["advisory"],
+                    "reference": rule["reference"],
+                    "regulation": rule["regulation"],
+                    "matched_findings": [],
+                    "applicable": True,
+                })
+                continue
+
+            findings_data = scan_context.get(rule["condition_key"], {})
+            # Handle both dict (tlsVersions, keyAlgorithms) and list (deprecatedFeatures)
+            if isinstance(findings_data, dict):
+                finding_keys = list(findings_data.keys())
+            elif isinstance(findings_data, list):
+                finding_keys = findings_data
+            else:
+                finding_keys = []
+
+            matched = [k for k in finding_keys if any(mk.lower() in k.lower() for mk in rule["match_keywords"])]
+            if matched:
+                advisories.append({
+                    "title": rule["title"],
+                    "severity": rule["severity"],
+                    "advisory": rule["advisory"],
+                    "reference": rule["reference"],
+                    "regulation": rule["regulation"],
+                    "matched_findings": matched,
+                    "applicable": True,
+                })
+    else:
+        # Return all advisories as general guidance (no scan context)
+        for rule in ADVISORY_RULES:
+            advisories.append({
+                "title": rule["title"],
+                "severity": rule["severity"],
+                "advisory": rule["advisory"],
+                "reference": rule["reference"],
+                "regulation": rule["regulation"],
+                "matched_findings": [],
+                "applicable": rule["condition_key"] is None,
+            })
+
+    # Sort: critical first, then high, medium, low, info
+    severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    advisories.sort(key=lambda a: severity_order.get(a["severity"], 5))
+
+    return {
+        "scan_id": scan_id,
+        "personalized": scan_context is not None,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "total_advisories": len(advisories),
+        "critical_count": sum(1 for a in advisories if a["severity"] == "critical"),
+        "advisories": advisories,
     }
 
 

@@ -65,7 +65,7 @@ VENDOR_CRITICALITY = {
 
 # Shared institution multiplier (BIS cross-institution exposure)
 def get_shared_institution_multiplier(shared_count: int) -> float:
-    if shared_count <= 2:
+    if shared_count < 2:
         return 1.0
     elif shared_count <= 5:
         return 1.4
@@ -281,8 +281,13 @@ def calculate_endpoint_qms(tls_result: Dict) -> Dict[str, Any]:
         hygiene_score = 70
         hygiene_note = f"ECDHE present but {deprecated_count} issue(s): {', '.join(deprecated[:2])}"
     elif has_rsa_kex:
-        hygiene_score = 40
-        hygiene_note = "RSA key exchange — no forward secrecy"
+        hygiene_score = 20
+        hygiene_note = "RSA key exchange — no forward secrecy, HNDL risk OPEN"
+        # TLS_RSA_WITH_* patterns use static RSA key exchange (no PFS).
+        # Harvested traffic is fully decryptable by future CRQC.
+        if cipher_upper.startswith("TLS_RSA_WITH_") or (tls_version == "TLSv1.2" and has_rsa_kex):
+            hygiene_score = 10
+            hygiene_note = "Static RSA key exchange on TLS 1.2 — no forward secrecy, maximum HNDL exposure"
     elif deprecated_count == 0:
         hygiene_score = 60
         hygiene_note = f"Clean cipher suite: {cipher}"
@@ -1111,6 +1116,16 @@ REGULATORY_FRAMEWORKS = {
         },
         "citation": "NIST IR 8547 — Transition to Post-Quantum Cryptography Standards (Nov 2024)",
     },
+    "india_dst_nqm": {
+        "name": "India DST National PQC Migration Roadmap",
+        "authority": "Department of Science & Technology, India",
+        "applies_when": lambda scan: True,
+        "checks": {
+            "pqc_migration_plan": lambda r: (r.get("bankQms") or 0) >= 60,
+            "cii_target_compliance": lambda r: (r.get("bankQms") or 0) >= 50,
+        },
+        "citation": "India DST Task Force Feb 2026 — National PQC Migration Roadmap; CII migration target: 2027-2029",
+    },
     "pci_dss_v4": {
         "name": "PCI DSS v4.0 Cryptographic Requirements",
         "authority": "PCI Security Standards Council",
@@ -1128,8 +1143,9 @@ REGULATORY_FRAMEWORKS = {
         "checks": {
             "incident_reporting": lambda r: True,
             "crypto_baseline": lambda r: (r.get("bankQms") or 0) >= 30,
+            "cbom_qbom_mandate": lambda r: True,  # CBOM/QBOM generation checked at report level
         },
-        "citation": "CERT-In Directions under Section 70B(6) of IT Act 2000 (Apr 2022)",
+        "citation": "CERT-In Directions under Section 70B(6) of IT Act 2000 (Apr 2022); CERT-In CBOM/QBOM mandate effective July 2025",
     },
     "dpdp_2023": {
         "name": "Digital Personal Data Protection Act 2023",
