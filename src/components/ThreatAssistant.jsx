@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { MessageSquare, Send, X, Zap, Shield, FileText, Scale, ChevronDown, Terminal, AlertTriangle } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
@@ -16,15 +16,7 @@ export default function ThreatAssistant({ scanId, scanData }) {
 
   useEffect(scrollToBottom, [messages]);
 
-  // Auto-open and analyze when scan data arrives
-  useEffect(() => {
-    if (scanData && scanData.bankQms !== undefined && messages.length === 0) {
-      setIsOpen(true);
-      sendQuery('Analyze these scan results and highlight critical findings');
-    }
-  }, [scanData?.bankQms]);
-
-  const sendQuery = async (text) => {
+  const sendQuery = useCallback(async (text) => {
     if (!text.trim()) return;
     const userMsg = { role: 'user', content: text };
     setMessages(prev => [...prev, userMsg]);
@@ -43,7 +35,16 @@ export default function ThreatAssistant({ scanId, scanData }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [scanId]);
+
+  // Auto-open and analyze when scan data arrives
+  const bankQms = scanData?.bankQms;
+  useEffect(() => {
+    if (bankQms !== undefined && messages.length === 0) {
+      setIsOpen(true);
+      sendQuery('Analyze these scan results and highlight critical findings');
+    }
+  }, [bankQms, messages.length, sendQuery]);
 
   const handleSend = () => {
     if (!input.trim() || loading) return;

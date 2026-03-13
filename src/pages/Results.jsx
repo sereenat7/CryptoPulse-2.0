@@ -183,7 +183,7 @@ export default function Results() {
         };
 
         fetchResults();
-    }, [scanId]);
+    }, [scanId, domain]);
 
     if (loading || !data) {
         return (

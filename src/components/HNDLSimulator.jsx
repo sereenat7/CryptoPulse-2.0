@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Skull, Shield, Zap, Clock, DollarSign, AlertTriangle, TrendingUp, Target, Radio, Eye, Lock, Unlock } from 'lucide-react';
 
 // ── Theme ────────────────────────────────────────────────────────────────────
@@ -48,12 +48,6 @@ const fmt = (n) => {
   return n.toLocaleString('en-IN');
 };
 
-const inr = (n) => {
-  if (n >= 1e7) return '₹' + (n / 1e7).toFixed(0) + ' Cr';
-  if (n >= 1e5) return '₹' + (n / 1e5).toFixed(1) + ' L';
-  return '₹' + n.toLocaleString('en-IN');
-};
-
 // GRI CRQC cumulative probability
 const CRQC_PROB = {
   2026: 0.03, 2027: 0.05, 2028: 0.075, 2029: 0.12, 2030: 0.20,
@@ -66,9 +60,10 @@ function AttackVisualization({ domain, hndlStatus }) {
   const [tick, setTick] = useState(0);
   const [phase, setPhase] = useState(0); // 0=harvest, 1=store, 2=crqc, 3=decrypt
   const rafRef = useRef(null);
-  const startRef = useRef(Date.now());
+  const startRef = useRef(0);
 
   useEffect(() => {
+    startRef.current = Date.now();
     const animate = () => {
       setTick(Date.now() - startRef.current);
       rafRef.current = requestAnimationFrame(animate);
@@ -818,7 +813,7 @@ function CostCalculator({ scanData }) {
 }
 
 // ── Section 5: Real-World Attack Scenarios ───────────────────────────────────
-function AttackScenarios({ scanData }) {
+function AttackScenarios() {
   const [expandedScenario, setExpandedScenario] = useState(null);
 
   const scenarios = [
@@ -1088,7 +1083,7 @@ export default function HNDLSimulator({ scanData }) {
       {activeTab === 'risk' && <DataAtRiskCalculator scanData={data} />}
       {activeTab === 'mosca' && <MoscaVisualizer scanData={data} />}
       {activeTab === 'cost' && <CostCalculator scanData={data} />}
-      {activeTab === 'scenarios' && <AttackScenarios scanData={data} />}
+      {activeTab === 'scenarios' && <AttackScenarios />}
     </div>
   );
 }

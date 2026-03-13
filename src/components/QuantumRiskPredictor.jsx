@@ -179,7 +179,7 @@ const SectionLabel = ({ icon: Icon, text }) => (
     letterSpacing: '0.08em', textTransform: 'uppercase',
     display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem',
   }}>
-    <Icon size={14} style={{ color: T.cyan }} /> {text}
+    {Icon && <Icon size={14} style={{ color: T.cyan }} />} {text}
   </div>
 );
 
@@ -189,6 +189,36 @@ const Card = ({ children, style }) => (
     borderRadius: '12px', padding: '1.25rem', ...style,
   }}>
     {children}
+  </div>
+);
+
+const SECTION_HEADER_STYLE = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '0.5rem',
+  cursor: 'pointer',
+  padding: '0.5rem 0',
+  userSelect: 'none',
+};
+
+const SectionHeader = ({ sectionKey, icon: Icon, title, badge, expanded, onToggle }) => (
+  <div style={SECTION_HEADER_STYLE} onClick={() => onToggle(sectionKey)}>
+    {expanded
+      ? <ChevronDown size={14} style={{ color: T.cyan }} />
+      : <ChevronRight size={14} style={{ color: T.textMuted }} />}
+    {Icon && <Icon size={14} style={{ color: T.cyan }} />}
+    <span style={{ fontSize: '0.78rem', fontWeight: 600, color: T.textPrimary, letterSpacing: '0.02em' }}>
+      {title}
+    </span>
+    {badge && (
+      <span style={{
+        fontSize: '0.6rem', fontFamily: T.mono, padding: '0.15rem 0.5rem',
+        borderRadius: '4px', background: 'rgba(8,145,178,0.15)', color: T.cyan,
+        marginLeft: 'auto',
+      }}>
+        {badge}
+      </span>
+    )}
   </div>
 );
 
@@ -452,7 +482,7 @@ function RiskGauge({ score, confidence }) {
 }
 
 // ── What-If Scenario Panel ──────────────────────────────────────────────────
-function WhatIfPanel({ baseFeatures, baseModel, onOverrideChange }) {
+function WhatIfPanel({ baseFeatures, onOverrideChange }) {
   const [scenarios, setScenarios] = useState({
     tls13Full: false,
     hybridPQC: false,
@@ -599,14 +629,10 @@ export default function QuantumRiskPredictor({ scanData }) {
     insight: true,
   });
 
-  const toggleSection = (key) => {
-    setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
-  };
+  const toggleSection = (key) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
 
   const features = useMemo(() => extractFeatures(scanData), [scanData]);
   const baseModel = useMemo(() => computeRiskModel(features), [features]);
-
-  const modifiedFeatures = useMemo(() => ({ ...features, ...overrides }), [features, overrides]);
   const model = useMemo(() => computeRiskModel(features, overrides), [features, overrides]);
 
   const insightText = useMemo(
@@ -627,30 +653,6 @@ export default function QuantumRiskPredictor({ scanData }) {
       </div>
     );
   }
-
-  const sectionHeaderStyle = (key) => ({
-    display: 'flex', alignItems: 'center', gap: '0.5rem',
-    cursor: 'pointer', padding: '0.5rem 0', userSelect: 'none',
-  });
-
-  const SectionHeader = ({ sectionKey, icon: Icon, title, badge }) => (
-    <div style={sectionHeaderStyle(sectionKey)} onClick={() => toggleSection(sectionKey)}>
-      {expandedSections[sectionKey] ? <ChevronDown size={14} style={{ color: T.cyan }} /> : <ChevronRight size={14} style={{ color: T.textMuted }} />}
-      <Icon size={14} style={{ color: T.cyan }} />
-      <span style={{ fontSize: '0.78rem', fontWeight: 600, color: T.textPrimary, letterSpacing: '0.02em' }}>
-        {title}
-      </span>
-      {badge && (
-        <span style={{
-          fontSize: '0.6rem', fontFamily: T.mono, padding: '0.15rem 0.5rem',
-          borderRadius: '4px', background: 'rgba(8,145,178,0.15)', color: T.cyan,
-          marginLeft: 'auto',
-        }}>
-          {badge}
-        </span>
-      )}
-    </div>
-  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -729,7 +731,7 @@ export default function QuantumRiskPredictor({ scanData }) {
 
       {/* Risk Timeline */}
       <Card>
-        <SectionHeader sectionKey="timeline" icon={TrendingUp} title="CRQC Risk Timeline" badge="2025–2040" />
+        <SectionHeader sectionKey="timeline" icon={TrendingUp} title="CRQC Risk Timeline" badge="2025–2040" expanded={expandedSections.timeline} onToggle={toggleSection} />
         {expandedSections.timeline && (
           <div style={{ marginTop: '0.5rem' }}>
             <RiskTimeline model={model} crqcShift={overrides.crqcShift || 0} />
@@ -761,7 +763,7 @@ export default function QuantumRiskPredictor({ scanData }) {
 
       {/* Probability Curve */}
       <Card>
-        <SectionHeader sectionKey="probability" icon={TrendingUp} title="CRQC Probability vs Migration Readiness" badge="GRI 2024" />
+        <SectionHeader sectionKey="probability" icon={TrendingUp} title="CRQC Probability vs Migration Readiness" badge="GRI 2024" expanded={expandedSections.probability} onToggle={toggleSection} />
         {expandedSections.probability && (
           <div style={{ marginTop: '0.5rem' }}>
             <ProbabilityCurve model={model} crqcShift={overrides.crqcShift || 0} />
@@ -771,12 +773,11 @@ export default function QuantumRiskPredictor({ scanData }) {
 
       {/* What-If Scenarios */}
       <Card>
-        <SectionHeader sectionKey="whatif" icon={Sliders} title="What-If Scenario Analysis" badge="INTERACTIVE" />
+        <SectionHeader sectionKey="whatif" icon={Sliders} title="What-If Scenario Analysis" badge="INTERACTIVE" expanded={expandedSections.whatif} onToggle={toggleSection} />
         {expandedSections.whatif && (
           <div style={{ marginTop: '0.5rem' }}>
             <WhatIfPanel
               baseFeatures={features}
-              baseModel={baseModel}
               onOverrideChange={setOverrides}
             />
             {hasOverrides && (
@@ -813,7 +814,7 @@ export default function QuantumRiskPredictor({ scanData }) {
 
       {/* AI Insight Summary */}
       <Card>
-        <SectionHeader sectionKey="insight" icon={Brain} title="AI Insight Summary" badge="AUTO-GENERATED" />
+        <SectionHeader sectionKey="insight" icon={Brain} title="AI Insight Summary" badge="AUTO-GENERATED" expanded={expandedSections.insight} onToggle={toggleSection} />
         {expandedSections.insight && (
           <div style={{
             marginTop: '0.5rem', padding: '1rem',

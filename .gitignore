@@ -1,13 +1,40 @@
 ﻿__pycache__/
 scanner/__pycache__/
 node_modules/
+# Python
+__pycache__/
 *.pyc
+*.pyo
+*.pyd
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+
+# Environment / secrets
 .env
+.env.*
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+
+# Strategy / analysis docs
 CHATBOT_STRATEGY.md
 ESLINT_FIXES.md
 GAP_ANALYSIS_CRITICAL.md
-PROMPT3_GAP_ANALYSIS.md
-PROMPT3_REALITY_CHECK.md
-WOW_FACTOR_ANALYSIS.md
-prompt3.txt
-temp_test_qms.py

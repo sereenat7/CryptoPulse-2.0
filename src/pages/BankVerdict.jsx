@@ -1,6 +1,6 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'framer-motion'; // eslint-disable-line no-unused-vars
 import { fetchTierConfig, getTierFromQms, getTierDisplay } from '../tierConfig';
 import { getBankLogoPath } from '../lib/bankLogos';
 import {
