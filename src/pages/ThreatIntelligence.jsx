@@ -3,8 +3,7 @@ import {
   Shield, AlertTriangle, ExternalLink, Clock, Zap,
   Globe, Eye, Target, Activity, ChevronRight
 } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 /* ── Inject keyframes once ──────────────────────────────────────── */
 const STYLE_ID = 'ti-keyframes';

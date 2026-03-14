@@ -3,10 +3,9 @@ import {
   Shield, ShieldCheck, Copy, Check, Download, RefreshCw,
   AlertTriangle, Hash, GitBranch, Clock,
 } from 'lucide-react';
+import { API_BASE } from '../config';
 
 /* ── constants ────────────────────────────────────────────── */
-
-const API_BASE = 'http://127.0.0.1:8000';
 const CYAN = '#0891b2';
 const GREEN = '#22c55e';
 const RED = '#ef4444';

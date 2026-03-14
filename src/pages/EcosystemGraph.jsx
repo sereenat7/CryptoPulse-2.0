@@ -5,8 +5,7 @@ import {
   AlertTriangle, ArrowLeft, FileText, Network, Building2, CreditCard, Globe, Wrench, Lock, Radio, Cloud, Settings,
   Download, FileJson, Image as ImageIcon, ShieldAlert, Shield, Eye, Info, ExternalLink, Filter
 } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 const ROLE_COLORS = {
   bank: '#00b4ff',

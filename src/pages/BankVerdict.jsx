@@ -25,8 +25,7 @@ import {
   Trophy,
   XCircle
 } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 /**
  * Risk timelines are now derived from the bank's real confidentialityHorizon

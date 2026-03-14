@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Zap, AlertTriangle, Shield, DollarSign, Clock, ChevronDown, ChevronRight } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 export default function QuantumSimulation({ scanId }) {
   const [simData, setSimData] = useState(null);

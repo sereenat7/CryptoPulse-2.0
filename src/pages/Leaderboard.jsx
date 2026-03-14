@@ -4,8 +4,7 @@ import { motion } from 'framer-motion'; // eslint-disable-line no-unused-vars
 import { fetchTierConfig, getTierFromQms, getTierDisplay, getTierColor } from '../tierConfig';
 import { AlertTriangle, Trophy, Share2, ArrowRight, HelpCircle, Info } from 'lucide-react';
 import { getBankLogoPath } from '../lib/bankLogos';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 export default function Leaderboard() {
   const [banks, setBanks] = useState([]);

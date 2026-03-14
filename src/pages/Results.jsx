@@ -41,8 +41,7 @@ import EmergingTechDashboard from '../components/EmergingTechDashboard';
 import ContagionAnalysis from '../components/ContagionAnalysis';
 import HNDLSimulator from '../components/HNDLSimulator';
 import IndiaNQMTracker from '../components/IndiaNQMTracker';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 function getTier(qms) { return getTierFromQms(qms); }
 

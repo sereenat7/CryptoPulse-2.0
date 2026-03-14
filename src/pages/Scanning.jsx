@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, Loader, CheckCircle2, Share2, AlertTriangle, Search, Globe, Lock, Network, Shield, BarChart3 } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 export default function Scanning() {
     const { scanId } = useParams();

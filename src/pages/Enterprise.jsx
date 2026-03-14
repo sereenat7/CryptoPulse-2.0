@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { CheckCircle2, AlertTriangle, ArrowRight, FileText, DollarSign, BookOpen, Search, Layers, Loader2, Shield, Globe, Network, Clock, Fingerprint, Zap, Play, ChevronDown, ExternalLink } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 const DOMAIN_REGEX = /^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
 
 export default function Enterprise() {

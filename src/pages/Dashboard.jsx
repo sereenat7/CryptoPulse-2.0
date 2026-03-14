@@ -8,8 +8,7 @@ import {
   Network, AlertTriangle, Plus, TrendingUp, TrendingDown, Minus, RefreshCw,
   Activity, Zap, Radio, Eye, Terminal, ChevronRight, BarChart3, Cpu
 } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 /* ── Helper: blinking dot ───────────────────────────────────────────── */
 const PulseDot = ({ color = '#22c55e', size = 8 }) => (

@@ -13,20 +13,16 @@ dnspython>=2.6.0
 
 # Cryptography / TLS inspection
 cryptography>=42.0.0
-sslyze>=5.2.0
 
-# Task queue
+# Task queue (optional — only needed with Redis broker)
 celery[redis]>=5.4.0
-redis>=5.0.0
 
 # Database
 supabase>=2.4.0
+psycopg2-binary>=2.9.0
 
 # PDF generation
 reportlab>=4.1.0
-
-# LLM (Gemini)
-google-generativeai>=0.7.0
 
 # Env config
 python-dotenv>=1.0.0

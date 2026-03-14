@@ -4,8 +4,7 @@ import { motion } from 'framer-motion'; // eslint-disable-line no-unused-vars
 import { fetchTierConfig, getTierFromQms, getTierDisplay } from '../tierConfig';
 import { getBankLogoPath } from '../lib/bankLogos';
 import { ChevronDown, Building2, ArrowRight, AlertTriangle, ShieldAlert, BarChart3, Zap } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 export default function CitizenHome() {
   const [selectedBank, setSelectedBank] = useState('');

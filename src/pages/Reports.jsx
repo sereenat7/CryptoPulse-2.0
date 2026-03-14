@@ -3,8 +3,7 @@ import { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { fetchTierConfig, getTierConfig, getTierFromQms, getTierColor, getTierLabel } from '../tierConfig';
 import { ArrowLeft, Download, FileText, Wrench, Package, Scale, ShieldAlert, ShieldCheck, AlertTriangle, CheckCircle2, Network, Loader } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 export default function Reports() {
   const { scanId } = useParams();
