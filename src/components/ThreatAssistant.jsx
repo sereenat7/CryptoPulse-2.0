@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { MessageSquare, Send, X, Zap, Shield, FileText, Scale, ChevronDown, Terminal, AlertTriangle } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 export default function ThreatAssistant({ scanId, scanData }) {
   const [messages, setMessages] = useState([]);
@@ -16,15 +15,7 @@ export default function ThreatAssistant({ scanId, scanData }) {
 
   useEffect(scrollToBottom, [messages]);
 
-  // Auto-open and analyze when scan data arrives
-  useEffect(() => {
-    if (scanData && scanData.bankQms !== undefined && messages.length === 0) {
-      setIsOpen(true);
-      sendQuery('Analyze these scan results and highlight critical findings');
-    }
-  }, [scanData?.bankQms]);
-
-  const sendQuery = async (text) => {
+  const sendQuery = useCallback(async (text) => {
     if (!text.trim()) return;
     const userMsg = { role: 'user', content: text };
     setMessages(prev => [...prev, userMsg]);
@@ -38,12 +29,21 @@ export default function ThreatAssistant({ scanId, scanData }) {
       });
       const data = await resp.json();
       setMessages(prev => [...prev, { role: 'assistant', content: data.response || 'No response received.' }]);
-    } catch (err) {
+    } catch {
       setMessages(prev => [...prev, { role: 'assistant', content: 'Could not connect to the backend. Make sure it is running on port 8000.' }]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [scanId]);
+
+  // Auto-open and analyze when scan data arrives
+  const bankQms = scanData?.bankQms;
+  useEffect(() => {
+    if (bankQms !== undefined && messages.length === 0) {
+      setIsOpen(true);
+      sendQuery('Analyze these scan results and highlight critical findings');
+    }
+  }, [bankQms, messages.length, sendQuery]);
 
   const handleSend = () => {
     if (!input.trim() || loading) return;

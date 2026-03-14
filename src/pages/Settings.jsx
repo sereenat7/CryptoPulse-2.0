@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Settings as SettingsIcon, Ticket, MessageSquare, Bot, CheckCircle2, AlertTriangle, Info, Monitor, Database, Key } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 export default function Settings() {
   const [settings, setSettings] = useState({
@@ -36,7 +35,7 @@ export default function Settings() {
             setSettings(prev => ({ ...prev, ...data.settings }));
           }
         }
-      } catch (err) { /* ignore */ }
+      } catch { /* ignore */ }
     };
     fetchSettings();
   }, []);
@@ -56,7 +55,7 @@ export default function Settings() {
       } else {
         setError('Failed to save settings');
       }
-    } catch (err) {
+    } catch {
       setError('Could not connect to backend');
     } finally {
       setSaving(false);

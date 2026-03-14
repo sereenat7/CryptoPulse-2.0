@@ -9,6 +9,7 @@ import time
 import hashlib
 import logging
 import random
+import uuid
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
@@ -26,7 +27,8 @@ from sse_starlette.sse import EventSourceResponse
 from scanner.discovery import (
     validate_domain, ct_log_search, resolve_subdomains,
     resolve_cname_chain, discover_ecosystem, classify_vendor_role,
-    extract_root_domain, classify_subdomain, is_cdn_edge_domain
+    extract_root_domain, classify_subdomain, is_cdn_edge_domain,
+    extract_cdn_vendor, _cdn_vendor_main_domain,
 )
 from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint, quick_port_check
 from scanner.qms_engine import (
@@ -38,7 +40,11 @@ from scanner.qms_engine import (
 from scanner.cbom_generator import generate_cbom
 from scanner.osint_enrichment import enrich_domain as osint_enrich_domain
 from scanner.pdf_generator import generate_pdf_report
-from scanner.vpn_scanner import discover_vpn_endpoints, scan_vpn_endpoints_batch
+from scanner.vpn_scanner import (
+    discover_vpn_endpoints, scan_vpn_endpoints_batch,
+    vpn_results_to_cbom_components, vpn_results_to_ecosystem_nodes,
+    calculate_vpn_penalty,
+)
 from scanner.api_scanner import discover_api_endpoints, scan_api_endpoints_batch
 
 # Database (optional — falls back to in-memory if Supabase not configured)
@@ -105,6 +111,7 @@ def check_rate_limit(ip: str) -> bool:
 
 SCAN_STORE: Dict[str, Dict[str, Any]] = {}
 WATCHERS_STORE: Dict[str, int] = {}
+ATTESTATION_STORE: Dict[str, Dict[str, Any]] = {}
 ALERT_SIGNUPS: list = []
 
 # Pre-seeded bank data for citizen leaderboard
@@ -182,6 +189,37 @@ def generate_scan_id(domain: str) -> str:
     hash_input = f"{domain}-{timestamp}".encode()
     short_hash = hashlib.sha256(hash_input).hexdigest()[:8]
     return f"CP-2026-{short_hash.upper()}"
+
+
+# ============================================================================
+# MERKLE TREE — Tamper-proof component integrity verification
+# ============================================================================
+
+def build_merkle_tree(items: list) -> dict:
+    """Build a simple Merkle tree from a list of items."""
+    if not items:
+        return {"root": hashlib.sha256(b"empty").hexdigest(), "leaves": [], "depth": 0}
+
+    leaves = [hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest() for item in items]
+    tree = [leaves]
+    current_level = leaves
+
+    while len(current_level) > 1:
+        next_level = []
+        for i in range(0, len(current_level), 2):
+            left = current_level[i]
+            right = current_level[i + 1] if i + 1 < len(current_level) else left
+            combined = hashlib.sha256((left + right).encode()).hexdigest()
+            next_level.append(combined)
+        tree.append(next_level)
+        current_level = next_level
+
+    return {
+        "root": current_level[0],
+        "leaves": leaves,
+        "depth": len(tree),
+        "tree": tree
+    }
 
 
 # ============================================================================
@@ -1096,10 +1134,20 @@ async def real_scan_pipeline(scan_id: str, domain: str):
                 root = extract_root_domain(cname_target)
                 if root and root != domain and root not in vendor_data:
                     role = classify_vendor_role(cname_target, host["hostname"])
+                    # Resolve scannable_domain: CDN edge nodes can't be scanned
+                    # directly — map them to their main domain instead
+                    cdn_edge = is_cdn_edge_domain(cname_target)
+                    if cdn_edge:
+                        cdn_vendor = extract_cdn_vendor(cname_target)
+                        scannable_domain = _cdn_vendor_main_domain(cdn_vendor) if cdn_vendor else root
+                    else:
+                        scannable_domain = root
                     vendor_data[root] = {
                         "role": role,
                         "discovered_via": f"CNAME from {host['hostname']}",
                         "cname_target": cname_target,
+                        "is_cdn_edge": cdn_edge,
+                        "scannable_domain": scannable_domain,
                     }
                     ecosystem_hosts.add(cname_target)
 
@@ -1269,6 +1317,18 @@ async def real_scan_pipeline(scan_id: str, domain: str):
             vpn_qms["product"] = vr.get("product", "")
             vpn_qms_results.append(vpn_qms)
 
+    # VPN penalty — weak VPN crypto penalizes overall bank QMS
+    vpn_penalty_data = calculate_vpn_penalty(vpn_results)
+    if vpn_penalty_data["penalty"] > 0:
+        bank_score = max(0, bank_score - vpn_penalty_data["penalty"])
+        bank_qms_data["vpn_penalty"] = vpn_penalty_data["penalty"]
+        bank_qms_data["vpn_penalty_detail"] = vpn_penalty_data["detail"]
+        logger.info(f"[QMS] VPN penalty applied: -{vpn_penalty_data['penalty']} "
+                    f"({vpn_penalty_data['detail']}). Adjusted Bank QMS: {bank_score}")
+
+    # VPN ecosystem nodes
+    vpn_ecosystem_nodes = vpn_results_to_ecosystem_nodes(vpn_results)
+
     # API QMS scoring
     api_qms_results = []
     for ar in api_results:
@@ -1308,6 +1368,27 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         vendor_data=vendor_data,
         confidentiality_horizon=conf_horizon,
     )
+
+    # Merge VPN components and vulnerabilities into CBOM
+    if vpn_results:
+        vpn_cbom_components, vpn_cbom_vulns = vpn_results_to_cbom_components(vpn_results, scan_id)
+        cbom["components"].extend(vpn_cbom_components)
+        cbom["vulnerabilities"].extend(vpn_cbom_vulns)
+        # Update compositions to include VPN bom-refs
+        if cbom.get("compositions"):
+            cbom["compositions"][0]["assemblies"].extend(
+                [c["bom-ref"] for c in vpn_cbom_components if "bom-ref" in c]
+            )
+        # Add VPN stats to CBOM extensions
+        cbom.setdefault("extensions", {}).setdefault("cryptopulse", {})["vpn"] = {
+            "endpointCount": len([v for v in vpn_results if not v.get("error")]),
+            "products": list(set(v.get("product", "Unknown") for v in vpn_results if not v.get("error"))),
+            "avgVpnSubscore": round(
+                sum(v.get("crypto_assessment", {}).get("vpn_qms_subscore", 0)
+                    for v in vpn_results if not v.get("error"))
+                / max(1, len([v for v in vpn_results if not v.get("error")]))
+            ),
+        }
 
     await asyncio.sleep(0.3)
 
@@ -1390,9 +1471,10 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "confidence": confidence,
         # ── Endpoints ──
         "endpoints": {
-            "total": len(tls_results),
-            "successful": len(successful_tls),
+            "total": len(tls_results) + len(vpn_results),
+            "successful": len(successful_tls) + len([v for v in vpn_results if not v.get("error")]),
             "failed": len(failed_tls),
+            "vpn": len([v for v in vpn_results if not v.get("error")]),
             **cat_counts,
         },
         "tlsVersions": tls_version_pcts,
@@ -1405,6 +1487,8 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         # ── VPN Findings ──
         "vpnFindings": vpn_qms_results,
         "vpnEndpointCount": len(vpn_results),
+        "vpnPenalty": vpn_penalty_data,
+        "vpnEcosystemNodes": vpn_ecosystem_nodes,
         # ── API/JWT Findings ──
         "apiFindings": api_qms_results,
         "apiEndpointCount": len(api_results),
@@ -1631,23 +1715,217 @@ async def get_results(scan_id: str):
 @app.get("/api/cbom/{scan_id}")
 async def get_cbom(scan_id: str):
     """Get the CycloneDX 1.5 CBOM generated from real scan data."""
-    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
-        return SCAN_STORE[scan_id]["cbom"]
+    cbom_data = None
 
-    # Fallback: try Supabase DB
-    if db_configured():
+    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
+        cbom_data = SCAN_STORE[scan_id]["cbom"]
+    elif db_configured():
         try:
             db_scan = await db_get_scan(scan_id)
             if db_scan and db_scan.get("cbom"):
                 SCAN_STORE[scan_id] = db_scan
-                return db_scan["cbom"]
+                cbom_data = db_scan["cbom"]
         except Exception as e:
             logger.warning(f"DB lookup for CBOM {scan_id} failed: {e}")
 
-    raise HTTPException(
-        status_code=404,
-        detail="CBOM not found. Run a scan first."
-    )
+    if not cbom_data:
+        raise HTTPException(
+            status_code=404,
+            detail="CBOM not found. Run a scan first."
+        )
+
+    # Add attestation availability info
+    attestation_available = scan_id in ATTESTATION_STORE
+    if isinstance(cbom_data, dict):
+        cbom_data["attestation_available"] = attestation_available
+        if attestation_available:
+            cbom_data["attestation_id"] = ATTESTATION_STORE[scan_id]["attestation"]["attestation_id"]
+            cbom_data["attestation_url"] = f"/api/cbom/{scan_id}/attestation"
+
+    return cbom_data
+
+
+# ============================================================================
+# CBOM ATTESTATION — Blockchain-style tamper-proof audit trails
+# ============================================================================
+
+class CBOMVerifyRequest(BaseModel):
+    cbom: Dict[str, Any]
+    attestation: Dict[str, Any]
+
+
+@app.post("/api/cbom/{scan_id}/attest")
+async def attest_cbom(scan_id: str):
+    """
+    Generate a blockchain-style attestation for a CBOM.
+    Creates a SHA-256 hash and Merkle tree for tamper-proof audit trail.
+    """
+    # Retrieve CBOM data
+    cbom = None
+    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
+        cbom = SCAN_STORE[scan_id]["cbom"]
+    elif db_configured():
+        try:
+            db_scan = await db_get_scan(scan_id)
+            if db_scan and db_scan.get("cbom"):
+                cbom = db_scan["cbom"]
+        except Exception as e:
+            logger.warning(f"DB lookup for CBOM attestation {scan_id} failed: {e}")
+
+    if not cbom:
+        raise HTTPException(status_code=404, detail="CBOM not found. Run a scan first.")
+
+    # Generate SHA-256 hash of the full CBOM
+    cbom_json = json.dumps(cbom, sort_keys=True)
+    cbom_hash = hashlib.sha256(cbom_json.encode()).hexdigest()
+
+    # Build Merkle tree from CBOM components
+    components = cbom.get("components", [])
+    merkle = build_merkle_tree(components)
+
+    # Extract domain and QMS from scan store
+    scan_entry = SCAN_STORE.get(scan_id, {})
+    domain = scan_entry.get("domain", "unknown")
+    results = scan_entry.get("results", {})
+    qms_score = results.get("bankQms", results.get("qms", None))
+
+    # Create attestation record
+    attestation_id = f"ATT-{uuid.uuid4().hex[:12].upper()}"
+    timestamp = datetime.now(timezone.utc).isoformat()
+
+    attestation = {
+        "attestation_id": attestation_id,
+        "scan_id": scan_id,
+        "domain": domain,
+        "timestamp": timestamp,
+        "cbom_hash_sha256": cbom_hash,
+        "merkle_root": merkle["root"],
+        "merkle_depth": merkle["depth"],
+        "merkle_leaves_count": len(merkle["leaves"]),
+        "qms_score_at_attestation": qms_score,
+        "component_count": len(components),
+        "signer": "CryptoPulse Attestation Engine v1.0",
+        "algorithm": "SHA-256 + Merkle Tree",
+        "status": "attested",
+        "verification_url": f"/api/cbom/{scan_id}/attestation"
+    }
+
+    # Store attestation
+    ATTESTATION_STORE[scan_id] = {
+        "attestation": attestation,
+        "cbom_hash": cbom_hash,
+        "merkle": merkle,
+        "cbom_snapshot": cbom
+    }
+
+    logger.info(f"CBOM attestation created: {attestation_id} for scan {scan_id}")
+
+    return {
+        "success": True,
+        "attestation": attestation,
+        "merkle_tree_summary": {
+            "root": merkle["root"],
+            "depth": merkle["depth"],
+            "total_leaves": len(merkle["leaves"])
+        }
+    }
+
+
+@app.get("/api/cbom/{scan_id}/attestation")
+async def get_attestation(scan_id: str):
+    """
+    Retrieve and verify a stored CBOM attestation.
+    Re-hashes the current CBOM to detect any tampering.
+    """
+    if scan_id not in ATTESTATION_STORE:
+        raise HTTPException(
+            status_code=404,
+            detail="No attestation found for this scan. Use POST /api/cbom/{scan_id}/attest first."
+        )
+
+    stored = ATTESTATION_STORE[scan_id]
+    attestation = stored["attestation"]
+    original_hash = stored["cbom_hash"]
+
+    # Re-hash current CBOM to verify integrity
+    current_cbom = None
+    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("cbom"):
+        current_cbom = SCAN_STORE[scan_id]["cbom"]
+
+    verification_status = "unverifiable"
+    if current_cbom:
+        current_hash = hashlib.sha256(
+            json.dumps(current_cbom, sort_keys=True).encode()
+        ).hexdigest()
+        if current_hash == original_hash:
+            verification_status = "valid"
+        else:
+            verification_status = "tampered"
+
+    return {
+        "attestation": attestation,
+        "verification": {
+            "status": verification_status,
+            "original_hash": original_hash,
+            "current_hash": current_hash if current_cbom else None,
+            "integrity_intact": verification_status == "valid",
+            "verified_at": datetime.now(timezone.utc).isoformat()
+        }
+    }
+
+
+@app.post("/api/cbom/verify")
+async def verify_cbom(request: CBOMVerifyRequest):
+    """
+    Verify a CBOM against a provided attestation record.
+    Accepts any CBOM JSON and attestation, checks if the hash matches.
+    """
+    cbom = request.cbom
+    attestation = request.attestation
+
+    # Compute hash of the provided CBOM
+    cbom_json = json.dumps(cbom, sort_keys=True)
+    computed_hash = hashlib.sha256(cbom_json.encode()).hexdigest()
+
+    # Get the expected hash from the attestation
+    expected_hash = attestation.get("cbom_hash_sha256")
+    if not expected_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="Attestation record missing 'cbom_hash_sha256' field."
+        )
+
+    # Compare hashes
+    hashes_match = computed_hash == expected_hash
+
+    # Also verify Merkle root if components are present
+    components = cbom.get("components", [])
+    merkle = build_merkle_tree(components)
+    expected_merkle = attestation.get("merkle_root")
+    merkle_match = merkle["root"] == expected_merkle if expected_merkle else None
+
+    # Determine overall result
+    if hashes_match and (merkle_match is None or merkle_match):
+        result = "valid"
+    elif not hashes_match:
+        result = "tampered"
+    else:
+        result = "invalid"
+
+    return {
+        "verification_result": result,
+        "details": {
+            "cbom_hash_match": hashes_match,
+            "computed_hash": computed_hash,
+            "expected_hash": expected_hash,
+            "merkle_root_match": merkle_match,
+            "computed_merkle_root": merkle["root"],
+            "expected_merkle_root": expected_merkle,
+            "component_count": len(components),
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+            "signer": attestation.get("signer", "unknown")
+        }
+    }
 
 
 # ============================================================================
@@ -3485,6 +3763,264 @@ async def get_root_cause_analysis(scan_id: str):
 
 
 # ============================================================================
+# SBOM + CBOM CORRELATION ENGINE — Software BOM ↔ Crypto BOM Mapping
+# ============================================================================
+
+CRYPTO_LIBRARY_RISK = {
+    "openssl/1.0": {"risk": "critical", "pqc_support": False, "reason": "EOL, no PQC, known vulnerabilities", "upgrade": "OpenSSL 3.5+"},
+    "openssl/1.1": {"risk": "critical", "pqc_support": False, "reason": "EOL Sep 2023, no PQC support", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.0": {"risk": "high", "pqc_support": False, "reason": "No native PQC, requires OQS provider", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.1": {"risk": "high", "pqc_support": False, "reason": "No native PQC", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.2": {"risk": "medium", "pqc_support": False, "reason": "Partial PQC via provider", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.3": {"risk": "medium", "pqc_support": False, "reason": "Improved but no native ML-KEM", "upgrade": "OpenSSL 3.5+"},
+    "openssl/3.4": {"risk": "low", "pqc_support": True, "reason": "ML-KEM support added", "upgrade": "OpenSSL 3.5+ recommended"},
+    "openssl/3.5": {"risk": "minimal", "pqc_support": True, "reason": "Native ML-KEM, ML-DSA support", "upgrade": "Current"},
+    "nginx": {"risk": "depends", "pqc_support": False, "reason": "Inherits from linked OpenSSL version", "upgrade": "Rebuild with OpenSSL 3.5+"},
+    "apache": {"risk": "depends", "pqc_support": False, "reason": "Inherits from mod_ssl/OpenSSL version", "upgrade": "Rebuild with OpenSSL 3.5+"},
+    "java/8": {"risk": "critical", "pqc_support": False, "reason": "TLS 1.2 max, no PQC", "upgrade": "Java 21+"},
+    "java/11": {"risk": "high", "pqc_support": False, "reason": "TLS 1.3 support but no PQC", "upgrade": "Java 21+"},
+    "java/17": {"risk": "medium", "pqc_support": False, "reason": "Good TLS but no native PQC", "upgrade": "Java 21+"},
+    "java/21": {"risk": "low", "pqc_support": True, "reason": "ML-KEM support via JCE", "upgrade": "Current"},
+    "bouncycastle": {"risk": "medium", "pqc_support": True, "reason": "PQC support since 1.78", "upgrade": "Latest version"},
+    "gnutls": {"risk": "high", "pqc_support": False, "reason": "Limited PQC support", "upgrade": "GnuTLS 3.8+"},
+    "node.js": {"risk": "depends", "pqc_support": False, "reason": "Inherits from linked OpenSSL", "upgrade": "Node 22+ with OpenSSL 3.5"},
+}
+
+# Estimation matrix: migration effort hours by risk level
+_MIGRATION_EFFORT = {
+    "critical": {"effort": "high", "hours": 80},
+    "high": {"effort": "medium", "hours": 40},
+    "medium": {"effort": "medium", "hours": 24},
+    "low": {"effort": "low", "hours": 8},
+    "minimal": {"effort": "minimal", "hours": 2},
+    "depends": {"effort": "medium", "hours": 32},
+}
+
+
+def _infer_software_stack(results: dict) -> list[dict]:
+    """
+    Infer the software stack from TLS handshake behaviour, cipher suites,
+    key algorithms, and other scan artefacts.  Returns a list of detected
+    component dicts.
+    """
+    components: list[dict] = []
+    tls_version = results.get("tlsVersion", "")
+    cipher_suite = results.get("cipherSuite", "")
+    key_info = results.get("keyInfo", {})
+    key_algo = key_info.get("algorithm", "")
+    key_size = key_info.get("size", "")
+    tls_pcts = results.get("tlsVersions", {})
+    key_pcts = results.get("keyAlgorithms", {})
+    deprecated = results.get("deprecatedFeatures", [])
+
+    detected_algos: list[str] = []
+    if key_algo and key_size:
+        detected_algos.append(f"{key_algo}-{key_size}")
+    if cipher_suite and cipher_suite != "Unknown":
+        detected_algos.append(cipher_suite)
+    # Add key-algo family names from percentages
+    if key_pcts.get("rsa2048", 0) > 0:
+        detected_algos.append("RSA-2048")
+    if key_pcts.get("rsa4096", 0) > 0:
+        detected_algos.append("RSA-4096")
+    if key_pcts.get("ecdsaP256", 0) > 0:
+        detected_algos.append("ECDSA-P256")
+    if key_pcts.get("ecdsaP384", 0) > 0:
+        detected_algos.append("ECDSA-P384")
+    detected_algos = list(dict.fromkeys(detected_algos))  # dedupe, preserve order
+
+    # --- OpenSSL version inference ---
+    openssl_key = None
+    detection_hints: list[str] = []
+
+    has_tls13 = tls_pcts.get("tls13", 0) > 0 or "1.3" in tls_version
+    has_tls12_only = tls_pcts.get("tls13", 0) == 0 and tls_pcts.get("tls12", 0) > 0
+    has_legacy_tls = (tls_pcts.get("tls11", 0) + tls_pcts.get("tls10", 0)) > 0
+    has_chacha = "CHACHA20" in cipher_suite.upper()
+    has_ecdsa = key_pcts.get("ecdsaP256", 0) + key_pcts.get("ecdsaP384", 0) > 0
+
+    if has_legacy_tls and not has_tls13:
+        openssl_key = "openssl/1.0"
+        detection_hints.append("Legacy TLS 1.0/1.1 active, no TLS 1.3")
+    elif has_tls12_only and not has_tls13 and not has_chacha:
+        openssl_key = "openssl/1.1"
+        detection_hints.append("TLS 1.2 only, no ChaCha20 preference — likely OpenSSL 1.1.x")
+    elif has_tls12_only and not has_tls13 and has_chacha:
+        openssl_key = "openssl/1.1"
+        detection_hints.append("TLS 1.2 with ChaCha20 but no TLS 1.3 — likely OpenSSL 1.1.1")
+    elif has_tls13 and not has_ecdsa:
+        openssl_key = "openssl/3.0"
+        detection_hints.append("TLS 1.3 with RSA-only certs — likely OpenSSL 3.0.x")
+    elif has_tls13 and has_ecdsa:
+        openssl_key = "openssl/3.0"
+        detection_hints.append("TLS 1.3 with ECDSA — OpenSSL 3.x family")
+    else:
+        openssl_key = "openssl/3.0"
+        detection_hints.append("TLS handshake behaviour consistent with OpenSSL 3.x")
+
+    # Refine: check for deprecated features that hint at older versions
+    deprecated_lower = [d.lower() for d in deprecated]
+    if any("rc4" in d or "des" in d or "md5" in d for d in deprecated_lower):
+        if openssl_key in ("openssl/3.0", "openssl/3.1"):
+            openssl_key = "openssl/1.1"
+            detection_hints.append("Deprecated ciphers (RC4/DES/MD5) suggest older OpenSSL")
+
+    lib = CRYPTO_LIBRARY_RISK.get(openssl_key, {})
+    effort = _MIGRATION_EFFORT.get(lib.get("risk", "medium"), _MIGRATION_EFFORT["medium"])
+    components.append({
+        "software": openssl_key.replace("/", " ").title().replace("Openssl", "OpenSSL"),
+        "library_key": openssl_key,
+        "detected_via": "TLS handshake behaviour / cipher suite analysis",
+        "detection_hints": detection_hints,
+        "crypto_algorithms": detected_algos,
+        "quantum_risk": lib.get("risk", "unknown"),
+        "pqc_support": lib.get("pqc_support", False),
+        "reason": lib.get("reason", ""),
+        "upgrade_path": lib.get("upgrade", ""),
+        "migration_effort": effort["effort"],
+        "estimated_hours": effort["hours"],
+    })
+
+    # --- Java runtime inference ---
+    # If cipher suite names use Java-style naming (TLS_) or GCM predominates
+    # with RSA, it could indicate a Java backend
+    java_hints: list[str] = []
+    if cipher_suite.startswith("TLS_") and "WITH" in cipher_suite.upper():
+        java_hints.append("JSSE-style cipher suite naming detected")
+    if key_pcts.get("rsa2048", 0) > 60 and has_tls12_only:
+        java_hints.append("Heavy RSA-2048 usage with TLS 1.2 — common in Java 8/11 stacks")
+
+    if java_hints:
+        java_key = "java/11" if has_tls12_only else "java/17"
+        if has_legacy_tls:
+            java_key = "java/8"
+        jlib = CRYPTO_LIBRARY_RISK[java_key]
+        jeffort = _MIGRATION_EFFORT.get(jlib["risk"], _MIGRATION_EFFORT["medium"])
+        components.append({
+            "software": java_key.replace("/", " ").title(),
+            "library_key": java_key,
+            "detected_via": "Cipher suite naming convention / TLS behaviour",
+            "detection_hints": java_hints,
+            "crypto_algorithms": detected_algos,
+            "quantum_risk": jlib["risk"],
+            "pqc_support": jlib["pqc_support"],
+            "reason": jlib["reason"],
+            "upgrade_path": jlib["upgrade"],
+            "migration_effort": jeffort["effort"],
+            "estimated_hours": jeffort["hours"],
+        })
+
+    # --- Web server inference from vendors / domain patterns ---
+    vendors = results.get("vendors", [])
+    vendor_domains = [v.get("name", "").lower() for v in vendors]
+    if any("cloudflare" in d for d in vendor_domains):
+        components.append({
+            "software": "Cloudflare CDN (reverse proxy)",
+            "library_key": "nginx",
+            "detected_via": "Vendor ecosystem — Cloudflare detected in CNAME chain",
+            "detection_hints": ["Cloudflare uses Nginx/BoringSSL internally"],
+            "crypto_algorithms": detected_algos,
+            "quantum_risk": "low",
+            "pqc_support": True,
+            "reason": "Cloudflare supports X25519Kyber768 hybrid PQC since 2023",
+            "upgrade_path": "Already PQC-capable via Cloudflare edge",
+            "migration_effort": "minimal",
+            "estimated_hours": 2,
+        })
+    if any("akamai" in d for d in vendor_domains):
+        components.append({
+            "software": "Akamai CDN (reverse proxy)",
+            "library_key": "nginx",
+            "detected_via": "Vendor ecosystem — Akamai detected in CNAME chain",
+            "detection_hints": ["Akamai edge servers detected"],
+            "crypto_algorithms": detected_algos,
+            "quantum_risk": "medium",
+            "pqc_support": False,
+            "reason": "Akamai PQC support in preview; not generally available",
+            "upgrade_path": "Enable PQC via Akamai property configuration",
+            "migration_effort": "low",
+            "estimated_hours": 8,
+        })
+
+    return components
+
+
+@app.get("/api/scan/{scan_id}/sbom-cbom-correlation")
+async def get_sbom_cbom_correlation(scan_id: str):
+    """
+    Software BOM ↔ Crypto BOM correlation.
+    Maps which software components introduce quantum-vulnerable cryptography
+    by cross-referencing TLS scan data with known crypto library risk profiles.
+    """
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    entry = SCAN_STORE[scan_id]
+    if entry["status"] != "completed" or not entry.get("results"):
+        raise HTTPException(status_code=400, detail="Scan not completed yet")
+
+    results = entry["results"]
+    domain = results.get("domain", "unknown")
+
+    # --- Infer software components and correlate with CBOM ---
+    correlations = _infer_software_stack(results)
+
+    # --- Build summary ---
+    total = len(correlations)
+    critical_count = sum(1 for c in correlations if c["quantum_risk"] == "critical")
+    high_count = sum(1 for c in correlations if c["quantum_risk"] == "high")
+    pqc_ready = sum(1 for c in correlations if c.get("pqc_support"))
+
+    risk_order = {"critical": 4, "high": 3, "medium": 2, "low": 1, "minimal": 0, "depends": 2, "unknown": 2}
+    worst_risk = max((c["quantum_risk"] for c in correlations), key=lambda r: risk_order.get(r, 2), default="unknown")
+
+    # Overall supply-chain risk based on worst component
+    if critical_count > 0:
+        overall_risk = "critical"
+    elif high_count > 0:
+        overall_risk = "high"
+    elif worst_risk in ("medium", "depends"):
+        overall_risk = "medium"
+    else:
+        overall_risk = "low"
+
+    summary = {
+        "total_components": total,
+        "critical_components": critical_count,
+        "high_risk_components": high_count,
+        "pqc_ready_components": pqc_ready,
+        "overall_supply_chain_risk": overall_risk,
+    }
+
+    # --- Generate actionable recommendations ---
+    recommendations: list[str] = []
+    seen: set[str] = set()
+
+    for c in correlations:
+        upgrade = c.get("upgrade_path", "")
+        risk = c.get("quantum_risk", "")
+        sw = c.get("software", "")
+
+        if risk in ("critical", "high") and upgrade and upgrade not in seen:
+            recommendations.append(f"Upgrade {sw} — {upgrade} for PQC support")
+            seen.add(upgrade)
+
+    # Always-relevant supply-chain recommendations
+    recommendations.append("Verify all upstream dependencies use quantum-safe libraries")
+    recommendations.append("Mandate CycloneDX 1.5 CBOM from critical third-party vendors")
+    if not any(c.get("pqc_support") for c in correlations):
+        recommendations.append("No PQC-ready components detected — prioritise ML-KEM / ML-DSA migration")
+    recommendations.append("Establish continuous SBOM-CBOM monitoring in CI/CD pipeline")
+
+    return {
+        "scan_id": scan_id,
+        "domain": domain,
+        "correlations": correlations,
+        "summary": summary,
+        "supply_chain_recommendations": recommendations,
+    }
+
+
+# ============================================================================
 # QUANTUM ATTACK SIMULATION ENGINE
 # ============================================================================
 
@@ -3775,6 +4311,320 @@ Format as markdown with code blocks. Be specific to the findings."""
         "scan_id": scan_id,
         "domain": domain,
         "bank_qms": bank_qms,
+    }
+
+
+# ============================================================================
+# QUANTUM THREAT INTELLIGENCE FEED
+# ============================================================================
+
+# 24-hour cache for NVD CVE results
+_THREAT_INTEL_CACHE: Dict[str, Dict[str, Any]] = {}
+_THREAT_INTEL_CACHE_TTL = 86400  # 24 hours
+
+QUANTUM_RELEVANT_KEYWORDS = [
+    "rsa", "ecc", "ecdsa", "ecdh", "key exchange", "diffie-hellman",
+    "elliptic curve", "post-quantum", "quantum", "lattice", "kyber",
+    "dilithium", "sphincs", "shor", "grover",
+]
+
+NVD_SEARCH_KEYWORDS = ["TLS", "RSA", "cryptographic", "key exchange", "cipher"]
+
+QUANTUM_TIMELINE = [
+    {"year": 2019, "event": "Google achieves quantum supremacy (53 qubits)", "source": "Nature", "impact": "low"},
+    {"year": 2022, "event": "IBM unveils 433-qubit Osprey processor", "source": "IBM", "impact": "low"},
+    {"year": 2023, "event": "IBM launches 1,121-qubit Condor processor", "source": "IBM", "impact": "medium"},
+    {"year": 2024, "event": "NIST publishes FIPS 203/204/205 PQC standards", "source": "NIST", "impact": "high"},
+    {"year": 2024, "event": "Google publishes Willow chip with 105 qubits and real-time error correction", "source": "Google/Nature", "impact": "high"},
+    {"year": 2025, "event": "Microsoft announces Majorana 1 topological qubit chip", "source": "Microsoft", "impact": "high"},
+    {"year": 2025, "event": "Chrome and Firefox enable ML-KEM hybrid key exchange by default", "source": "Google/Mozilla", "impact": "high"},
+    {"year": 2025, "event": "India National Quantum Mission allocated Rs 6,003 crore", "source": "DST India", "impact": "medium"},
+    {"year": 2026, "event": "India DST mandates CBOM for public-facing systems FY 2027-28", "source": "DST Task Force", "impact": "critical"},
+    {"year": 2028, "event": "NIST IR 8547: RSA-2048 deprecated for federal use", "source": "NIST", "impact": "critical"},
+    {"year": 2030, "event": "Estimated 15-25% probability of CRQC", "source": "Global Risk Institute 2024", "impact": "critical"},
+    {"year": 2031, "event": "GRI median estimate: 19-34% CRQC probability", "source": "Global Risk Institute", "impact": "critical"},
+    {"year": 2035, "event": "NIST IR 8547: RSA-2048 disallowed entirely", "source": "NIST", "impact": "critical"},
+]
+
+# Static advisory rules mapping scan findings to regulatory/standard references
+ADVISORY_RULES = [
+    {
+        "condition_key": "keyAlgorithms",
+        "match_keywords": ["RSA-2048", "RSA-1024"],
+        "severity": "critical",
+        "title": "RSA-2048 Deprecation Notice",
+        "advisory": "NIST IR 8547 deprecates RSA-2048 by 2028 and disallows it entirely by 2035. Begin PQC migration immediately.",
+        "reference": "https://csrc.nist.gov/pubs/ir/8547/final",
+        "regulation": "NIST IR 8547",
+    },
+    {
+        "condition_key": "tlsVersions",
+        "match_keywords": ["TLSv1.0", "TLSv1.1"],
+        "severity": "high",
+        "title": "Deprecated TLS Protocol Detected",
+        "advisory": "RFC 8996 formally deprecates TLS 1.0 and TLS 1.1. These versions have known cryptographic weaknesses.",
+        "reference": "https://www.rfc-editor.org/rfc/rfc8996",
+        "regulation": "RFC 8996",
+    },
+    {
+        "condition_key": "tlsVersions",
+        "match_keywords": ["TLSv1.2"],
+        "severity": "medium",
+        "title": "TLS 1.2 Lacks PQC Key Exchange Support",
+        "advisory": "TLS 1.2 does not support ML-KEM hybrid key exchange. Upgrade to TLS 1.3 for post-quantum readiness.",
+        "reference": "https://datatracker.ietf.org/doc/draft-ietf-tls-hybrid-design/",
+        "regulation": "IETF PQC-TLS Draft",
+    },
+    {
+        "condition_key": "keyAlgorithms",
+        "match_keywords": ["ECDSA-P256", "ECDSA-P384", "ECDH"],
+        "severity": "high",
+        "title": "ECC Algorithms Vulnerable to Quantum Attack",
+        "advisory": "Elliptic curve algorithms (ECDSA, ECDH) are broken by Shor's algorithm on a CRQC. Transition to ML-DSA (FIPS 204) and ML-KEM (FIPS 203).",
+        "reference": "https://csrc.nist.gov/projects/post-quantum-cryptography",
+        "regulation": "NIST FIPS 203/204",
+    },
+    {
+        "condition_key": "deprecatedFeatures",
+        "match_keywords": ["3DES", "DES", "RC4"],
+        "severity": "critical",
+        "title": "Broken/Weak Symmetric Ciphers",
+        "advisory": "3DES, DES, and RC4 are considered broken. Migrate to AES-256-GCM or ChaCha20-Poly1305.",
+        "reference": "https://csrc.nist.gov/publications/detail/sp/800-131a/rev-2/final",
+        "regulation": "NIST SP 800-131A Rev 2",
+    },
+    {
+        "condition_key": "deprecatedFeatures",
+        "match_keywords": ["SHA-1"],
+        "severity": "high",
+        "title": "SHA-1 Hash Algorithm Deprecated",
+        "advisory": "SHA-1 has known collision attacks. Use SHA-256 or SHA-3 for all cryptographic hashing.",
+        "reference": "https://csrc.nist.gov/projects/hash-functions",
+        "regulation": "NIST SP 800-131A",
+    },
+    {
+        "condition_key": "keyAlgorithms",
+        "match_keywords": ["RSA-4096"],
+        "severity": "medium",
+        "title": "RSA-4096 Provides Limited Quantum Protection",
+        "advisory": "RSA-4096 only marginally increases Shor's algorithm cost. Transition to ML-KEM/ML-DSA for quantum safety.",
+        "reference": "https://csrc.nist.gov/pubs/ir/8547/final",
+        "regulation": "NIST IR 8547",
+    },
+    {
+        "condition_key": None,
+        "match_keywords": [],
+        "severity": "info",
+        "title": "India DST CBOM Mandate (FY 2027-28)",
+        "advisory": "India DST Task Force mandates Cryptographic Bill of Materials (CBOM) for all public-facing systems by FY 2027-28. Ensure CBOM generation capability.",
+        "reference": "https://dst.gov.in/quantum-mission",
+        "regulation": "DST Quantum Mission",
+    },
+]
+
+
+def _is_quantum_relevant(description: str) -> bool:
+    """Check if a CVE description mentions quantum-relevant cryptographic terms."""
+    desc_lower = description.lower()
+    return any(kw in desc_lower for kw in QUANTUM_RELEVANT_KEYWORDS)
+
+
+def _extract_cvss_score(vuln: dict) -> Optional[float]:
+    """Extract the highest CVSS score from a CVE vulnerability entry."""
+    metrics = vuln.get("cve", {}).get("metrics", {})
+    # Try CVSS v3.1 first, then v3.0, then v2
+    for key in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+        metric_list = metrics.get(key, [])
+        if metric_list:
+            score = metric_list[0].get("cvssData", {}).get("baseScore")
+            if score is not None:
+                return float(score)
+    return None
+
+
+@app.get("/api/threat-intel/quantum-cves")
+async def get_quantum_cves():
+    """Returns recent high-severity CVEs related to cryptographic vulnerabilities from NIST NVD."""
+    cache_key = "quantum_cves"
+    now = time.time()
+
+    # Check cache
+    if cache_key in _THREAT_INTEL_CACHE:
+        cached = _THREAT_INTEL_CACHE[cache_key]
+        if now - cached["timestamp"] < _THREAT_INTEL_CACHE_TTL:
+            logger.info("Returning cached quantum CVE data")
+            return cached["data"]
+
+    all_cves = []
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        for keyword in NVD_SEARCH_KEYWORDS:
+            try:
+                resp = await client.get(
+                    "https://services.nvd.nist.gov/rest/json/cves/2.0",
+                    params={
+                        "keywordSearch": keyword,
+                        "cvssV3Severity": "HIGH",
+                        "resultsPerPage": 20,
+                    },
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    vulns = data.get("vulnerabilities", [])
+                    all_cves.extend(vulns)
+                elif resp.status_code == 403:
+                    logger.warning(f"NVD API rate limited for keyword '{keyword}'")
+                else:
+                    logger.warning(f"NVD API returned {resp.status_code} for keyword '{keyword}'")
+                # Respect NVD rate limits (6 sec between requests without API key)
+                await asyncio.sleep(6)
+            except httpx.TimeoutException:
+                logger.error(f"NVD API timeout for keyword '{keyword}'")
+            except Exception as e:
+                logger.error(f"NVD API error for keyword '{keyword}': {e}")
+
+    # Deduplicate by CVE ID
+    seen_ids = set()
+    unique_cves = []
+    for vuln in all_cves:
+        cve_id = vuln.get("cve", {}).get("id", "")
+        if cve_id and cve_id not in seen_ids:
+            seen_ids.add(cve_id)
+            unique_cves.append(vuln)
+
+    # Filter for CVSS >= 7.0 and sort by score descending
+    scored_cves = []
+    for vuln in unique_cves:
+        score = _extract_cvss_score(vuln)
+        if score is not None and score >= 7.0:
+            cve_data = vuln.get("cve", {})
+            descriptions = cve_data.get("descriptions", [])
+            desc_en = next(
+                (d["value"] for d in descriptions if d.get("lang") == "en"),
+                descriptions[0]["value"] if descriptions else "No description available",
+            )
+            references = [
+                {"url": ref.get("url", ""), "source": ref.get("source", "")}
+                for ref in cve_data.get("references", [])[:3]
+            ]
+            scored_cves.append({
+                "cve_id": cve_data.get("id", ""),
+                "description": desc_en,
+                "cvss_score": score,
+                "published_date": cve_data.get("published", ""),
+                "quantum_relevant": _is_quantum_relevant(desc_en),
+                "remediation_references": references,
+            })
+
+    # Sort by CVSS score descending, quantum-relevant first
+    scored_cves.sort(key=lambda x: (x["quantum_relevant"], x["cvss_score"]), reverse=True)
+    top_cves = scored_cves[:10]
+
+    result = {
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "source": "NIST National Vulnerability Database (NVD)",
+        "total_analyzed": len(unique_cves),
+        "high_severity_count": len(scored_cves),
+        "quantum_relevant_count": sum(1 for c in top_cves if c["quantum_relevant"]),
+        "cves": top_cves,
+    }
+
+    # Cache the result
+    _THREAT_INTEL_CACHE[cache_key] = {"timestamp": now, "data": result}
+    logger.info(f"Fetched {len(top_cves)} quantum-relevant CVEs from NVD")
+    return result
+
+
+@app.get("/api/threat-intel/quantum-timeline")
+async def get_quantum_timeline():
+    """Returns a curated timeline of quantum computing milestones and their impact on cryptography."""
+    current_year = datetime.now().year
+    return {
+        "timeline": QUANTUM_TIMELINE,
+        "current_year": current_year,
+        "past_events": [e for e in QUANTUM_TIMELINE if e["year"] <= current_year],
+        "future_events": [e for e in QUANTUM_TIMELINE if e["year"] > current_year],
+        "critical_events": [e for e in QUANTUM_TIMELINE if e["impact"] == "critical"],
+        "summary": {
+            "total_milestones": len(QUANTUM_TIMELINE),
+            "years_until_crqc_risk": 2030 - current_year,
+            "years_until_rsa2048_deprecated": 2028 - current_year,
+            "years_until_rsa2048_disallowed": 2035 - current_year,
+        },
+    }
+
+
+@app.get("/api/threat-intel/advisories")
+async def get_threat_advisories(scan_id: Optional[str] = None):
+    """Returns security advisories. If scan_id is provided, advisories are personalized to scan findings."""
+    advisories = []
+    scan_context = None
+
+    if scan_id and scan_id in SCAN_STORE:
+        entry = SCAN_STORE[scan_id]
+        if entry.get("status") == "completed" and entry.get("results"):
+            scan_context = entry["results"]
+
+    if scan_context:
+        # Generate personalized advisories based on scan results
+        for rule in ADVISORY_RULES:
+            if rule["condition_key"] is None:
+                # Always include unconditional advisories
+                advisories.append({
+                    "title": rule["title"],
+                    "severity": rule["severity"],
+                    "advisory": rule["advisory"],
+                    "reference": rule["reference"],
+                    "regulation": rule["regulation"],
+                    "matched_findings": [],
+                    "applicable": True,
+                })
+                continue
+
+            findings_data = scan_context.get(rule["condition_key"], {})
+            # Handle both dict (tlsVersions, keyAlgorithms) and list (deprecatedFeatures)
+            if isinstance(findings_data, dict):
+                finding_keys = list(findings_data.keys())
+            elif isinstance(findings_data, list):
+                finding_keys = findings_data
+            else:
+                finding_keys = []
+
+            matched = [k for k in finding_keys if any(mk.lower() in k.lower() for mk in rule["match_keywords"])]
+            if matched:
+                advisories.append({
+                    "title": rule["title"],
+                    "severity": rule["severity"],
+                    "advisory": rule["advisory"],
+                    "reference": rule["reference"],
+                    "regulation": rule["regulation"],
+                    "matched_findings": matched,
+                    "applicable": True,
+                })
+    else:
+        # Return all advisories as general guidance (no scan context)
+        for rule in ADVISORY_RULES:
+            advisories.append({
+                "title": rule["title"],
+                "severity": rule["severity"],
+                "advisory": rule["advisory"],
+                "reference": rule["reference"],
+                "regulation": rule["regulation"],
+                "matched_findings": [],
+                "applicable": rule["condition_key"] is None,
+            })
+
+    # Sort: critical first, then high, medium, low, info
+    severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    advisories.sort(key=lambda a: severity_order.get(a["severity"], 5))
+
+    return {
+        "scan_id": scan_id,
+        "personalized": scan_context is not None,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "total_advisories": len(advisories),
+        "critical_count": sum(1 for a in advisories if a["severity"] == "critical"),
+        "advisories": advisories,
     }
 
 

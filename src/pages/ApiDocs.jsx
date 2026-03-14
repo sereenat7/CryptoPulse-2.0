@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Code2, Copy, CheckCircle2, ExternalLink } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 const METHOD_COLORS = {
   GET: '#00ff94',
@@ -21,7 +20,7 @@ export default function ApiDocs() {
       try {
         const resp = await fetch(`${API_BASE}/api/docs-info`);
         if (resp.ok) setDocs(await resp.json());
-      } catch {}
+      } catch { /* ignore */ }
       setLoading(false);
     };
     fetchDocs();

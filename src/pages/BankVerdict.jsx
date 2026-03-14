@@ -1,11 +1,12 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'framer-motion'; // eslint-disable-line no-unused-vars
 import { fetchTierConfig, getTierFromQms, getTierDisplay } from '../tierConfig';
 import { getBankLogoPath } from '../lib/bankLogos';
-import { 
-  ShieldCheck, 
-  ShieldAlert, 
+import {
+  ShieldCheck,
+  ShieldAlert,
+  ShieldOff,
   HelpCircle,
   Search,
   ArrowLeft,
@@ -15,10 +16,16 @@ import {
   CheckCircle2,
   AlertTriangle,
   Building2,
-  Info
+  Info,
+  BarChart3,
+  Clock,
+  FileText,
+  Copy,
+  ExternalLink,
+  Trophy,
+  XCircle
 } from 'lucide-react';
-
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from '../config';
 
 /**
  * Risk timelines are now derived from the bank's real confidentialityHorizon
@@ -63,6 +70,8 @@ export default function BankVerdict() {
   const [bank, setBank] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [allBanks, setAllBanks] = useState([]);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const fetchBank = async () => {
@@ -80,7 +89,17 @@ export default function BankVerdict() {
         setLoading(false);
       }
     };
+    const fetchAllBanks = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/banks`);
+        if (response.ok) {
+          const data = await response.json();
+          setAllBanks(data.banks || data || []);
+        }
+      } catch { /* non-critical */ }
+    };
     fetchBank();
+    fetchAllBanks();
     fetchTierConfig();
   }, [bankId]);
 
@@ -124,6 +143,28 @@ export default function BankVerdict() {
   const hndlStatus = typeof bank.hndlStatus === 'string' ? bank.hndlStatus : null;
   const isScanned = qms !== null && qms !== undefined;
 
+  // Determine quantum-safe verdict
+  const isQuantumSafe = isScanned && qms >= 80 && (tier === 'migration-ready');
+  const verdictColor = isQuantumSafe ? '#00ff94' : '#ef4444';
+  const verdictBg = isQuantumSafe ? 'rgba(0, 255, 148, 0.06)' : 'rgba(239, 68, 68, 0.06)';
+  const verdictBorder = isQuantumSafe ? 'rgba(0, 255, 148, 0.3)' : 'rgba(239, 68, 68, 0.3)';
+
+  // Leaderboard position
+  const scannedBanks = allBanks.filter(b => b.bankQms !== null && b.bankQms !== undefined);
+  const sortedByQms = [...scannedBanks].sort((a, b) => (b.bankQms ?? 0) - (a.bankQms ?? 0));
+  const leaderboardPosition = sortedByQms.findIndex(b => b.id === bank.id) + 1;
+  const totalBanks = scannedBanks.length;
+  const industryAvgQms = totalBanks > 0 ? Math.round(scannedBanks.reduce((s, b) => s + (b.bankQms ?? 0), 0) / totalBanks) : 0;
+
+  // Data-at-risk items with shelf life
+  const dataAtRisk = [
+    { label: 'KYC Documents', sublabel: 'Aadhaar, PAN, photographs', icon: FileText, shelfLife: 'Lifetime', ...risks.kyc },
+    { label: 'Loan Agreements', sublabel: 'Home loan, personal loan contracts', icon: FileText, shelfLife: '20 years', ...risks.loanDocs },
+    { label: 'Transaction Records', sublabel: 'NEFT, RTGS, account history', icon: BarChart3, shelfLife: '10 years', ...risks.fd },
+    { label: 'UPI Transactions', sublabel: 'Real-time payment metadata', icon: ExternalLink, shelfLife: '8 years', ...risks.upi },
+    { label: 'Account Statements', sublabel: 'Balance, interest, deposits', icon: Building2, shelfLife: '10 years', ...risks.fd },
+  ];
+
   const handleSetAlert = async (e) => {
     e.preventDefault();
     if (email) {
@@ -136,6 +177,16 @@ export default function BankVerdict() {
       } catch { /* continue anyway */ }
       setAlertSet(true);
     }
+  };
+
+  const shareUrl = `https://cryptopulse.in/check/${bank.id}`;
+  const shareText = `${bank.name} scored ${isScanned ? `${qms}/100` : 'N/A'} on quantum readiness. ${isQuantumSafe ? 'They are quantum-safe!' : 'They are NOT yet quantum-safe.'} Check your bank's score:`;
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(`${shareText} ${shareUrl}`).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   return (
@@ -154,6 +205,68 @@ export default function BankVerdict() {
             Source: {bank.source === 'quick_scan' ? 'Live TLS Handshake' : bank.source === 'real_scan' ? 'Full Scan' : String(bank.source || 'Unknown')}
           </span>
         </div>
+      )}
+
+      {/* ============ QUANTUM-SAFE VERDICT BANNER ============ */}
+      {isScanned && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.5, delay: 0.15 }}
+          style={{
+            background: verdictBg,
+            border: `2px solid ${verdictBorder}`,
+            borderRadius: '20px',
+            padding: '2rem 1.75rem',
+            marginBottom: '2.5rem',
+            textAlign: 'center',
+            position: 'relative',
+            overflow: 'hidden',
+          }}
+        >
+          {/* Subtle gradient overlay */}
+          <div style={{
+            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+            background: isQuantumSafe
+              ? 'radial-gradient(ellipse at center top, rgba(0, 255, 148, 0.08) 0%, transparent 70%)'
+              : 'radial-gradient(ellipse at center top, rgba(239, 68, 68, 0.08) 0%, transparent 70%)',
+            pointerEvents: 'none',
+          }} />
+
+          <div style={{ position: 'relative', zIndex: 1 }}>
+            {/* Shield Icon */}
+            <div style={{
+              width: '80px', height: '80px', borderRadius: '50%',
+              background: isQuantumSafe ? 'rgba(0, 255, 148, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+              border: `2px solid ${isQuantumSafe ? 'rgba(0, 255, 148, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              margin: '0 auto 1.25rem',
+            }}>
+              {isQuantumSafe
+                ? <ShieldCheck size={40} color="#00ff94" />
+                : <ShieldOff size={40} color="#ef4444" />
+              }
+            </div>
+
+            {/* Verdict Text */}
+            <h2 style={{
+              fontSize: '1.6rem', fontWeight: 700, color: verdictColor,
+              margin: '0 0 0.75rem', lineHeight: 1.3,
+            }}>
+              {bank.name} is {isQuantumSafe ? '' : 'NOT '}Quantum-Safe
+            </h2>
+
+            <p style={{
+              color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: 1.6,
+              maxWidth: '520px', margin: '0 auto',
+            }}>
+              {isQuantumSafe
+                ? `This institution has achieved a quantum readiness score of ${qms}/100, placing it among the banks prepared for the post-quantum cryptography transition.`
+                : `With a quantum readiness score of ${qms}/100, this institution's current encryption could be broken by quantum computers expected within the next decade. Customer data encrypted today may not remain confidential.`
+              }
+            </p>
+          </div>
+        </motion.div>
       )}
 
       {/* Bank Header */}
@@ -186,7 +299,7 @@ export default function BankVerdict() {
               borderRadius: '24px', color: tierConfig.color, fontWeight: 600, fontSize: '1.05rem'
             }}>
               {/* Fallback to simple circle if tierConfig has emoji */}
-              <div style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: tierConfig.color }}></div> 
+              <div style={{ width: 10, height: 10, borderRadius: '50%', backgroundColor: tierConfig.color }}></div>
               {tierConfig.label}
             </div>
             {bank.tlsVersion && (
@@ -207,9 +320,96 @@ export default function BankVerdict() {
         )}
       </div>
 
-      {/* WHAT THIS MEANS FOR YOUR MONEY */}
+      {/* ============ WHAT THIS MEANS FOR YOU ============ */}
+      {isScanned && !isQuantumSafe && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.25 }}
+          style={{
+            background: 'rgba(239, 68, 68, 0.04)',
+            border: '1px solid rgba(239, 68, 68, 0.2)',
+            borderRadius: '16px',
+            padding: '1.75rem',
+            marginBottom: '2rem',
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.4)';
+            e.currentTarget.style.boxShadow = '0 0 24px rgba(239, 68, 68, 0.12)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.2)';
+            e.currentTarget.style.boxShadow = 'none';
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
+            <AlertTriangle size={20} style={{ color: '#ef4444' }} />
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+              What This Means for You
+            </h2>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            {[
+              {
+                text: `Your KYC documents (Aadhaar, PAN) encrypted today could be decrypted by ${risks.kyc.year || 2033}`,
+                severity: risks.kyc.status === 'safe' ? 'low' : 'high',
+              },
+              {
+                text: 'Loan agreements have a 20-year shelf life \u2014 maximum HNDL exposure window',
+                severity: risks.loanDocs.status === 'safe' ? 'low' : 'high',
+              },
+              {
+                text: 'Your UPI transactions are at risk if intercepted and stored now',
+                severity: risks.upi.status === 'safe' ? 'low' : 'medium',
+              },
+              {
+                text: 'Fixed deposit records and account statements could be exposed retroactively',
+                severity: risks.fd.status === 'safe' ? 'low' : 'medium',
+              },
+            ].map((item, idx) => (
+              <div key={idx} style={{
+                display: 'flex', alignItems: 'flex-start', gap: '0.75rem',
+                padding: '0.85rem 1rem', borderRadius: '10px',
+                background: item.severity === 'high' ? 'rgba(239, 68, 68, 0.06)' : item.severity === 'medium' ? 'rgba(245, 158, 11, 0.06)' : 'rgba(0, 255, 148, 0.06)',
+                border: `1px solid ${item.severity === 'high' ? 'rgba(239, 68, 68, 0.15)' : item.severity === 'medium' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(0, 255, 148, 0.15)'}`,
+              }}>
+                <div style={{
+                  minWidth: '8px', height: '8px', borderRadius: '50%', marginTop: '6px',
+                  background: item.severity === 'high' ? '#ef4444' : item.severity === 'medium' ? '#f59e0b' : '#00ff94',
+                }} />
+                <span style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.5 }}>
+                  {item.text}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <p style={{
+            color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: '1rem', fontStyle: 'italic',
+            borderTop: '1px solid rgba(239, 68, 68, 0.1)', paddingTop: '0.85rem',
+          }}>
+            "Harvest Now, Decrypt Later" (HNDL) means adversaries can intercept encrypted data today and decrypt it once quantum computers are powerful enough.
+          </p>
+        </motion.div>
+      )}
+
+      {/* ============ DATA AT RISK VISUAL ============ */}
       {isScanned && (
-        <div className="card-hover cyber-hover" style={{ background: 'var(--bg-surface)', border: '2px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2rem', boxShadow: '0 4px 20px rgba(0,0,0,0.2)', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+          className="card-hover cyber-hover"
+          style={{
+            background: 'var(--bg-surface)',
+            border: '2px solid var(--border-color)',
+            borderRadius: '16px',
+            padding: '1.75rem',
+            marginBottom: '2rem',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
+            transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
+          }}
           onMouseEnter={e => {
             e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
             e.currentTarget.style.boxShadow = '0 8px 32px rgba(0, 180, 255, 0.2), inset 0 0 10px rgba(0, 180, 255, 0.05)';
@@ -217,48 +417,104 @@ export default function BankVerdict() {
           onMouseLeave={e => {
             e.currentTarget.style.borderColor = 'var(--border-color)';
             e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.2)';
-          }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem' }}>
-            <ShieldCheck size={20} style={{ color: 'var(--accent-cyan)' }} />
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+            <ShieldAlert size={20} style={{ color: 'var(--accent-cyan)' }} />
             <h2 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-              Your Information Security Posture
+              Data at Risk Assessment
             </h2>
           </div>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {[
-              { label: 'Your money today', ...risks.moneyToday },
-              { label: 'Your UPI transactions', ...risks.upi },
-              { label: 'Your home loan documents', ...risks.loanDocs },
-              { label: 'Your Aadhaar-linked KYC', ...risks.kyc },
-              { label: 'Your fixed deposits', ...risks.fd },
-            ].map((item, idx) => (
-              <motion.div key={item.label} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: idx * 0.1 }} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem', background: 'var(--bg-main)', borderRadius: '12px', border: '1px solid var(--border-color)', transition: 'all 0.3s ease', cursor: 'pointer' }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
-                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.04)';
-                  e.currentTarget.style.boxShadow = 'inset 0 0 10px rgba(0, 180, 255, 0.1), 0 0 12px rgba(0, 180, 255, 0.12)';
-                  e.currentTarget.style.transform = 'translateX(4px)';
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.borderColor = 'var(--border-color)';
-                  e.currentTarget.style.background = 'var(--bg-main)';
-                  e.currentTarget.style.boxShadow = 'none';
-                  e.currentTarget.style.transform = 'translateX(0)';
-                }}>
-                <span style={{ color: 'var(--text-primary)', fontSize: '0.95rem', fontWeight: 500 }}>{item.label}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  {item.status === 'safe' && <CheckCircle2 size={18} color="#00ff94" />}
-                  {item.status === 'warning' && <AlertTriangle size={18} color="#f59e0b" />}
-                  {(item.status === 'danger' || item.status === 'unknown') && <ShieldAlert size={18} color={item.status === 'danger' ? '#ef4444' : '#6b7280'} />}
-                  <span style={{ color: item.status === 'safe' ? '#00ff94' : item.status === 'warning' ? '#f59e0b' : item.status === 'danger' ? '#ef4444' : '#6b7280', fontSize: '0.9rem', fontWeight: 600 }}>
-                    {item.year ? `At risk from ${item.year}` : item.status === 'safe' ? 'Safe and protected' : 'Status Unknown'}
-                  </span>
-                </div>
-              </motion.div>
-            ))}
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.25rem' }}>
+            Personal data types and their quantum vulnerability based on encryption shelf life
+          </p>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {dataAtRisk.map((item, idx) => {
+              const IconComp = item.icon;
+              const statusColor = item.status === 'safe' ? '#00ff94' : item.status === 'warning' ? '#f59e0b' : item.status === 'danger' ? '#ef4444' : '#6b7280';
+              const statusLabel = item.status === 'safe' ? 'Protected' : item.status === 'warning' ? 'At Risk' : item.status === 'danger' ? 'Vulnerable' : 'Unknown';
+              const statusBg = item.status === 'safe' ? 'rgba(0, 255, 148, 0.08)' : item.status === 'warning' ? 'rgba(245, 158, 11, 0.08)' : item.status === 'danger' ? 'rgba(239, 68, 68, 0.08)' : 'rgba(107, 114, 128, 0.08)';
+
+              return (
+                <motion.div
+                  key={item.label}
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.1 + idx * 0.07 }}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr auto auto',
+                    alignItems: 'center',
+                    gap: '0.75rem',
+                    padding: '1rem 1.15rem',
+                    background: 'var(--bg-main)',
+                    borderRadius: '12px',
+                    border: '1px solid var(--border-color)',
+                    transition: 'all 0.3s ease',
+                    cursor: 'pointer',
+                  }}
+                  onMouseEnter={e => {
+                    e.currentTarget.style.borderColor = `${statusColor}50`;
+                    e.currentTarget.style.background = statusBg;
+                    e.currentTarget.style.transform = 'translateX(4px)';
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.borderColor = 'var(--border-color)';
+                    e.currentTarget.style.background = 'var(--bg-main)';
+                    e.currentTarget.style.transform = 'translateX(0)';
+                  }}
+                >
+                  {/* Data type info */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                    <div style={{
+                      width: '36px', height: '36px', borderRadius: '10px',
+                      background: statusBg,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      flexShrink: 0,
+                    }}>
+                      <IconComp size={18} color={statusColor} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ color: 'var(--text-primary)', fontSize: '0.92rem', fontWeight: 500 }}>{item.label}</div>
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.sublabel}</div>
+                    </div>
+                  </div>
+
+                  {/* Shelf life */}
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: '0.3rem',
+                    padding: '0.3rem 0.7rem', borderRadius: '6px',
+                    background: 'var(--bg-surface)',
+                    flexShrink: 0,
+                  }}>
+                    <Clock size={13} color="var(--text-muted)" />
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', fontFamily: 'var(--font-mono)' }}>
+                      {item.shelfLife}
+                    </span>
+                  </div>
+
+                  {/* Risk indicator */}
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: '0.4rem',
+                    padding: '0.35rem 0.75rem', borderRadius: '8px',
+                    background: statusBg,
+                    border: `1px solid ${statusColor}30`,
+                    flexShrink: 0,
+                  }}>
+                    {item.status === 'safe' && <CheckCircle2 size={14} color="#00ff94" />}
+                    {item.status === 'warning' && <AlertTriangle size={14} color="#f59e0b" />}
+                    {item.status === 'danger' && <XCircle size={14} color="#ef4444" />}
+                    {item.status === 'unknown' && <HelpCircle size={14} color="#6b7280" />}
+                    <span style={{ color: statusColor, fontSize: '0.78rem', fontWeight: 600 }}>
+                      {statusLabel}
+                    </span>
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* HNDL Status */}
@@ -271,7 +527,7 @@ export default function BankVerdict() {
         }}>
           {(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? <AlertTriangle size={20} color="#ef4444" /> : <CheckCircle2 size={20} color="#00ff94" />}
           <span style={{ color: (hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? '#ef4444' : '#00ff94', fontWeight: 600, fontSize: '0.95rem' }}>
-            Harvest Now, Decrypt Later: {(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'WINDOW OPEN — Data natively harvestable' : 'Securely Monitored'}
+            Harvest Now, Decrypt Later: {(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'WINDOW OPEN \u2014 Data natively harvestable' : 'Securely Monitored'}
           </span>
         </div>
       )}
@@ -296,12 +552,12 @@ export default function BankVerdict() {
             </h2>
           </div>
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, fontSize: '0.95rem', marginBottom: '1.25rem' }}>
-            {bank.name} handles critical long-term documentation such as home loan agreements. 
-            Currently, these documents are protected using encryption standards that quantum computers will eventually break. 
+            {bank.name} handles critical long-term documentation such as home loan agreements.
+            Currently, these documents are protected using encryption standards that quantum computers will eventually break.
             Regulatory bodies mandate the retention of these records for extended periods (typically 20 years).
           </p>
           <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, fontSize: '0.95rem', marginBottom: '1.25rem' }}>
-            Advances in quantum computing by {risks.loanDocs.year + 3} could permit adversarial systems to digitally forge these signatures — 
+            Advances in quantum computing by {risks.loanDocs.year + 3} could permit adversarial systems to digitally forge these signatures —
             rendering historic agreements legally questionable.
           </p>
           <div style={{ background: 'var(--bg-main)', padding: '1rem', borderRadius: '8px', borderLeft: `4px solid ${tierConfig.color}` }}>
@@ -313,6 +569,142 @@ export default function BankVerdict() {
             </span>
           </div>
         </div>
+      )}
+
+      {/* ============ COMPARE WITH OTHER BANKS ============ */}
+      {isScanned && totalBanks > 1 && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+          style={{
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border-color)',
+            borderRadius: '16px',
+            padding: '1.75rem',
+            marginBottom: '2.5rem',
+            transition: 'all 0.3s ease',
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+            e.currentTarget.style.boxShadow = '0 0 20px rgba(0, 180, 255, 0.12)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.borderColor = 'var(--border-color)';
+            e.currentTarget.style.boxShadow = 'none';
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem' }}>
+            <Trophy size={20} style={{ color: 'var(--accent-cyan)' }} />
+            <h2 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+              Compare with Other Banks
+            </h2>
+          </div>
+
+          {/* Leaderboard position */}
+          {leaderboardPosition > 0 && (
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
+              padding: '1rem', marginBottom: '1.5rem', borderRadius: '12px',
+              background: 'var(--bg-main)', border: '1px solid var(--border-color)',
+            }}>
+              <span style={{
+                fontSize: '2rem', fontWeight: 700,
+                color: leaderboardPosition <= 3 ? '#00ff94' : leaderboardPosition <= Math.ceil(totalBanks / 2) ? '#f59e0b' : '#ef4444',
+              }}>
+                #{leaderboardPosition}
+              </span>
+              <span style={{ color: 'var(--text-muted)', fontSize: '1rem' }}>
+                of {totalBanks} banks scanned
+              </span>
+            </div>
+          )}
+
+          {/* Bar chart comparison */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            {/* This bank's bar */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                <span style={{ color: 'var(--text-primary)', fontSize: '0.9rem', fontWeight: 500 }}>{bank.name}</span>
+                <span style={{ color: tierConfig.color, fontSize: '0.9rem', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{qms}/100</span>
+              </div>
+              <div style={{ width: '100%', height: '28px', background: 'var(--bg-main)', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${qms}%` }}
+                  transition={{ duration: 1, delay: 0.4, ease: 'easeOut' }}
+                  style={{
+                    height: '100%',
+                    background: `linear-gradient(90deg, ${tierConfig.color}90, ${tierConfig.color})`,
+                    borderRadius: '8px',
+                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: '8px',
+                  }}
+                >
+                  {qms >= 15 && (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#000', fontFamily: 'var(--font-mono)' }}>
+                      {qms}
+                    </span>
+                  )}
+                </motion.div>
+              </div>
+            </div>
+
+            {/* Industry average bar */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: 500 }}>Industry Average</span>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{industryAvgQms}/100</span>
+              </div>
+              <div style={{ width: '100%', height: '28px', background: 'var(--bg-main)', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${industryAvgQms}%` }}
+                  transition={{ duration: 1, delay: 0.6, ease: 'easeOut' }}
+                  style={{
+                    height: '100%',
+                    background: 'linear-gradient(90deg, rgba(107, 114, 128, 0.5), rgba(107, 114, 128, 0.8))',
+                    borderRadius: '8px',
+                    display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: '8px',
+                  }}
+                >
+                  {industryAvgQms >= 15 && (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#fff', fontFamily: 'var(--font-mono)' }}>
+                      {industryAvgQms}
+                    </span>
+                  )}
+                </motion.div>
+              </div>
+            </div>
+
+            {/* Delta indicator */}
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
+              padding: '0.6rem', borderRadius: '8px',
+              background: qms >= industryAvgQms ? 'rgba(0, 255, 148, 0.06)' : 'rgba(239, 68, 68, 0.06)',
+              border: `1px solid ${qms >= industryAvgQms ? 'rgba(0, 255, 148, 0.15)' : 'rgba(239, 68, 68, 0.15)'}`,
+            }}>
+              <span style={{
+                color: qms >= industryAvgQms ? '#00ff94' : '#ef4444',
+                fontSize: '0.85rem', fontWeight: 600,
+              }}>
+                {qms >= industryAvgQms
+                  ? `+${qms - industryAvgQms} points above industry average`
+                  : `${industryAvgQms - qms} points below industry average`
+                }
+              </span>
+            </div>
+          </div>
+
+          {/* Link to full leaderboard */}
+          <div style={{ textAlign: 'center', marginTop: '1.25rem' }}>
+            <Link to="/leaderboard" style={{
+              color: 'var(--accent-cyan)', textDecoration: 'none', fontSize: '0.9rem',
+              fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
+            }}>
+              View full leaderboard <ExternalLink size={14} />
+            </Link>
+          </div>
+        </motion.div>
       )}
 
       {/* WHAT YOU CAN DO */}
@@ -378,6 +770,115 @@ export default function BankVerdict() {
           </motion.button>
         </div>
       </div>
+
+      {/* ============ SHARE THIS REPORT ============ */}
+      {isScanned && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+          style={{
+            background: 'linear-gradient(135deg, rgba(0, 180, 255, 0.04), rgba(139, 92, 246, 0.04))',
+            border: '1px solid var(--border-color)',
+            borderRadius: '16px',
+            padding: '1.75rem',
+            marginBottom: '2.5rem',
+            transition: 'all 0.3s ease',
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.borderColor = 'rgba(139, 92, 246, 0.3)';
+            e.currentTarget.style.boxShadow = '0 0 20px rgba(139, 92, 246, 0.1)';
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.borderColor = 'var(--border-color)';
+            e.currentTarget.style.boxShadow = 'none';
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+            <Share2 size={20} style={{ color: '#8b5cf6' }} />
+            <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+              Share This Report
+            </h2>
+          </div>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1.25rem' }}>
+            Help raise awareness about quantum readiness in Indian banking
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem' }}>
+            {/* Twitter / X */}
+            <button
+              onClick={() => {
+                const text = encodeURIComponent(`${shareText} ${shareUrl}`);
+                window.open(`https://twitter.com/intent/tweet?text=${text}`, '_blank');
+              }}
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
+                padding: '1rem 0.5rem', background: 'rgba(29, 161, 242, 0.06)', border: '1px solid rgba(29, 161, 242, 0.2)',
+                borderRadius: '10px', cursor: 'pointer', color: 'var(--text-primary)', transition: 'all 0.2s ease',
+              }}
+              onMouseOver={e => { e.currentTarget.style.background = 'rgba(29, 161, 242, 0.12)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+              onMouseOut={e => { e.currentTarget.style.background = 'rgba(29, 161, 242, 0.06)'; e.currentTarget.style.transform = 'translateY(0)'; }}
+            >
+              <span style={{ fontSize: '1.2rem', fontWeight: 700 }}>X</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Twitter</span>
+            </button>
+
+            {/* LinkedIn */}
+            <button
+              onClick={() => {
+                const url = encodeURIComponent(shareUrl);
+                window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${url}`, '_blank');
+              }}
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
+                padding: '1rem 0.5rem', background: 'rgba(10, 102, 194, 0.06)', border: '1px solid rgba(10, 102, 194, 0.2)',
+                borderRadius: '10px', cursor: 'pointer', color: 'var(--text-primary)', transition: 'all 0.2s ease',
+              }}
+              onMouseOver={e => { e.currentTarget.style.background = 'rgba(10, 102, 194, 0.12)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+              onMouseOut={e => { e.currentTarget.style.background = 'rgba(10, 102, 194, 0.06)'; e.currentTarget.style.transform = 'translateY(0)'; }}
+            >
+              <span style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0A66C2' }}>in</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>LinkedIn</span>
+            </button>
+
+            {/* WhatsApp */}
+            <button
+              onClick={() => {
+                const text = encodeURIComponent(`${shareText} ${shareUrl}`);
+                window.open(`https://wa.me/?text=${text}`, '_blank');
+              }}
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
+                padding: '1rem 0.5rem', background: 'rgba(37, 211, 102, 0.06)', border: '1px solid rgba(37, 211, 102, 0.2)',
+                borderRadius: '10px', cursor: 'pointer', color: 'var(--text-primary)', transition: 'all 0.2s ease',
+              }}
+              onMouseOver={e => { e.currentTarget.style.background = 'rgba(37, 211, 102, 0.12)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+              onMouseOut={e => { e.currentTarget.style.background = 'rgba(37, 211, 102, 0.06)'; e.currentTarget.style.transform = 'translateY(0)'; }}
+            >
+              <Share2 size={18} color="#25D366" />
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>WhatsApp</span>
+            </button>
+
+            {/* Copy Link */}
+            <button
+              onClick={handleCopyLink}
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
+                padding: '1rem 0.5rem', background: copied ? 'rgba(0, 255, 148, 0.1)' : 'rgba(139, 92, 246, 0.06)',
+                border: `1px solid ${copied ? 'rgba(0, 255, 148, 0.3)' : 'rgba(139, 92, 246, 0.2)'}`,
+                borderRadius: '10px', cursor: 'pointer', color: 'var(--text-primary)', transition: 'all 0.2s ease',
+              }}
+              onMouseOver={e => { if (!copied) { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.12)'; e.currentTarget.style.transform = 'translateY(-2px)'; } }}
+              onMouseOut={e => { if (!copied) { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.06)'; e.currentTarget.style.transform = 'translateY(0)'; } }}
+            >
+              {copied ? <CheckCircle2 size={18} color="#00ff94" /> : <Copy size={18} color="#8b5cf6" />}
+              <span style={{ fontSize: '0.72rem', color: copied ? '#00ff94' : 'var(--text-muted)' }}>
+                {copied ? 'Copied!' : 'Copy Link'}
+              </span>
+            </button>
+          </div>
+        </motion.div>
+      )}
 
       {/* TRACK PROGRESS */}
       <div style={{ background: 'linear-gradient(135deg, rgba(0, 180, 255, 0.05), rgba(0, 255, 148, 0.05))', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '1.75rem', marginBottom: '3rem', transition: 'all 0.3s ease' }}

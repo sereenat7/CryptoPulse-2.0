@@ -200,6 +200,18 @@ def _oid_to_name(oid: str) -> str:
         "1.2.840.10045.4.3.3": "ECDSA with SHA-384",
         "1.2.840.10045.4.3.4": "ECDSA with SHA-512",
         "1.3.101.112": "Ed25519",
+        # NIST PQC — FIPS 204 (ML-DSA) OIDs
+        "2.16.840.1.101.3.4.3.17": "ML-DSA-44",
+        "2.16.840.1.101.3.4.3.18": "ML-DSA-65",
+        "2.16.840.1.101.3.4.3.19": "ML-DSA-87",
+        # NIST PQC — FIPS 205 (SLH-DSA) OIDs
+        "2.16.840.1.101.3.4.3.20": "SLH-DSA-SHA2-128f",
+        "2.16.840.1.101.3.4.3.21": "SLH-DSA-SHA2-128s",
+        "2.16.840.1.101.3.4.3.22": "SLH-DSA-SHA2-192f",
+        "2.16.840.1.101.3.4.3.23": "SLH-DSA-SHA2-256f",
+        "2.16.840.1.101.3.4.3.24": "SLH-DSA-SHAKE-128f",
+        # NIST PQC — FN-DSA (FALCON) draft OID
+        "2.16.840.1.101.3.4.3.25": "FN-DSA (FALCON)",
     }
     return oid_map.get(oid, f"OID:{oid}")
 

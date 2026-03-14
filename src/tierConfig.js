@@ -4,7 +4,7 @@
  * All pages import from here instead of hardcoding thresholds, colors, labels.
  */
 
-const API_BASE = 'http://127.0.0.1:8000';
+import { API_BASE } from './config';
 
 // Cache the fetched config
 let _cached = null;
