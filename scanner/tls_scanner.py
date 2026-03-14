@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any
 from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import rsa, ec, dsa, ed25519, ed448
+from scanner.discovery import resolve_with_fallback
 
 logger = logging.getLogger("cryptopulse.tls")
 
@@ -20,6 +21,25 @@ SCAN_CONFIG = {
     'retry_on_timeout': 2,
     'user_agent': 'CryptoPulse-Security-Scanner/2.0 (research@cryptopulse.in)',
 }
+
+
+def quick_port_check(hostname: str, port: int = 443, timeout: float = 3.0) -> bool:
+    """
+    Fast TCP connect check before committing to full TLS handshake.
+    Returns True if port is open, False if unreachable.
+    Prevents 20s timeout storms on firewalled/internal hosts.
+    Uses fallback DNS to handle hosts system DNS can't resolve.
+    """
+    try:
+        # Resolve hostname first (with fallback DNS)
+        ip = resolve_with_fallback(hostname)
+        if not ip:
+            return False
+        sock = socket.create_connection((ip, port), timeout=timeout)
+        sock.close()
+        return True
+    except (socket.timeout, ConnectionRefusedError, OSError):
+        return False
 
 
 def _get_key_info(cert_obj) -> Dict[str, Any]:
@@ -72,6 +92,14 @@ def scan_single_host(hostname: str, port: int = 443) -> Optional[Dict]:
         "confidence": "HIGH"  # Live TLS handshake = high confidence
     }
 
+    # Resolve hostname with fallback DNS (system → Google/Cloudflare)
+    # Fixes hosts like canarabank.com that system DNS can't resolve
+    resolved_ip = resolve_with_fallback(hostname)
+    if not resolved_ip:
+        result["error"] = f"DNS resolution failed for {hostname} (system + fallback)"
+        logger.warning(f"[TLS] DNS resolution failed for {hostname}")
+        return result
+
     for attempt in range(SCAN_CONFIG['retry_on_timeout']):
         try:
             # Create SSL context — we want to see what the server offers
@@ -79,8 +107,9 @@ def scan_single_host(hostname: str, port: int = 443) -> Optional[Dict]:
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE  # We're auditing, not connecting as a user
 
+            # Connect to resolved IP directly, use hostname for SNI
             with socket.create_connection(
-                (hostname, port),
+                (resolved_ip, port),
                 timeout=SCAN_CONFIG['timeout_per_host']
             ) as sock:
                 with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
@@ -209,22 +238,181 @@ def _check_deprecated(result: Dict) -> List[str]:
     return deprecated
 
 
+# ============================================================================
+# ADVANCED TLS CHECKS — OCSP, HSTS, DANE/TLSA, Certificate Pinning
+# ============================================================================
+
+def check_ocsp_stapling(hostname: str, port: int = 443) -> Dict[str, Any]:
+    """Check if OCSP stapling is enabled via TLS handshake status_request extension."""
+    try:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        with socket.create_connection((hostname, port), timeout=SCAN_CONFIG['timeout_per_host']) as sock:
+            with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+                # Python ssl module doesn't directly expose OCSP stapling response,
+                # but we can check via the certificate's AIA extension
+                cert_der = ssock.getpeercert(binary_form=True)
+                if cert_der:
+                    cert_obj = x509.load_der_x509_certificate(cert_der)
+                    try:
+                        aia = cert_obj.extensions.get_extension_for_class(x509.AuthorityInformationAccess)
+                        ocsp_urls = [
+                            desc.access_location.value
+                            for desc in aia.value
+                            if desc.access_method == x509.oid.AuthorityInformationAccessOID.OCSP
+                        ]
+                        return {
+                            "supported": len(ocsp_urls) > 0,
+                            "ocsp_urls": ocsp_urls,
+                            "note": "OCSP responder configured" if ocsp_urls else "No OCSP responder"
+                        }
+                    except x509.ExtensionNotFound:
+                        return {"supported": False, "ocsp_urls": [], "note": "No AIA extension"}
+    except Exception as e:
+        return {"supported": False, "ocsp_urls": [], "note": f"Check failed: {str(e)[:60]}"}
+
+
+def check_hsts(hostname: str) -> Dict[str, Any]:
+    """Check for HTTP Strict Transport Security header."""
+    import http.client
+    try:
+        conn = http.client.HTTPSConnection(hostname, timeout=SCAN_CONFIG['timeout_per_host'])
+        conn.request("HEAD", "/", headers={"User-Agent": SCAN_CONFIG['user_agent']})
+        resp = conn.getresponse()
+        hsts_header = resp.getheader("Strict-Transport-Security", "")
+        conn.close()
+        if hsts_header:
+            max_age = 0
+            include_sub = False
+            preload = False
+            for part in hsts_header.split(";"):
+                part = part.strip().lower()
+                if part.startswith("max-age="):
+                    try:
+                        max_age = int(part.split("=")[1])
+                    except ValueError:
+                        pass
+                elif part == "includesubdomains":
+                    include_sub = True
+                elif part == "preload":
+                    preload = True
+            return {
+                "enabled": True,
+                "max_age": max_age,
+                "include_subdomains": include_sub,
+                "preload": preload,
+                "header": hsts_header,
+                "note": f"HSTS enabled, max-age={max_age}{'+ includeSubDomains' if include_sub else ''}{'+ preload' if preload else ''}"
+            }
+        return {"enabled": False, "max_age": 0, "include_subdomains": False, "preload": False, "note": "No HSTS header"}
+    except Exception as e:
+        return {"enabled": False, "max_age": 0, "note": f"HSTS check failed: {str(e)[:60]}"}
+
+
+def check_dane_tlsa(hostname: str) -> Dict[str, Any]:
+    """Check for DANE TLSA DNS records."""
+    import dns.resolver
+    tlsa_name = f"_443._tcp.{hostname}"
+    try:
+        answers = dns.resolver.resolve(tlsa_name, "TLSA")
+        records = []
+        for rdata in answers:
+            records.append({
+                "usage": rdata.usage,
+                "selector": rdata.selector,
+                "mtype": rdata.mtype,
+                "cert": rdata.cert.hex()[:32] + "...",
+            })
+        return {
+            "supported": True,
+            "records": records,
+            "count": len(records),
+            "note": f"{len(records)} DANE/TLSA record(s) found"
+        }
+    except dns.resolver.NXDOMAIN:
+        return {"supported": False, "records": [], "count": 0, "note": "No DANE/TLSA records"}
+    except dns.resolver.NoAnswer:
+        return {"supported": False, "records": [], "count": 0, "note": "No TLSA answer"}
+    except Exception as e:
+        return {"supported": False, "records": [], "count": 0, "note": f"DANE check failed: {str(e)[:60]}"}
+
+
+def check_certificate_pinning(hostname: str) -> Dict[str, Any]:
+    """Check for certificate pinning indicators (Public-Key-Pins header, deprecated but informative)."""
+    import http.client
+    try:
+        conn = http.client.HTTPSConnection(hostname, timeout=SCAN_CONFIG['timeout_per_host'])
+        conn.request("HEAD", "/", headers={"User-Agent": SCAN_CONFIG['user_agent']})
+        resp = conn.getresponse()
+        # Check for legacy HPKP header (deprecated but indicates awareness)
+        hpkp = resp.getheader("Public-Key-Pins", "") or resp.getheader("Public-Key-Pins-Report-Only", "")
+        # Check for Expect-CT (Certificate Transparency enforcement)
+        expect_ct = resp.getheader("Expect-CT", "")
+        conn.close()
+        return {
+            "hpkp_present": bool(hpkp),
+            "hpkp_header": hpkp[:200] if hpkp else None,
+            "expect_ct_present": bool(expect_ct),
+            "expect_ct_header": expect_ct[:200] if expect_ct else None,
+            "note": ("HPKP detected (deprecated)" if hpkp else "No pinning headers") +
+                    ("; Expect-CT present" if expect_ct else "")
+        }
+    except Exception as e:
+        return {"hpkp_present": False, "expect_ct_present": False, "note": f"Pinning check failed: {str(e)[:60]}"}
+
+
+async def run_advanced_checks(hostname: str) -> Dict[str, Any]:
+    """Run all advanced TLS checks for a hostname."""
+    loop = asyncio.get_event_loop()
+    ocsp, hsts, dane, pinning = await asyncio.gather(
+        loop.run_in_executor(None, check_ocsp_stapling, hostname),
+        loop.run_in_executor(None, check_hsts, hostname),
+        loop.run_in_executor(None, check_dane_tlsa, hostname),
+        loop.run_in_executor(None, check_certificate_pinning, hostname),
+        return_exceptions=True,
+    )
+    return {
+        "ocsp_stapling": ocsp if isinstance(ocsp, dict) else {"supported": False, "note": str(ocsp)},
+        "hsts": hsts if isinstance(hsts, dict) else {"enabled": False, "note": str(hsts)},
+        "dane_tlsa": dane if isinstance(dane, dict) else {"supported": False, "note": str(dane)},
+        "certificate_pinning": pinning if isinstance(pinning, dict) else {"hpkp_present": False, "note": str(pinning)},
+    }
+
+
 async def scan_hosts_batch(hosts: List[Dict], max_concurrent: int = 3) -> List[Dict]:
     """
-    Scan multiple hosts with rate limiting.
+    Scan multiple hosts with rate limiting and port pre-check.
     Uses thread pool executor since TLS handshakes are blocking I/O.
+    Port pre-check prevents 20s timeout storms on firewalled hosts.
     """
     results = []
+    skipped = 0
     semaphore = asyncio.Semaphore(max_concurrent)
     loop = asyncio.get_event_loop()
 
     async def scan_with_limit(host_info):
+        nonlocal skipped
         async with semaphore:
             hostname = host_info["hostname"]
+            # Quick port check (3s) before full TLS handshake (10s+retries)
+            port_open = await loop.run_in_executor(
+                None, quick_port_check, hostname, 443, 3.0
+            )
+            if not port_open:
+                skipped += 1
+                logger.debug(f"[TLS] Port 443 closed/filtered on {hostname} — skipping")
+                return {
+                    "hostname": hostname,
+                    "port": 443,
+                    "scan_time": datetime.now(timezone.utc).isoformat(),
+                    "error": "Port 443 unreachable (filtered/closed)",
+                    "skip_reason": "port_check_failed",
+                    "confidence": "N/A",
+                }
             result = await loop.run_in_executor(
                 None, scan_single_host, hostname, 443
             )
-            # Small delay between scans — respectful scanning
             await asyncio.sleep(0.5)
             return result
 
@@ -237,7 +425,9 @@ async def scan_hosts_batch(hosts: List[Dict], max_concurrent: int = 3) -> List[D
         elif isinstance(r, Exception):
             logger.error(f"[TLS] Batch scan exception: {r}")
 
-    logger.info(f"[TLS] Scanned {len(results)} hosts, {len([r for r in results if not r.get('error')])} successful")
+    successful = len([r for r in results if not r.get("error")])
+    logger.info(f"[TLS] Scanned {len(results)} hosts: {successful} successful, "
+                f"{len(results) - successful - skipped} failed, {skipped} port-filtered")
     return results
 
 

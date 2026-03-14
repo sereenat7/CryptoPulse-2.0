@@ -1,7 +1,7 @@
 import { useParams, Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
-import { fetchTierConfig, getTierConfig, getTierFromQms, getTierDisplay, getTierColor, getTierLabel } from '../tierConfig';
+import { fetchTierConfig, getTierConfig, getTierFromQms, getTierColor, getTierLabel } from '../tierConfig';
 import { ArrowLeft, Download, FileText, Wrench, Package, Scale, ShieldAlert, ShieldCheck, AlertTriangle, CheckCircle2, Network, Loader } from 'lucide-react';
 
 const API_BASE = 'http://127.0.0.1:8000';
@@ -15,7 +15,7 @@ export default function Reports() {
   const [activeTab, setActiveTab] = useState('executive');
   const [copyLabel, setCopyLabel] = useState('Copy');
   const [pdfLoading, setPdfLoading] = useState(false);
-  const { t } = useLanguage();
+  useLanguage();
 
   useEffect(() => {
     const fetchData = async () => {
@@ -35,7 +35,7 @@ export default function Reports() {
         if (!resResults.ok && !resCbom.ok) {
           setError('Scan data not found');
         }
-      } catch (err) {
+      } catch (_err) {
         setError('Could not connect to backend server.');
       } finally {
         setLoading(false);
@@ -182,9 +182,9 @@ export default function Reports() {
       </Link>
 
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
+      <div className="cyber-hover" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem', paddingBottom: '1.5rem', borderBottom: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '0' }}>
         <div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <h1 className="glow-hover" style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <FileText size={22} color="var(--accent-cyan)" /> Scan Report — {domain}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
@@ -192,12 +192,12 @@ export default function Reports() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button onClick={handleDownloadPdf} disabled={pdfLoading}
-            style={{ padding: '0.5rem 1rem', background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.3)', borderRadius: '6px', color: '#c4b5fd', cursor: 'pointer', fontSize: '0.85rem', opacity: pdfLoading ? 0.5 : 1 }}>
+          <button className="btn-secondary cyber-btn pulse-hover" onClick={handleDownloadPdf} disabled={pdfLoading}
+            style={{ padding: '0.5rem 1rem', background: 'rgba(139, 92, 246, 0.15)', border: '2px solid rgba(139, 92, 246, 0.4)', borderRadius: '6px', color: '#c4b5fd', cursor: 'pointer', fontSize: '0.85rem', opacity: pdfLoading ? 0.5 : 1, fontWeight: 600, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>{pdfLoading ? <><Loader size={14} /> Generating...</> : <><Download size={14} /> PDF Report</>}</span>
           </button>
-          <button onClick={handleDownloadReport}
-            style={{ padding: '0.5rem 1rem', background: 'rgba(0, 180, 255, 0.1)', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+          <button className="btn-primary cyber-btn pulse-hover" onClick={handleDownloadReport}
+            style={{ padding: '0.5rem 1rem', background: 'rgba(0, 180, 255, 0.15)', border: '2px solid rgba(0, 180, 255, 0.4)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
             <Download size={14} /> Download Report
           </button>
           {cbom && (
@@ -330,8 +330,8 @@ export default function Reports() {
                   <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{f.label || key}</span>
                   <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: '0.5rem' }}>({f.weight ? `${Math.round(f.weight * 100)}%` : `${f.weight_pct || '—'}%`})</span>
                 </div>
-                <span style={{ color: f.score != null ? 'var(--accent-cyan)' : 'var(--text-muted)', fontSize: '0.9rem', fontWeight: f.score != null ? 600 : 400 }}>
-                  {f.score != null ? f.score : '—'}
+                <span style={{ color: (f.average_score ?? f.score) != null ? 'var(--accent-cyan)' : 'var(--text-muted)', fontSize: '0.9rem', fontWeight: (f.average_score ?? f.score) != null ? 600 : 400 }}>
+                  {(f.average_score ?? f.score) != null ? Math.round(f.average_score ?? f.score) : '—'}
                 </span>
               </div>
             ))}

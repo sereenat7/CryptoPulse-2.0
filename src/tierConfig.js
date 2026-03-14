@@ -13,18 +13,18 @@ let _fetching = null;
 // Fallback used ONLY while the backend request is in-flight (first render)
 const FALLBACK = {
   tiers: {
-    'migration-ready': { minQms: 80, label: 'Migration-Ready', color: '#00ff94', icon: '●', bg: 'rgba(0,255,148,0.1)' },
-    'moderate':        { minQms: 60, label: 'Migration-Possible', color: '#f59e0b', icon: '●', bg: 'rgba(245,158,11,0.1)' },
-    'challenging':     { minQms: 40, label: 'Migration-Challenging', color: '#f97316', icon: '●', bg: 'rgba(249,115,22,0.1)' },
-    'at-risk':         { minQms: 20, label: 'Migration-At-Risk', color: '#ef4444', icon: '●', bg: 'rgba(239,68,68,0.1)' },
-    'critical':        { minQms: 0,  label: 'Critical', color: '#dc2626', icon: '●', bg: 'rgba(220,38,38,0.1)' },
+    'migration-ready': { minQms: 80, label: 'Migration-Ready', color: '#22c55e', icon: '●', bg: 'rgba(34,197,94,0.1)' },
+    'moderate':        { minQms: 60, label: 'Migration-Possible', color: '#d97706', icon: '●', bg: 'rgba(217,119,6,0.1)' },
+    'challenging':     { minQms: 40, label: 'Migration-Challenging', color: '#ea580c', icon: '●', bg: 'rgba(234,88,12,0.1)' },
+    'at-risk':         { minQms: 20, label: 'Migration-At-Risk', color: '#dc2626', icon: '●', bg: 'rgba(220,38,38,0.1)' },
+    'critical':        { minQms: 0,  label: 'Critical', color: '#b91c1c', icon: '●', bg: 'rgba(185,28,28,0.1)' },
   },
   thresholds: { 'migration-ready': 80, 'moderate': 60, 'challenging': 40, 'at-risk': 20, 'critical': 0 },
   statusConfig: {
-    CRITICAL: { color: '#dc2626', icon: '●' },
-    WARNING:  { color: '#f97316', icon: '●' },
-    SAFE:     { color: '#00ff94', icon: '●' },
-    UNKNOWN:  { color: '#6b7280', icon: '●' },
+    CRITICAL: { color: '#b91c1c', icon: '●' },
+    WARNING:  { color: '#ea580c', icon: '●' },
+    SAFE:     { color: '#22c55e', icon: '●' },
+    UNKNOWN:  { color: '#525252', icon: '●' },
   },
 };
 

@@ -65,14 +65,17 @@ JWT_RISK_MAP = {
 }
 
 
-async def discover_api_endpoints(domain: str, subdomains: Set[str]) -> List[Dict]:
+async def discover_api_endpoints(domain: str, subdomains: Set[str],
+                                  live_hosts: List[Dict] = None) -> List[Dict]:
     """
     Discover API endpoints for a domain through multiple methods.
+    Now also checks live_hosts for API-pattern matches and probes
+    common API subdomains beyond just the root domain.
     """
     api_endpoints = []
     seen = set()
 
-    # Method 1: Pattern-match API subdomains
+    # Method 1: Pattern-match API subdomains from CT logs
     api_patterns = ["api.", "rest.", "gateway.", "service.", "developer.", "dev-api.", "open.",
                      "partner.", "fip.", "aa.", "upi.", "mobile-api."]
     for subdomain in subdomains:
@@ -86,9 +89,33 @@ async def discover_api_endpoints(domain: str, subdomains: Set[str]) -> List[Dict
                 })
                 break
 
-    # Method 2: Check for API docs / OAuth endpoints on main domain + api subdomain
-    targets = [domain, f"api.{domain}"]
-    for target in targets:
+    # Method 2: Check live_hosts that match API patterns (already DNS-verified)
+    if live_hosts:
+        for host_info in live_hosts:
+            hostname = host_info.get("hostname", "")
+            hostname_lower = hostname.lower()
+            if hostname not in seen:
+                for pattern in api_patterns:
+                    if pattern in hostname_lower:
+                        seen.add(hostname)
+                        api_endpoints.append({
+                            "hostname": hostname,
+                            "discovery_method": "live_host_pattern",
+                            "pattern": pattern.rstrip("."),
+                            "ip": host_info.get("ip"),
+                        })
+                        break
+
+    # Method 3: Probe standard API subdomains (not just root domain)
+    standard_api_subs = [
+        domain,
+        f"api.{domain}",
+        f"gateway.{domain}",
+        f"service.{domain}",
+        f"developer.{domain}",
+        f"open.{domain}",
+    ]
+    for target in standard_api_subs:
         if target in seen:
             continue
         try:
@@ -108,11 +135,9 @@ async def discover_api_endpoints(domain: str, subdomains: Set[str]) -> List[Dict
 
 async def scan_api_endpoint(endpoint: Dict) -> Dict:
     """
-    Scan a single API endpoint for cryptographic configuration:
-    1. TLS configuration (via standard scan)
-    2. OAuth/OpenID signing algorithms
-    3. JWT algorithm from response headers
-    4. mTLS requirements
+    Scan a single API endpoint for cryptographic configuration.
+    Includes early exit on 503 (dead host) and WAF-aware probing.
+    TLS data is extracted regardless of HTTP response codes.
     """
     hostname = endpoint.get("hostname", "")
     result = {
@@ -129,17 +154,17 @@ async def scan_api_endpoint(endpoint: Dict) -> Dict:
         "mtls_algorithm": None,
         "api_docs_found": False,
         "aa_framework": False,
+        "waf_protected": False,
         "error": None,
     }
 
-    # Step 1: TLS probe
+    # Step 1: TLS probe — this gives us crypto data regardless of HTTP status
     tls_data = await _tls_check(hostname)
     if tls_data:
         result["tls_version"] = tls_data.get("tls_version")
         result["cipher_suite"] = tls_data.get("cipher_suite")
         result["key_algorithm"] = tls_data.get("key_algorithm")
         result["key_size"] = tls_data.get("key_size")
-        # Calculate a rough TLS score
         tls_ver = tls_data.get("tls_version", "")
         if tls_ver == "TLSv1.3":
             result["tls_score"] = 90
@@ -151,49 +176,74 @@ async def scan_api_endpoint(endpoint: Dict) -> Dict:
         result["error"] = f"TLS connection to {hostname} failed"
         return result
 
-    # Step 2: OAuth/OpenID Configuration discovery
+    # Step 2: Quick HTTP availability check — bail early on 503
+    try:
+        async with httpx.AsyncClient(
+            timeout=5.0, verify=False, follow_redirects=False,
+            headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0 (research@cryptopulse.in)"}
+        ) as client:
+            probe = await client.get(f"https://{hostname}/")
+            root_status = probe.status_code
+
+            if root_status == 503:
+                # Server down/maintenance — we have TLS data, skip HTTP probing
+                logger.info(f"[API] {hostname} returning 503 — skipping path probing (TLS data captured)")
+                result["error"] = "503 Service Unavailable — TLS data captured"
+                return result
+
+            if root_status == 403:
+                # WAF blocking — note it, but still try .well-known paths
+                result["waf_protected"] = True
+                logger.info(f"[API] {hostname} WAF detected (403) — trying .well-known paths only")
+    except (httpx.ConnectTimeout, httpx.ConnectError) as e:
+        logger.debug(f"[API] {hostname} HTTP probe failed: {e}")
+        # TLS worked but HTTP didn't — still return TLS data
+        return result
+    except Exception:
+        pass
+
+    # Step 3: OAuth/OpenID Configuration discovery
+    # WAFs often whitelist .well-known paths — always try these
     oauth_data = await _discover_oauth_config(hostname)
     if oauth_data:
         result["oauth_signing_algs"] = oauth_data.get("signing_algs", [])
         result["oauth_endpoint"] = oauth_data.get("issuer", "")
         result["oauth_raw"] = oauth_data
-
-        # Use OAuth signing algs to determine JWT risk
         if result["oauth_signing_algs"]:
-            # Pick the primary/first algorithm
-            primary_alg = result["oauth_signing_algs"][0]
-            result["jwt_algorithm"] = primary_alg
+            result["jwt_algorithm"] = result["oauth_signing_algs"][0]
 
-    # Step 3: JWT detection from common endpoints
-    if not result["jwt_algorithm"]:
+    # Step 4: JWT detection — skip if WAF is blocking everything
+    if not result["jwt_algorithm"] and not result["waf_protected"]:
         jwt_data = await _detect_jwt_algorithm(hostname)
         if jwt_data:
             result["jwt_algorithm"] = jwt_data.get("algorithm")
             result["jwt_algorithms_detected"] = jwt_data.get("algorithms", [])
             result["jwt_source"] = jwt_data.get("source", "")
 
-    # Step 4: Check for API documentation
-    api_docs = await _check_api_docs(hostname)
-    if api_docs:
-        result["api_docs_found"] = True
-        result["api_docs_url"] = api_docs.get("url", "")
-        result["api_docs_type"] = api_docs.get("type", "")
+    # Step 5: API docs — skip if WAF-protected (will just get 403s)
+    if not result["waf_protected"]:
+        api_docs = await _check_api_docs(hostname)
+        if api_docs:
+            result["api_docs_found"] = True
+            result["api_docs_url"] = api_docs.get("url", "")
+            result["api_docs_type"] = api_docs.get("type", "")
 
-    # Step 5: Check AA framework (India-specific)
-    aa_data = await _check_aa_framework(hostname)
-    if aa_data:
-        result["aa_framework"] = True
-        result["aa_endpoints"] = aa_data.get("endpoints", [])
-        # If AA framework JWT detected
-        if aa_data.get("jwt_algorithm"):
-            result["jwt_algorithm"] = result["jwt_algorithm"] or aa_data["jwt_algorithm"]
-            result["jwt_algorithms_detected"].append(aa_data["jwt_algorithm"])
+    # Step 6: AA framework — skip if WAF-protected
+    if not result["waf_protected"]:
+        aa_data = await _check_aa_framework(hostname)
+        if aa_data:
+            result["aa_framework"] = True
+            result["aa_endpoints"] = aa_data.get("endpoints", [])
+            if aa_data.get("jwt_algorithm"):
+                result["jwt_algorithm"] = result["jwt_algorithm"] or aa_data["jwt_algorithm"]
+                result["jwt_algorithms_detected"].append(aa_data["jwt_algorithm"])
 
-    # Step 6: Check mTLS
-    mtls_data = await _check_mtls(hostname)
-    if mtls_data:
-        result["mtls_required"] = mtls_data.get("required", False)
-        result["mtls_algorithm"] = mtls_data.get("algorithm", "")
+    # Step 7: mTLS check — skip if WAF-protected (403 is likely WAF, not mTLS)
+    if not result["waf_protected"]:
+        mtls_data = await _check_mtls(hostname)
+        if mtls_data:
+            result["mtls_required"] = mtls_data.get("required", False)
+            result["mtls_algorithm"] = mtls_data.get("algorithm", "")
 
     return result
 
@@ -206,7 +256,7 @@ async def _tls_check(hostname: str, port: int = 443) -> Optional[Dict]:
             ctx = ssl.create_default_context()
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
-            with socket.create_connection((hostname, port), timeout=8) as sock:
+            with socket.create_connection((hostname, port), timeout=5) as sock:
                 with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
                     result = {
                         "tls_version": ssock.version(),
@@ -242,7 +292,7 @@ async def _discover_oauth_config(hostname: str) -> Optional[Dict]:
     ]
 
     async with httpx.AsyncClient(
-        timeout=10.0,
+        timeout=5.0,
         verify=False,
         follow_redirects=True,
         headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0 (research@cryptopulse.in)"}
@@ -304,7 +354,7 @@ async def _detect_jwt_algorithm(hostname: str) -> Optional[Dict]:
     ]
 
     async with httpx.AsyncClient(
-        timeout=8.0,
+        timeout=5.0,
         verify=False,
         follow_redirects=True,
         headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
@@ -401,7 +451,7 @@ async def _check_api_docs(hostname: str) -> Optional[Dict]:
     ]
 
     async with httpx.AsyncClient(
-        timeout=8.0, verify=False, follow_redirects=True,
+        timeout=5.0, verify=False, follow_redirects=True,
         headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
     ) as client:
         for path, doc_type in doc_paths:
@@ -429,7 +479,7 @@ async def _check_aa_framework(hostname: str) -> Optional[Dict]:
     jwt_alg = None
 
     async with httpx.AsyncClient(
-        timeout=8.0, verify=False, follow_redirects=True,
+        timeout=5.0, verify=False, follow_redirects=True,
         headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
     ) as client:
         for path in AA_FRAMEWORK_PATHS:
@@ -470,7 +520,7 @@ async def _check_mtls(hostname: str) -> Optional[Dict]:
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
 
-            with socket.create_connection((hostname, 443), timeout=8) as sock:
+            with socket.create_connection((hostname, 443), timeout=5) as sock:
                 with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
                     # Send HTTP request
                     ssock.send(f"GET / HTTP/1.1\r\nHost: {hostname}\r\n\r\n".encode())
@@ -494,13 +544,46 @@ async def _check_mtls(hostname: str) -> Optional[Dict]:
 
 
 async def scan_api_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 3) -> List[Dict]:
-    """Scan multiple API endpoints with rate limiting."""
+    """Scan multiple API endpoints with rate limiting and host-level blacklisting."""
     results = []
+    dead_hosts: Set[str] = set()
+    dead_hosts_lock = asyncio.Lock()
     semaphore = asyncio.Semaphore(max_concurrent)
 
     async def scan_with_limit(endpoint):
         async with semaphore:
+            hostname = endpoint.get("hostname", "")
+
+            # Check if host is already marked dead — skip immediately
+            if hostname in dead_hosts:
+                logger.info(f"[API] Skipping {hostname} — host marked dead (503/unreachable)")
+                return {
+                    "hostname": hostname,
+                    "scan_time": datetime.now(timezone.utc).isoformat(),
+                    "discovery_method": endpoint.get("discovery_method", ""),
+                    "tls_version": None,
+                    "tls_score": 0,
+                    "jwt_algorithm": None,
+                    "jwt_algorithms_detected": [],
+                    "oauth_signing_algs": [],
+                    "oauth_endpoint": None,
+                    "mtls_required": False,
+                    "mtls_algorithm": None,
+                    "api_docs_found": False,
+                    "aa_framework": False,
+                    "waf_protected": False,
+                    "error": "Skipped — host marked dead (503/unreachable)",
+                }
+
             result = await scan_api_endpoint(endpoint)
+
+            # If result indicates 503 or TLS failure, mark host as dead
+            error_msg = (result.get("error") or "").lower()
+            if "503" in error_msg or ("tls connection" in error_msg and "failed" in error_msg):
+                async with dead_hosts_lock:
+                    dead_hosts.add(hostname)
+                    logger.info(f"[API] Marked {hostname} as dead host: {result.get('error')}")
+
             await asyncio.sleep(0.5)
             return result
 
@@ -513,7 +596,8 @@ async def scan_api_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 
         elif isinstance(r, Exception):
             logger.error(f"[API] Batch scan exception: {r}")
 
-    logger.info(f"[API] Scanned {len(results)} API endpoints, "
+    skipped_count = len([r for r in results if "Skipped" in (r.get("error") or "")])
+    logger.info(f"[API] Scanned {len(results)} API endpoints ({skipped_count} skipped as dead hosts), "
                 f"{len([r for r in results if r.get('jwt_algorithm')])} with JWT detected, "
                 f"{len([r for r in results if r.get('oauth_signing_algs')])} with OAuth config")
     return results

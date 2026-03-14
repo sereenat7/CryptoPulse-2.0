@@ -1,33 +1,53 @@
 import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { fetchTierConfig, getTierConfig, getTierFromQms, getTierDisplay, getTierColor, getStatusDisplay } from '../tierConfig';
-import { 
-    ArrowLeft, 
-    Download, 
-    AlertTriangle, 
+import {
+    ArrowLeft,
+    Download,
+    AlertTriangle,
     Search,
-    ShieldAlert, 
-    CheckCircle2, 
-    Shield, 
-    Key, 
-    FileText, 
+    ShieldAlert,
+    CheckCircle2,
+    Shield,
+    Key,
+    FileText,
     BarChart,
     Lock,
     Globe,
     Network,
-    ShieldCheck
+    ShieldCheck,
+    Award
 } from 'lucide-react';
+import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
+import ThreatAssistant from '../components/ThreatAssistant';
+import RemediationTimeline from '../components/RemediationTimeline';
+import QuantumSimulation from '../components/QuantumSimulation';
 
 const API_BASE = 'http://127.0.0.1:8000';
 
 function getTier(qms) { return getTierFromQms(qms); }
 
-/* ── Shared card style ── */
+/* ── Shared card style with cyber hover ── */
 const cardStyle = {
     padding: '1.5rem',
     background: 'var(--bg-surface)',
     border: '1px solid var(--border-color)',
     borderRadius: '16px',
+    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+    position: 'relative',
+    overflow: 'hidden',
+};
+
+// Enhanced card with cyber hover effect - for interactive cards
+const cyberCardStyle = {
+    padding: '1.5rem',
+    background: 'var(--bg-surface)',
+    border: '1px solid var(--border-color)',
+    borderRadius: '16px',
+    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+    position: 'relative',
+    overflow: 'hidden',
+    cursor: 'pointer',
 };
 const cardHeader = {
     color: 'var(--text-muted)',
@@ -44,8 +64,28 @@ export default function Results() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [remediationItems, setRemediationItems] = useState([]);
 
     const domain = searchParams.get('domain') || 'example.com';
+
+    // Initialize remediation items from findings
+    useEffect(() => {
+        if (!data) return;
+        const items = [];
+        // Deprecated features -> remediation items
+        (data.deprecatedFeatures || []).forEach((feat, i) => {
+            items.push({ id: `dep-${i}`, title: feat, type: 'deprecated', status: 'todo', severity: 'high' });
+        });
+        // Critical vendors -> remediation items
+        (data.vendors || []).filter(v => v.tier === 'critical' || v.tier === 'at-risk').forEach((v, i) => {
+            items.push({ id: `vendor-${i}`, title: `Vendor risk: ${v.name} (QMS ${v.qms})`, type: 'vendor', status: 'todo', severity: v.tier === 'critical' ? 'critical' : 'high' });
+        });
+        // HNDL
+        if (data.hndlStatus === 'OPEN') {
+            items.push({ id: 'hndl-0', title: 'HNDL window open — begin PQC migration', type: 'hndl', status: 'todo', severity: 'critical' });
+        }
+        setRemediationItems(items);
+    }, [data]);
 
     useEffect(() => {
         // Load tier config from backend and fetch results
@@ -56,6 +96,22 @@ export default function Results() {
                 if (response.ok) {
                     const result = await response.json();
                     setData(result);
+                    // Save to scan history for Dashboard
+                    try {
+                        const stored = JSON.parse(localStorage.getItem('cryptopulse_scans') || '[]');
+                        if (!stored.find(s => s.scanId === scanId)) {
+                            stored.push({
+                                scanId,
+                                domain: result.domain || domain,
+                                bankQms: result.bankQms,
+                                ecosystemQms: result.ecosystemQms,
+                                tier: getTier(result.bankQms),
+                                hasReport: true,
+                                date: new Date().toISOString(),
+                            });
+                            localStorage.setItem('cryptopulse_scans', JSON.stringify(stored));
+                        }
+                    } catch { /* ignore storage errors */ }
                 } else if (response.status === 404) {
                     setError('Scan results not found. The scan may still be in progress.');
                 } else {
@@ -73,13 +129,26 @@ export default function Results() {
 
     if (loading || !data) {
         return (
-            <div className="container" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="container cyber-hover pulse-hover" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
                 <div style={{ color: 'var(--text-secondary)' }}>
                     {error ? (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
                             <AlertTriangle size={48} color="#ef4444" style={{ opacity: 0.8 }} />
                             <div style={{ color: '#ef4444', fontSize: '1.1rem', fontWeight: 500 }}>{error}</div>
-                            <Link to="/enterprise" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', textDecoration: 'none', borderRadius: '8px', fontWeight: 500 }}>
+                            <Link to="/enterprise" className="card-hover" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'rgba(0, 180, 255, 0.08)', border: '1px solid rgba(0, 180, 255, 0.2)', color: 'var(--accent-cyan)', textDecoration: 'none', borderRadius: '8px', fontWeight: 500, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}
+                                onMouseEnter={e => {
+                                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.15)';
+                                  e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
+                                  e.currentTarget.style.boxShadow = '0 8px 20px rgba(0, 180, 255, 0.2)';
+                                  e.currentTarget.style.transform = 'translateY(-2px)';
+                                }}
+                                onMouseLeave={e => {
+                                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.08)';
+                                  e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.2)';
+                                  e.currentTarget.style.boxShadow = 'none';
+                                  e.currentTarget.style.transform = 'none';
+                                }}
+                            >
                                 <ArrowLeft size={16} /> Run a new scan
                             </Link>
                         </div>
@@ -111,7 +180,11 @@ export default function Results() {
                 alignItems: 'center',
                 marginBottom: '2rem',
                 flexWrap: 'wrap',
-                gap: '1.5rem'
+                gap: '1.5rem',
+                padding: '1.5rem',
+                border: '2px solid rgba(0, 180, 255, 0.2)',
+                borderRadius: '12px',
+                
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                     <div style={{ width: '48px', height: '48px', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -133,8 +206,42 @@ export default function Results() {
                     </div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.75rem' }}>
+                    <button
+                        onClick={async () => {
+                            try {
+                                const resp = await fetch(`${API_BASE}/api/scan/${scanId}/pqc-certificate`);
+                                if (resp.ok) {
+                                    const blob = await resp.blob();
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = `PQC-Certificate-${data.domain || scanId}.pdf`;
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                }
+                            } catch { /* backend unavailable */ }
+                        }}
+                        className="cyber-btn pulse-hover"
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.5rem',
+                            padding: '0.625rem 1.25rem',
+                            background: 'rgba(34,197,94,0.1)',
+                            color: '#22c55e',
+                            borderRadius: '8px',
+                            fontWeight: 600,
+                            fontSize: '0.85rem',
+                            border: '2px solid rgba(34,197,94,0.3)',
+                            cursor: 'pointer',
+                            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                        }}
+                    >
+                        <Award size={16} /> PQC Certificate
+                    </button>
                     <Link
                         to={`/reports/${scanId}?domain=${encodeURIComponent(domain)}`}
+                        className="btn-primary cyber-btn pulse-hover"
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -145,7 +252,9 @@ export default function Results() {
                             textDecoration: 'none',
                             borderRadius: '8px',
                             fontWeight: 600,
-                            fontSize: '0.85rem'
+                            fontSize: '0.85rem',
+                            border: '2px solid var(--accent-cyan)',
+                            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
                         }}
                     >
                         <Download size={16} /> Download Report
@@ -154,23 +263,29 @@ export default function Results() {
             </div>
 
             {/* Main 4-Quadrant Grid */}
-            <div style={{ 
+            <div className="animate-fade-in"
+                style={{ 
                 display: 'grid', 
                 gridTemplateColumns: 'repeat(2, 1fr)', 
                 gap: '1.5rem',
                 marginBottom: '2rem'
             }}>
                 
-                {/* Quadrant 1: Bank QMS + Migration Band */}
-                <div style={cardStyle}>
+{/* Quadrant 1: Bank QMS + Migration Band */}
+                <div 
+                    className="card-hover animate-slide-up"
+                    style={cardStyle}
+                >
                     <div style={cardHeader}>BANK QMS</div>
                     <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-                        <div style={{ 
-                            fontSize: '3.5rem', 
-                            fontWeight: 700, 
-                            color: bankTierConfig.color,
-                            lineHeight: 1
-                        }}>
+                        <div className="animate-scale-in"
+                            style={{ 
+                                fontSize: '3.5rem', 
+                                fontWeight: 700, 
+                                color: bankTierConfig.color,
+                                lineHeight: 1
+                            }}
+                        >
                             {data.bankQms}
                             {data.confidence && (
                                 <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)', fontWeight: 400 }}>
@@ -186,12 +301,14 @@ export default function Results() {
                             overflow: 'hidden',
                             margin: '1rem auto'
                         }}>
-                            <div style={{ 
-                                width: `${data.bankQms}%`, 
-                                height: '100%', 
-                                background: bankTierConfig.color,
-                                borderRadius: '4px'
-                            }}></div>
+                            <div className="animate-progress-bar"
+                                style={{ 
+                                    width: `${data.bankQms}%`, 
+                                    height: '100%', 
+                                    background: bankTierConfig.color,
+                                    borderRadius: '4px'
+                                }}
+                            />
                         </div>
                         <div style={{ 
                             color: bankTierConfig.color,
@@ -373,7 +490,7 @@ export default function Results() {
                             const horizon = data.confidentialityHorizon?.[key] || data.moscaPerDataClass?.[key];
                             const status = (typeof horizon === 'object' ? horizon?.status : horizon) || 'UNKNOWN';
                             const sc = getStatusDisplay(status);
-                            const displayYear = (typeof horizon === 'object'
+const displayYear = (typeof horizon === 'object'
                                 ? (horizon?.action_deadline ?? horizon?.year ?? '—')
                                 : (horizon || '—'));
                             
@@ -506,6 +623,63 @@ export default function Results() {
                     </div>
                 </div>
             </div>
+
+            {/* Charts Section - Topic Specific */}
+            {(data.layersSummary || data.vpnFindings || data.apiFindings) && (
+                <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
+                    <div style={cardHeader}>SECURITY ANALYSIS CHARTS</div>
+                    
+                    {/* Layer Scores Bar Chart */}
+                    {data.layersSummary && Object.keys(data.layersSummary).length > 0 && (
+                        <div style={{ marginBottom: '1.5rem' }}>
+                            <h4 style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>6-Layer Security Scores</h4>
+                            <ResponsiveContainer width="100%" height={200}>
+                                <ReBarChart data={Object.entries(data.layersSummary).map(([key, val]) => {
+                                    const layerInfo = cfg.layers?.[key];
+                                    const label = layerInfo?.label || key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                                    const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
+                                    return { name: label, score: Math.round(score), fullMark: 100 };
+                                })}>
+                                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
+                                    <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
+                                    <Tooltip contentStyle={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px' }} />
+                                    <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
+                                        {Object.entries(data.layersSummary).map(([key, val], index) => {
+                                            const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
+                                            return <Cell key={`cell-${index}`} fill={getTierColor(score)} />;
+                                        })}
+                                    </Bar>
+                                </ReBarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    )}
+
+                    {/* VPN/API Scores Comparison */}
+                    {(data.vpnFindings?.length > 0 || data.apiFindings?.length > 0) && (
+                        <div>
+                            <h4 style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>Endpoint Security Scores</h4>
+                            <ResponsiveContainer width="100%" height={180}>
+                                <ReBarChart data={[
+                                    ...(data.vpnFindings || []).map(v => ({ name: v.hostname?.substring(0, 15) || 'VPN', score: v.score ?? 0, type: 'VPN' })),
+                                    ...(data.apiFindings || []).map(a => ({ name: a.hostname?.substring(0, 15) || 'API', score: a.score ?? 0, type: 'API' }))
+                                ].slice(0, 8)}>
+                                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
+                                    <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
+                                    <Tooltip contentStyle={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px' }} />
+                                    <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
+                                        {[
+                                            ...(data.vpnFindings || []).map(v => v.score ?? 0),
+                                            ...(data.apiFindings || []).map(a => a.score ?? 0)
+                                        ].slice(0, 8).map((score, index) => (
+                                            <Cell key={`cell-${index}`} fill={getTierColor(score)} />
+                                        ))}
+                                    </Bar>
+                                </ReBarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* ══════════════════════════════════════════════════════
                  6-LAYER SCORING BREAKDOWN
@@ -744,6 +918,104 @@ export default function Results() {
                 </Link>
             </div>
 
+            {/* ═══════ Threat Actor Attribution ═══════ */}
+            {data.threatAttributions?.length > 0 && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>THREAT ACTOR ATTRIBUTION</div>
+                    <div style={{ display: 'grid', gap: '0.75rem' }}>
+                        {data.threatAttributions.map((t, i) => (
+                            <div key={i} style={{ padding: '1rem', background: 'rgba(239, 68, 68, 0.06)', borderRadius: '10px', border: '1px solid rgba(239, 68, 68, 0.15)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                                    <span style={{ fontWeight: 600, color: '#ef4444', fontSize: '0.95rem' }}>{t.actor}</span>
+                                    <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 600,
+                                        background: t.relevance === 'HIGH' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(249, 115, 22, 0.15)',
+                                        color: t.relevance === 'HIGH' ? '#ef4444' : '#f97316' }}>{t.relevance}</span>
+                                </div>
+                                <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t.description}</div>
+                                <div style={{ display: 'flex', gap: '1rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                    <span>Origin: {t.origin}</span>
+                                    {t.vendor && <span>Via: {t.vendor}</span>}
+                                    <span>Ref: {t.reference}</span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* ═══════ Confidence Scoring ═══════ */}
+            {data.confidence && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>SCAN CONFIDENCE</div>
+                    <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: data.confidence.level === 'HIGH' ? '#00ff94' : data.confidence.level === 'MEDIUM' ? '#f59e0b' : '#ef4444' }}>
+                                {data.confidence.level}
+                            </div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Confidence Level</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.display || `±${data.confidence.uncertainty}`}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Score Margin</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{data.confidence.endpoint_count || data.endpoints?.total || 0}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Endpoints Sampled</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.data_source_count || '-'}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Data Sources</div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ═══════ Quantum Threat Intelligence Engine ═══════ */}
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <QuantumSimulation scanId={scanId} />
+            </div>
+
+            {/* ═══════ PQC Migration Roadmap (Timeline) ═══════ */}
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <RemediationTimeline scanData={data} />
+            </div>
+
+            {/* ═══════ Remediation Tracker (Kanban) ═══════ */}
+            {remediationItems.length > 0 && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>REMEDIATION TRACKER</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', minHeight: '120px' }}>
+                        {['todo', 'in_progress', 'resolved'].map(col => (
+                            <div key={col}>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: col === 'todo' ? '#ef4444' : col === 'in_progress' ? '#f59e0b' : '#00ff94', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                    {col === 'todo' ? 'To Address' : col === 'in_progress' ? 'In Progress' : 'Resolved'} ({remediationItems.filter(it => it.status === col).length})
+                                </div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                    {remediationItems.filter(it => it.status === col).map(item => (
+                                        <div key={item.id} style={{ padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
+                                            onClick={() => {
+                                                const next = item.status === 'todo' ? 'in_progress' : item.status === 'in_progress' ? 'resolved' : 'todo';
+                                                setRemediationItems(prev => prev.map(p => p.id === item.id ? { ...p, status: next } : p));
+                                            }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                                                <span style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: '0.8rem' }}>{item.title.length > 60 ? item.title.slice(0, 57) + '...' : item.title}</span>
+                                                <span style={{ padding: '1px 6px', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 600,
+                                                    background: item.severity === 'critical' ? 'rgba(220, 38, 38, 0.15)' : 'rgba(239, 68, 68, 0.1)',
+                                                    color: item.severity === 'critical' ? '#dc2626' : '#ef4444' }}>{item.severity}</span>
+                                            </div>
+                                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Click to move →</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* Integration Actions */}
+            <IntegrationActions scanId={scanId} domain={domain} data={data} />
+
             {/* Locked Features Teaser */}
             <div style={{
                 padding: '2rem',
@@ -752,9 +1024,9 @@ export default function Results() {
                 borderRadius: '16px',
                 opacity: 0.8
             }}>
-                <div style={{ 
-                    color: 'var(--text-muted)', 
-                    fontSize: '0.85rem', 
+                <div style={{
+                    color: 'var(--text-muted)',
+                    fontSize: '0.85rem',
                     textAlign: 'center',
                     marginBottom: '1.5rem',
                     textTransform: 'uppercase',
@@ -764,22 +1036,22 @@ export default function Results() {
                     justifyContent: 'center',
                     gap: '0.5rem'
                 }}>
-                    <Lock size={14} /> Professional Edition Features
+                    <Lock size={14} /> Enterprise Edition Features
                 </div>
-                <div style={{ 
-                    display: 'flex', 
-                    justifyContent: 'center', 
+                <div style={{
+                    display: 'flex',
+                    justifyContent: 'center',
                     gap: '2.5rem',
                     flexWrap: 'wrap'
                 }}>
-                    {['Continuous Monitoring', 'Jira Integration', 'Drift History'].map(feature => (
-                        <span 
+                    {['Continuous Monitoring', 'SIEM Integration', 'Drift History'].map(feature => (
+                        <span
                             key={feature}
-                            style={{ 
+                            style={{
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '0.5rem',
-                                color: 'var(--text-muted)', 
+                                color: 'var(--text-muted)',
                                 fontSize: '0.95rem',
                                 opacity: 0.7,
                                 filter: 'blur(0.5px)'
@@ -790,7 +1062,7 @@ export default function Results() {
                     ))}
                 </div>
                 <div style={{ textAlign: 'center', marginTop: '2rem' }}>
-                    <Link 
+                    <Link
                         to="/pricing"
                         style={{
                             display: 'inline-flex',
@@ -809,6 +1081,266 @@ export default function Results() {
                     </Link>
                 </div>
             </div>
+
+            {/* ═══════ Quantum Threat Intelligence Assistant ═══════ */}
+            <ThreatAssistant scanId={scanId} scanData={data} />
+        </div>
+    );
+}
+
+
+/* ── Jira / Slack / Teams / SIEM / Email / Export Integration Panel ── */
+function IntegrationActions({ scanId, domain, data }) {
+    const [jiraStatus, setJiraStatus] = useState(null);
+    const [slackStatus, setSlackStatus] = useState(null);
+    const [teamsStatus, setTeamsStatus] = useState(null);
+    const [siemStatus, setSiemStatus] = useState(null);
+    const [emailStatus, setEmailStatus] = useState(null);
+    const [jiraLoading, setJiraLoading] = useState(false);
+    const [slackLoading, setSlackLoading] = useState(false);
+    const [teamsLoading, setTeamsLoading] = useState(false);
+    const [siemLoading, setSiemLoading] = useState(false);
+    const [emailLoading, setEmailLoading] = useState(false);
+
+    const handleJiraExport = async () => {
+        setJiraLoading(true);
+        setJiraStatus(null);
+        try {
+            // Try to load saved Jira settings
+            const settingsResp = await fetch(`${API_BASE}/api/settings/integrations`);
+            let jiraUrl = '', projectKey = 'SEC', apiToken = '';
+            if (settingsResp.ok) {
+                const s = await settingsResp.json();
+                jiraUrl = s.settings?.jira_url || '';
+                projectKey = s.settings?.jira_project_key || 'SEC';
+                apiToken = s.settings?.jira_api_token || '';
+            }
+
+            const resp = await fetch(`${API_BASE}/api/integrations/jira`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    scan_id: scanId,
+                    jira_url: jiraUrl,
+                    project_key: projectKey,
+                    api_token: apiToken || null,
+                }),
+            });
+            const result = await resp.json();
+            if (result.status === 'created') {
+                setJiraStatus({ ok: true, msg: `${result.created_tickets.length} tickets created in Jira` });
+            } else if (result.status === 'preview') {
+                setJiraStatus({ ok: true, msg: `${result.tickets.length} tickets prepared. Configure Jira in Settings to auto-create.` });
+            } else {
+                setJiraStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setJiraStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setJiraLoading(false);
+        }
+    };
+
+    const handleSlackNotify = async () => {
+        setSlackLoading(true);
+        setSlackStatus(null);
+        try {
+            const settingsResp = await fetch(`${API_BASE}/api/settings/integrations`);
+            let webhookUrl = '';
+            if (settingsResp.ok) {
+                const s = await settingsResp.json();
+                webhookUrl = s.settings?.slack_webhook_url || '';
+            }
+
+            const resp = await fetch(`${API_BASE}/api/integrations/slack`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    scan_id: scanId,
+                    webhook_url: webhookUrl || 'https://hooks.slack.com/preview',
+                }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setSlackStatus({ ok: true, msg: 'Notification sent to Slack' });
+            } else if (result.status === 'preview') {
+                setSlackStatus({ ok: true, msg: 'Slack message prepared. Configure webhook in Settings to send.' });
+            } else {
+                setSlackStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setSlackStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setSlackLoading(false);
+        }
+    };
+
+    const handleTeamsNotify = async () => {
+        setTeamsLoading(true);
+        setTeamsStatus(null);
+        try {
+            const settingsResp = await fetch(`${API_BASE}/api/settings/integrations`);
+            let webhookUrl = '';
+            if (settingsResp.ok) {
+                const s = await settingsResp.json();
+                webhookUrl = s.settings?.teams_webhook_url || '';
+            }
+            const resp = await fetch(`${API_BASE}/api/integrations/teams`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId, webhook_url: webhookUrl || '' }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setTeamsStatus({ ok: true, msg: 'Notification sent to Teams' });
+            } else if (result.status === 'preview') {
+                setTeamsStatus({ ok: true, msg: 'Teams card prepared. Configure webhook in Settings to send.' });
+            } else {
+                setTeamsStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setTeamsStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setTeamsLoading(false);
+        }
+    };
+
+    const handleSIEMExport = async () => {
+        setSiemLoading(true);
+        setSiemStatus(null);
+        try {
+            const resp = await fetch(`${API_BASE}/api/integrations/siem`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setSiemStatus({ ok: true, msg: `${result.events_sent}/${result.events_total} events sent to ${result.siem_type}` });
+            } else if (result.status === 'preview') {
+                setSiemStatus({ ok: true, msg: `${result.events?.length} events prepared. Configure SIEM in Settings.` });
+            } else {
+                setSiemStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setSiemStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setSiemLoading(false);
+        }
+    };
+
+    const handleEmailAlert = async () => {
+        setEmailLoading(true);
+        setEmailStatus(null);
+        try {
+            const resp = await fetch(`${API_BASE}/api/integrations/email`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scan_id: scanId }),
+            });
+            const result = await resp.json();
+            if (result.status === 'sent') {
+                setEmailStatus({ ok: true, msg: `${result.emails_sent} emails sent` });
+            } else if (result.status === 'preview') {
+                setEmailStatus({ ok: true, msg: result.message + '. Set SMTP env vars to send.' });
+            } else {
+                setEmailStatus({ ok: false, msg: result.message || 'Failed' });
+            }
+        } catch (err) {
+            setEmailStatus({ ok: false, msg: 'Could not connect to backend' });
+        } finally {
+            setEmailLoading(false);
+        }
+    };
+
+    const handleExportJSON = () => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cryptopulse-${domain}-${scanId}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const actionBtnStyle = {
+        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
+        padding: '1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)',
+        borderRadius: '12px', cursor: 'pointer', transition: 'all 0.15s', color: 'var(--text-primary)',
+        fontSize: '0.85rem', fontWeight: 500, minWidth: '140px',
+    };
+
+    return (
+        <div style={{ marginBottom: '2rem' }}>
+            <div style={{
+                color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase',
+                letterSpacing: '0.05em', marginBottom: '1rem', textAlign: 'center'
+            }}>
+                Integrations
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                <button onClick={handleJiraExport} disabled={jiraLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#2684FF'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>📋</span>
+                    {jiraLoading ? 'Creating...' : 'Create Jira Tickets'}
+                </button>
+                <button onClick={handleSlackNotify} disabled={slackLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#4A154B'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>💬</span>
+                    {slackLoading ? 'Sending...' : 'Notify Slack'}
+                </button>
+                <button onClick={handleTeamsNotify} disabled={teamsLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#6264A7'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>🟣</span>
+                    {teamsLoading ? 'Sending...' : 'Notify Teams'}
+                </button>
+                <button onClick={handleSIEMExport} disabled={siemLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#ff6b35'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>📡</span>
+                    {siemLoading ? 'Streaming...' : 'Export to SIEM'}
+                </button>
+                <button onClick={handleEmailAlert} disabled={emailLoading} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = '#00b894'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <span style={{ fontSize: '1.5rem' }}>📧</span>
+                    {emailLoading ? 'Sending...' : 'Email Alert'}
+                </button>
+                <button onClick={handleExportJSON} style={actionBtnStyle}
+                    onMouseOver={e => e.currentTarget.style.borderColor = 'var(--accent-cyan)'}
+                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    <Download size={24} color="var(--accent-cyan)" />
+                    Export JSON
+                </button>
+            </div>
+            {jiraStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem', color: jiraStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {jiraStatus.msg}
+                </div>
+            )}
+            {slackStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: slackStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {slackStatus.msg}
+                </div>
+            )}
+            {teamsStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: teamsStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {teamsStatus.msg}
+                </div>
+            )}
+            {siemStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: siemStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {siemStatus.msg}
+                </div>
+            )}
+            {emailStatus && (
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: emailStatus.ok ? '#00ff94' : '#ef4444' }}>
+                    {emailStatus.msg}
+                </div>
+            )}
         </div>
     );
 }

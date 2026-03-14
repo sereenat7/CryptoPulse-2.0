@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git pull origin main)",
+      "Bash(git merge main --no-edit)",
+      "Bash(wc -l /c/Users/Athrava/Desktop/Cybersecurity/.claude/worktrees/jovial-bohr/main.py /c/Users/Athrava/Desktop/Cybersecurity/.claude/worktrees/jovial-bohr/scanner/*.py /c/Users/Athrava/Desktop/Cybersecurity/.claude/worktrees/jovial-bohr/db/*.py)",
+      "Bash(npm run build)",
+      "Bash(npm install @supabase/supabase-js)",
+      "Bash(python -c \"import main; print\\(''Backend imports OK''\\)\")",
+      "Bash(pip install sse-starlette fastapi httpx pydantic uvicorn)",
+      "Bash(pip show sse-starlette)",
+      "Bash(python -m pip install sse-starlette fastapi httpx pydantic uvicorn)",
+      "Bash(python -m pip install reportlab)",
+      "Bash(curl -s http://127.0.0.1:8000/api/banks)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(f''Banks: {len\\(d[\"\"banks\"\"]\\)}, Scanned: {d[\"\"totalScanned\"\"]}, Total: {d[\"\"totalBanks\"\"]}''\\)\")",
+      "Bash(curl -s http://127.0.0.1:8000/api/config/tiers)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(f''Tiers: {list\\(d[\"\"tiers\"\"].keys\\(\\)\\)}''\\)\")",
+      "Bash(curl -s http://127.0.0.1:8000/responsible-scanning)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(f''Policy: {d[\"\"policy\"\"]}, Principles: {len\\(d[\"\"principles\"\"]\\)}''\\)\")",
+      "Bash(curl -s http://127.0.0.1:8000/api/banks/sbi)",
+      "Bash(pkill -f \"uvicorn main:app\")"
+    ]
+  }
+}

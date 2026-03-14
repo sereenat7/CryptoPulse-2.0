@@ -15,6 +15,7 @@ import EcosystemGraph from './pages/EcosystemGraph';
 import Reports from './pages/Reports';
 import Presentation from './pages/Presentation';
 import Settings from './pages/Settings';
+import Dashboard from './pages/Dashboard';
 
 // Auth Pages
 import Login from './pages/Login';
@@ -23,6 +24,8 @@ import Signup from './pages/Signup';
 // Other Pages
 import Pricing from './pages/Pricing';
 import Methodology from './pages/Methodology';
+import ResponsibleScanning from './pages/ResponsibleScanning';
+import ApiDocs from './pages/ApiDocs';
 
 export default function App() {
   return (
@@ -47,19 +50,18 @@ export default function App() {
           <Route path="presentation/:scanId" element={<Presentation />} />
           <Route path="settings" element={<RequireAuth><Settings /></RequireAuth>} />
 
-          {/* OTHER PUBLIC PAGES */}
-          <Route path="pricing" element={<Pricing />} />
-          <Route path="methodology" element={<Methodology />} />
-
           {/* DASHBOARD (AUTH REQUIRED) */}
           <Route path="dashboard" element={
             <RequireAuth>
-              <div className="container" style={{ padding: '4rem 0' }}>
-                <h2 style={{ color: 'white' }}>CISO Dashboard</h2>
-                <p style={{ color: 'var(--text-secondary)' }}>Welcome to your dashboard.</p>
-              </div>
+              <Dashboard />
             </RequireAuth>
           } />
+
+          {/* OTHER PUBLIC PAGES */}
+          <Route path="pricing" element={<Pricing />} />
+          <Route path="methodology" element={<Methodology />} />
+          <Route path="responsible-scanning" element={<ResponsibleScanning />} />
+          <Route path="api-docs" element={<ApiDocs />} />
         </Route>
       </Routes>
     </AuthProvider>

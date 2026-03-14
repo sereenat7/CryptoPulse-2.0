@@ -25,10 +25,14 @@ export default function Scanning() {
         const url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}`;
         
         let eventSource;
+        let isMounted = true;
+        
         try {
             eventSource = new EventSource(url);
-        } catch (err) {
-            setError('Failed to connect to scanning server');
+        } catch (_err) {
+            setTimeout(() => {
+                if (isMounted) setError('Failed to connect to scanning server');
+            }, 0);
             return;
         }
 
@@ -90,6 +94,7 @@ export default function Scanning() {
         fetch(`${API_BASE}/api/scan/${scanId}/watch`, { method: 'POST' }).catch(() => {});
 
         return () => {
+            isMounted = false;
             eventSource.close();
         };
     }, [scanId, targetDomain, navigate]);
@@ -102,7 +107,7 @@ export default function Scanning() {
     }, [completedSteps, currentStep]);
 
     return (
-        <div className="container" style={{ padding: '3rem 24px 4rem', maxWidth: '800px' }}>
+        <div className="container cyber-hover" style={{ padding: '3rem 24px 4rem', maxWidth: '800px', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
             
             {/* Header */}
             <div style={{ 
@@ -307,24 +312,59 @@ export default function Scanning() {
                         Anyone with the link can watch in real-time
                     </div>
                 </div>
-                <button
-                    onClick={() => {
-                        navigator.clipboard.writeText(window.location.href);
-                        alert('Link copied!');
-                    }}
-                    style={{
-                        padding: '0.75rem 1.5rem',
-                        background: 'rgba(0, 180, 255, 0.1)',
-                        border: '1px solid rgba(0, 180, 255, 0.3)',
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                    <button
+                        onClick={() => {
+                            navigator.clipboard.writeText(window.location.href);
+                            alert('Link copied!');
+                        }}
+                        className="btn-primary cyber-btn"
+                        style={{
+                            padding: '0.75rem 1.5rem',
+                            background: 'rgba(0, 180, 255, 0.1)',
+                            border: '1px solid rgba(0, 180, 255, 0.3)',
+                            borderRadius: '8px',
+                            color: 'var(--accent-cyan)',
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                            fontSize: '0.9rem',
+                            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                            position: 'relative',
+                            overflow: 'hidden',
+                        }}
+                        onMouseEnter={e => {
+                            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.2)';
+                            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.5)';
+                            e.currentTarget.style.boxShadow = '0 0 16px rgba(0, 180, 255, 0.3), inset 0 0 8px rgba(0, 180, 255, 0.1)';
+                            e.currentTarget.style.transform = 'translateY(-2px) scale(1.02)';
+                        }}
+                        onMouseLeave={e => {
+                            e.currentTarget.style.background = 'rgba(0, 180, 255, 0.1)';
+                            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
+                            e.currentTarget.style.boxShadow = 'none';
+                            e.currentTarget.style.transform = 'none';
+                        }}
+                    >
+                        <Share2 size={15} /> Copy Link
+                    </button>
+                    {/* QR Code for easy mobile sharing */}
+                    <div style={{
+                        background: '#fff',
+                        padding: '8px',
                         borderRadius: '8px',
-                        color: 'var(--accent-cyan)',
-                        cursor: 'pointer',
-                        fontWeight: 500,
-                        fontSize: '0.9rem'
-                    }}
-                >
-                    <Share2 size={15} /> Copy Link
-                </button>
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                    }}>
+                        <img
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(window.location.href)}`}
+                            alt="QR Code"
+                            width={80}
+                            height={80}
+                            style={{ display: 'block' }}
+                        />
+                    </div>
+                </div>
             </div>
         </div>
     );

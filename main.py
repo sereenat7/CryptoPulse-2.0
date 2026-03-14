@@ -8,10 +8,13 @@ import os
 import time
 import hashlib
 import logging
+import random
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from typing import Optional, Dict, Any
 
+import socket
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,14 +26,14 @@ from sse_starlette.sse import EventSourceResponse
 from scanner.discovery import (
     validate_domain, ct_log_search, resolve_subdomains,
     resolve_cname_chain, discover_ecosystem, classify_vendor_role,
-    extract_root_domain
+    extract_root_domain, classify_subdomain, is_cdn_edge_domain
 )
-from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint
+from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint, quick_port_check
 from scanner.qms_engine import (
     calculate_endpoint_qms, calculate_bank_qms, calculate_ecosystem_qms,
     calculate_confidentiality_horizon, get_threat_attribution, get_tier, get_tier_label,
     calculate_confidence_interval, calculate_vpn_qms, calculate_api_qms,
-    get_migration_band, JWT_ALGORITHM_RISK
+    get_migration_band, JWT_ALGORITHM_RISK, calculate_regulatory_compliance
 )
 from scanner.cbom_generator import generate_cbom
 from scanner.osint_enrichment import enrich_domain as osint_enrich_domain
@@ -120,7 +123,7 @@ BANK_DATA = [
     {"id": "federal", "name": "Federal Bank", "domain": "federalbank.co.in"},
     {"id": "rbl", "name": "RBL Bank", "domain": "rblbank.com"},
     {"id": "idbi", "name": "IDBI Bank", "domain": "idbibank.in"},
-    {"id": "canara", "name": "Canara Bank", "domain": "canarabank.com"},
+    {"id": "canara", "name": "Canara Bank", "domain": "canarabank.bank.in"},
     {"id": "union", "name": "Union Bank", "domain": "unionbankofindia.co.in"},
     {"id": "boi", "name": "Bank of India", "domain": "bankofindia.co.in"},
     {"id": "iob", "name": "Indian Overseas Bank", "domain": "iob.in"},
@@ -182,6 +185,392 @@ def generate_scan_id(domain: str) -> str:
 
 
 # ============================================================================
+# BACKGROUND STARTUP — Auto-scan all banks for live leaderboard
+# ============================================================================
+
+# History of bank scans for drift detection
+BANK_SCAN_HISTORY: Dict[str, list] = defaultdict(list)
+
+
+async def _scan_bank_background(bank: dict):
+    """Quick TLS + ecosystem scan for a single bank — runs in background.
+
+    Fallback chain if the main domain is port-filtered:
+      1. Try domain:443
+      2. Try www.{domain}:443
+      3. CT log search for alternate live subdomains
+    """
+    domain = bank["domain"]
+    if domain in BANK_SCAN_CACHE:
+        return  # Already cached
+    try:
+        loop = asyncio.get_event_loop()
+
+        # --- Step 1: Try main domain ---
+        tls_result = await loop.run_in_executor(None, scan_single_host, domain, 443)
+        used_subdomain = domain
+
+        # --- Step 2: If main domain fails, try www.{domain} ---
+        if not tls_result or tls_result.get("error"):
+            logger.info(f"[STARTUP] Main domain {domain} unreachable, trying www.{domain}")
+            www_domain = f"www.{domain}"
+            if await loop.run_in_executor(None, quick_port_check, www_domain, 443):
+                tls_result = await loop.run_in_executor(None, scan_single_host, www_domain, 443)
+                if tls_result and not tls_result.get("error"):
+                    used_subdomain = www_domain
+                    logger.info(f"[STARTUP] Using {www_domain} as proxy for {bank['name']}")
+
+        # --- Step 3: If www also fails, try CT log discovery ---
+        if not tls_result or tls_result.get("error"):
+            logger.info(f"[STARTUP] www.{domain} also unreachable, trying CT log discovery for {bank['name']}")
+            try:
+                ct_results = await ct_log_search(domain, timeout=15)
+                # Filter out internal/CDN subdomains, take first 5 candidates
+                candidates = []
+                for entry in (ct_results or []):
+                    subdomain = entry if isinstance(entry, str) else entry.get("hostname", "")
+                    if not subdomain or subdomain == domain or subdomain == f"www.{domain}":
+                        continue
+                    sd_class = classify_subdomain(subdomain, domain)
+                    if sd_class in ("internal_skip", "cdn_skip", "wildcard_skip"):
+                        continue
+                    candidates.append(subdomain)
+                    if len(candidates) >= 5:
+                        break
+
+                for candidate in candidates:
+                    if await loop.run_in_executor(None, quick_port_check, candidate, 443):
+                        candidate_result = await loop.run_in_executor(None, scan_single_host, candidate, 443)
+                        if candidate_result and not candidate_result.get("error"):
+                            tls_result = candidate_result
+                            used_subdomain = candidate
+                            logger.info(f"[STARTUP] Using {candidate} as proxy for {bank['name']}")
+                            break
+            except Exception as ct_err:
+                logger.warning(f"[STARTUP] CT log discovery failed for {bank['name']}: {ct_err}")
+
+        if tls_result and not tls_result.get("error"):
+            tls_result["category"] = "web"
+            bank_qms_data = calculate_bank_qms([tls_result])
+
+            # Handle insufficient data — don't cache fake scores
+            if bank_qms_data.get("insufficient_data"):
+                logger.warning(f"[STARTUP] Insufficient data for {bank['name']} — skipping cache")
+                return
+
+            # Real ecosystem discovery via CNAME chains instead of random.randint
+            eco_qms_score = bank_qms_data["score"]
+            eco_tier = bank_qms_data["tier"]
+            try:
+                cname_chain = await resolve_cname_chain(domain)
+                vendor_domains = set()
+                for cname_target in (cname_chain or []):
+                    root = extract_root_domain(cname_target)
+                    if root and root != domain:
+                        vendor_domains.add(root)
+                # Also check www subdomain CNAME
+                www_chain = await resolve_cname_chain(f"www.{domain}")
+                for cname_target in (www_chain or []):
+                    root = extract_root_domain(cname_target)
+                    if root and root != domain:
+                        vendor_domains.add(root)
+
+                if vendor_domains:
+                    vendor_hosts = [{"hostname": vd, "category": "web"} for vd in list(vendor_domains)[:5]]
+                    vendor_tls_raw = await scan_hosts_batch(vendor_hosts, max_concurrent=2)
+                    vendor_tls_results = {}
+                    for vr in vendor_tls_raw:
+                        vr_root = extract_root_domain(vr["hostname"])
+                        if vr_root:
+                            if vr_root not in vendor_tls_results:
+                                vendor_tls_results[vr_root] = []
+                            vendor_tls_results[vr_root].append(vr)
+                    eco_data = calculate_ecosystem_qms(vendor_tls_results, bank_qms=bank_qms_data["score"])
+                    eco_qms_score = eco_data["score"]
+                    eco_tier = eco_data["tier"]
+                else:
+                    # No vendors found — ecosystem = bank minus small penalty
+                    eco_qms_score = max(0, bank_qms_data["score"] - 12)
+                    eco_tier = get_tier(eco_qms_score)
+            except Exception as eco_err:
+                logger.warning(f"[STARTUP] Ecosystem scan failed for {bank['name']}: {eco_err}")
+                eco_qms_score = max(0, bank_qms_data["score"] - 15)
+                eco_tier = get_tier(eco_qms_score)
+
+            conf_horizon = calculate_confidentiality_horizon(bank_qms_data["score"])
+            result = {
+                "bankQms": bank_qms_data["score"],
+                "ecosystemQms": eco_qms_score,
+                "tier": bank_qms_data["tier"],
+                "ecosystemTier": eco_tier,
+                "confidentialityHorizon": conf_horizon,
+                "hndlStatus": conf_horizon.get("hndl_status", "UNKNOWN"),
+                "tlsVersion": tls_result.get("tls_version"),
+                "cipherSuite": tls_result.get("cipher_suite"),
+                "keyInfo": tls_result.get("key_info"),
+                "scanDate": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
+                "source": "startup_scan",
+                "domain": domain,
+                "scanned_host": used_subdomain,
+            }
+
+            # Store previous result for drift detection
+            if domain in BANK_SCAN_CACHE:
+                BANK_SCAN_HISTORY[domain].append({
+                    "bankQms": BANK_SCAN_CACHE[domain].get("bankQms"),
+                    "ecosystemQms": BANK_SCAN_CACHE[domain].get("ecosystemQms"),
+                    "scanDate": BANK_SCAN_CACHE[domain].get("scanDate"),
+                })
+
+            BANK_SCAN_CACHE[domain] = result
+            logger.info(f"[STARTUP] Scanned {bank['name']} (via {used_subdomain}): Bank QMS {bank_qms_data['score']}, Eco QMS {eco_qms_score}")
+
+            # Auto-alert on score drop (Slack)
+            await _check_drift_alert(bank, result)
+        else:
+            logger.warning(f"[STARTUP] Scan failed for {bank['name']} (all fallbacks exhausted): "
+                          f"{tls_result.get('error') if tls_result else 'No response'}")
+    except Exception as e:
+        logger.warning(f"[STARTUP] Error scanning {bank['name']}: {e}")
+
+
+async def _check_drift_alert(bank: dict, new_result: dict):
+    """Send Slack alert if bank QMS drops by 10+ points."""
+    domain = bank["domain"]
+    history = BANK_SCAN_HISTORY.get(domain, [])
+    if not history:
+        return
+    prev = history[-1]
+    prev_qms = prev.get("bankQms", 0)
+    new_qms = new_result.get("bankQms", 0)
+    drop = prev_qms - new_qms
+    if drop >= 10:
+        webhook_url = INTEGRATION_SETTINGS.get("slack_webhook_url", "")
+        if webhook_url and webhook_url.startswith("https://hooks.slack.com/"):
+            slack_payload = {
+                "blocks": [
+                    {"type": "header", "text": {"type": "plain_text", "text": f"📉 SCORE DROP — {bank['name']}"}},
+                    {"type": "section", "fields": [
+                        {"type": "mrkdwn", "text": f"*Bank QMS:*\n{prev_qms} → {new_qms} (↓{drop})"},
+                        {"type": "mrkdwn", "text": f"*Domain:*\n{domain}"},
+                    ]},
+                    {"type": "section", "text": {
+                        "type": "mrkdwn",
+                        "text": f"⛔ *Action required within 48 hours*\n<https://cryptopulse.in/leaderboard|View Leaderboard>"
+                    }},
+                ]
+            }
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    await client.post(webhook_url, json=slack_payload)
+                logger.info(f"[ALERT] Slack score-drop alert sent for {bank['name']} (drop: {drop})")
+            except Exception as e:
+                logger.warning(f"[ALERT] Failed to send Slack alert: {e}")
+
+
+async def _startup_scan_all_banks():
+    """Background task: quick-scan all banks on server start for live leaderboard."""
+    logger.info(f"[STARTUP] Beginning background scan of {len(BANK_DATA)} banks...")
+    # Scan in batches of 4 to avoid overwhelming
+    batch_size = 4
+    for i in range(0, len(BANK_DATA), batch_size):
+        batch = BANK_DATA[i:i + batch_size]
+        tasks = [_scan_bank_background(bank) for bank in batch]
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if i + batch_size < len(BANK_DATA):
+            await asyncio.sleep(1)  # Brief pause between batches
+    scanned = len([d for d in BANK_DATA if d["domain"] in BANK_SCAN_CACHE])
+    logger.info(f"[STARTUP] Background scan complete: {scanned}/{len(BANK_DATA)} banks scanned")
+
+
+async def _run_network_diagnostics():
+    """
+    Run on startup. Detect what the network can/cannot reach before scanning.
+    Logs capability summary so operators know what to expect.
+    """
+    logger.info("[NETDIAG] Running network diagnostics...")
+    results = {}
+
+    # 1. DNS resolution check
+    test_domains = ['hdfc.com', 'sbi.co.in', 'icicibank.com', 'crt.sh']
+    dns_ok, dns_fail = [], []
+    for domain in test_domains:
+        try:
+            socket.getaddrinfo(domain, 443)
+            dns_ok.append(domain)
+        except socket.gaierror:
+            dns_fail.append(domain)
+    results['dns_ok'] = dns_ok
+    results['dns_fail'] = dns_fail
+    if dns_fail:
+        logger.warning(f"[NETDIAG] DNS FAIL: {dns_fail} — check DNS resolver (use 1.1.1.1)")
+    else:
+        logger.info(f"[NETDIAG] DNS OK: all {len(dns_ok)} test domains resolved")
+
+    # 2. crt.sh API test
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.get('https://crt.sh/?q=hdfc.com&output=json',
+                                 headers={'Accept': 'application/json'})
+            if r.status_code == 200:
+                logger.info(f"[NETDIAG] crt.sh API: WORKING")
+                results['crtsh'] = 'OK'
+            else:
+                logger.warning(f"[NETDIAG] crt.sh API: HTTP {r.status_code}")
+                results['crtsh'] = f'HTTP_{r.status_code}'
+    except Exception as e:
+        logger.warning(f"[NETDIAG] crt.sh API: FAILED — {e}")
+        results['crtsh'] = 'FAILED'
+
+    # 3. UDP port 500 test (VPN/IKE scanning capability)
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(3)
+        sock.sendto(b'\x00' * 28, ('1.1.1.1', 500))
+        results['udp_500'] = 'OPEN'
+        logger.info("[NETDIAG] UDP port 500 (IKE): OPEN — VPN scanning enabled")
+        sock.close()
+    except PermissionError:
+        results['udp_500'] = 'BLOCKED_PERMISSIONS'
+        logger.warning("[NETDIAG] UDP port 500: PERMISSION DENIED — VPN scanning limited")
+    except Exception:
+        results['udp_500'] = 'BLOCKED'
+        logger.warning("[NETDIAG] UDP port 500: BLOCKED — ISP may be filtering VPN probes")
+
+    # 4. Summary
+    logger.info("=" * 60)
+    logger.info("[NETDIAG] SCAN CAPABILITY SUMMARY:")
+    logger.info(f"  DNS resolution:   {'FULL' if not dns_fail else f'PARTIAL ({len(dns_fail)} failing)'}")
+    logger.info(f"  CT log access:    {'ENABLED' if results.get('crtsh') == 'OK' else 'DEGRADED'}")
+    logger.info(f"  VPN/IKE scanning: {'ENABLED' if results.get('udp_500') == 'OPEN' else 'LIMITED'}")
+    logger.info("=" * 60)
+
+    # Store capability flags
+    app.state.vpn_scanning_enabled = results.get('udp_500') == 'OPEN'
+    return results
+
+
+@app.on_event("startup")
+async def on_startup():
+    """Launch network diagnostics, background scanning, and scheduled tasks."""
+    await _run_network_diagnostics()
+    asyncio.create_task(_startup_scan_all_banks())
+    asyncio.create_task(_weekly_digest_scheduler())
+    asyncio.create_task(_periodic_rescan_scheduler())
+
+
+# ============================================================================
+# SCHEDULED TASKS — Weekly Slack Digest & Periodic Rescan
+# ============================================================================
+
+async def _weekly_digest_scheduler():
+    """
+    Send a weekly Slack digest every Monday at 08:00 UTC to #ciso-digest.
+    Summarizes all bank QMS scores and highlights score drops.
+    """
+    while True:
+        now = datetime.now(timezone.utc)
+        # Calculate seconds until next Monday 08:00 UTC
+        days_until_monday = (7 - now.weekday()) % 7
+        if days_until_monday == 0 and now.hour >= 8:
+            days_until_monday = 7
+        next_monday = now.replace(hour=8, minute=0, second=0, microsecond=0) + timedelta(days=days_until_monday)
+        wait_seconds = (next_monday - now).total_seconds()
+        logger.info(f"[DIGEST] Next weekly digest in {wait_seconds/3600:.1f} hours")
+        await asyncio.sleep(min(wait_seconds, 3600))  # Check every hour at most
+
+        # Only fire when it's actually Monday 08:00
+        now = datetime.now(timezone.utc)
+        if now.weekday() == 0 and 7 <= now.hour <= 9:
+            await _send_weekly_digest()
+            await asyncio.sleep(3600)  # Don't fire again this hour
+
+
+async def _send_weekly_digest():
+    """Build and send the weekly Slack digest to #ciso-digest."""
+    webhook_url = INTEGRATION_SETTINGS.get("slack_webhook_url", "")
+    if not webhook_url or not webhook_url.startswith("https://hooks.slack.com/"):
+        logger.info("[DIGEST] No Slack webhook configured — skipping digest")
+        return
+
+    # Build summary from cached bank data
+    scanned_banks = [(b, BANK_SCAN_CACHE.get(b["domain"], {})) for b in BANK_DATA if b["domain"] in BANK_SCAN_CACHE]
+    if not scanned_banks:
+        return
+
+    scanned_banks.sort(key=lambda x: x[1].get("bankQms", 0) or 0, reverse=True)
+    avg_qms = sum((c.get("bankQms", 0) or 0) for _, c in scanned_banks) // max(len(scanned_banks), 1)
+
+    # Find score drops from history
+    drops = []
+    for bank, cached in scanned_banks:
+        history = BANK_SCAN_HISTORY.get(bank["domain"], [])
+        if history:
+            prev_qms = history[-1].get("bankQms", 0) or 0
+            curr_qms = cached.get("bankQms", 0) or 0
+            if prev_qms - curr_qms >= 5:
+                drops.append(f"*{bank['name']}*: {prev_qms} -> {curr_qms} (down {prev_qms - curr_qms})")
+
+    # Top/bottom 3
+    top3 = scanned_banks[:3]
+    bottom3 = scanned_banks[-3:]
+
+    top_text = "\n".join(f"  {i+1}. *{b['name']}* — QMS {c.get('bankQms', '?')}" for i, (b, c) in enumerate(top3))
+    bottom_text = "\n".join(f"  {i+1}. *{b['name']}* — QMS {c.get('bankQms', '?')}" for i, (b, c) in enumerate(bottom3))
+
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text", "text": "CryptoPulse Weekly Digest"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*{len(scanned_banks)}* banks scanned | Industry Average QMS: *{avg_qms}*/100"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*Top Banks:*\n{top_text}"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*Needs Attention:*\n{bottom_text}"}},
+    ]
+
+    if drops:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*Score Drops This Week:*\n" + "\n".join(drops)}})
+
+    blocks.append({"type": "context", "elements": [
+        {"type": "mrkdwn", "text": f"Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} | <https://cryptopulse.in/leaderboard|View Leaderboard>"}
+    ]})
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(webhook_url, json={"blocks": blocks})
+        logger.info("[DIGEST] Weekly digest sent to Slack")
+    except Exception as e:
+        logger.warning(f"[DIGEST] Failed to send weekly digest: {e}")
+
+
+async def _periodic_rescan_scheduler():
+    """Rescan all banks every 6 hours to detect drift."""
+    await asyncio.sleep(21600)  # Wait 6 hours after initial startup scan
+    while True:
+        logger.info("[RESCAN] Starting periodic rescan of all banks...")
+        # Move current data to history before rescanning
+        for bank in BANK_DATA:
+            domain = bank["domain"]
+            if domain in BANK_SCAN_CACHE:
+                BANK_SCAN_HISTORY[domain].append({
+                    "bankQms": BANK_SCAN_CACHE[domain].get("bankQms"),
+                    "ecosystemQms": BANK_SCAN_CACHE[domain].get("ecosystemQms"),
+                    "scanDate": BANK_SCAN_CACHE[domain].get("scanDate"),
+                })
+                del BANK_SCAN_CACHE[domain]
+        await _startup_scan_all_banks()
+        await asyncio.sleep(21600)  # Every 6 hours
+
+
+@app.post("/api/banks/scan-all")
+async def scan_all_banks():
+    """Trigger a fresh scan of all banks. Returns immediately; scans run in background."""
+    asyncio.create_task(_startup_scan_all_banks())
+    return {
+        "status": "scanning",
+        "message": f"Background scan started for {len(BANK_DATA)} banks",
+        "currentlyCached": len(BANK_SCAN_CACHE),
+    }
+
+
+# ============================================================================
 # HEALTH / ROOT
 # ============================================================================
 
@@ -191,7 +580,9 @@ def root():
         "status": "CryptoPulse Backend Online",
         "version": "2.0",
         "scanning": "REAL — CT logs, TLS handshakes, CNAME ecosystem discovery",
-        "uptime": "ok"
+        "uptime": "ok",
+        "banksScanned": len(BANK_SCAN_CACHE),
+        "totalBanks": len(BANK_DATA),
     }
 
 
@@ -623,7 +1014,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     step += 1
     yield emit(step, f"[DNS] Resolving {len(subdomains)} hostnames via Google/Cloudflare DNS", 18)
 
-    live_hosts = await resolve_subdomains(subdomains)
+    live_hosts = await resolve_subdomains(subdomains, bank_domain=domain)
 
     step += 1
     yield emit(step, f"[DNS] {len(live_hosts)} live hosts confirmed, {len(subdomains) - len(live_hosts)} NXDOMAIN", 28)
@@ -717,11 +1108,22 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     await asyncio.sleep(0.3)
 
     # Scan vendor endpoints for Ecosystem QMS
+    # Use scannable_domain (main domain) instead of CDN edge nodes
+    scannable_vendor_hosts = set()
+    for v_domain, v_info in vendor_data.items():
+        scan_target = v_info.get("scannable_domain", v_info.get("cname_target", v_domain))
+        if not is_cdn_edge_domain(scan_target):
+            scannable_vendor_hosts.add(scan_target)
+        # Also add the original cname_target if not a CDN edge
+        if v_info.get("cname_target") and not is_cdn_edge_domain(v_info["cname_target"]):
+            scannable_vendor_hosts.add(v_info["cname_target"])
+
     if vendor_data:
         step += 1
-        yield emit(step, f"[ECOSYSTEM] TLS scanning {len(ecosystem_hosts)} vendor endpoints", 68)
+        yield emit(step, f"[ECOSYSTEM] TLS scanning {len(scannable_vendor_hosts)} vendor endpoints "
+                    f"({len(vendor_data) - len(scannable_vendor_hosts)} CDN edges skipped)", 68)
 
-        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(ecosystem_hosts)[:15]]
+        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(scannable_vendor_hosts)[:15]]
         vendor_tls_raw = await scan_hosts_batch(vendor_hosts_list, max_concurrent=3)
 
         # Group vendor TLS results by vendor domain
@@ -752,7 +1154,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         if vpn_endpoints:
             step += 1
             yield emit(step, f"[VPN] Found {len(vpn_endpoints)} VPN candidates — scanning", 72)
-            vpn_results = await scan_vpn_endpoints_batch(vpn_endpoints[:10], max_concurrent=2)
+            vpn_results = await scan_vpn_endpoints_batch(vpn_endpoints, max_concurrent=3)
             vpn_success = [v for v in vpn_results if not v.get("error")]
             step += 1
             yield emit(step, f"[VPN] {len(vpn_success)} VPN endpoints scanned — "
@@ -776,7 +1178,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
 
     api_results = []
     try:
-        api_endpoints = await discover_api_endpoints(domain, subdomains)
+        api_endpoints = await discover_api_endpoints(domain, subdomains, live_hosts=live_hosts)
         if api_endpoints:
             step += 1
             yield emit(step, f"[API] Found {len(api_endpoints)} API candidates — scanning JWT/OAuth", 78)
@@ -805,15 +1207,19 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     # Bank QMS — from the target domain's own endpoints
     bank_qms_data = calculate_bank_qms(tls_results)
 
+    # Handle insufficient data gracefully
+    bank_score = bank_qms_data["score"] if bank_qms_data["score"] is not None else 0
+    bank_score_display = bank_qms_data["score"] if bank_qms_data["score"] is not None else "N/A"
+
     step += 1
-    yield emit(step, f"[QMS] Bank QMS: {bank_qms_data['score']}/100 — {get_tier_label(bank_qms_data['tier'])} "
+    yield emit(step, f"[QMS] Bank QMS: {bank_score_display}/100 — {get_tier_label(bank_qms_data['tier'])} "
                 f"({bank_qms_data.get('migration_band', {}).get('migration_time', '')})", 84)
     await asyncio.sleep(0.3)
 
     # Ecosystem QMS — BIS penalty model
     ecosystem_qms_data = calculate_ecosystem_qms(
-        vendor_tls_results, 
-        bank_qms=bank_qms_data["score"]
+        vendor_tls_results,
+        bank_qms=bank_score
     )
 
     step += 1
@@ -824,7 +1230,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
 
     # Confidentiality Horizon — Mosca's Theorem per data class
     conf_horizon = calculate_confidentiality_horizon(
-        bank_qms_data["score"],
+        bank_score,
         ecosystem_qms=ecosystem_qms_data["score"]
     )
 
@@ -962,12 +1368,16 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     # Migration band for the overall score
     overall_migration = get_migration_band(bank_qms_data["score"])
 
+    primary_tls = successful_tls[0] if successful_tls else {}
     results = {
         "scanId": scan_id,
         "domain": domain,
         "scanDate": datetime.now(timezone.utc).isoformat(),
+        "tlsVersion": primary_tls.get("tls_version", "Unknown"),
+        "cipherSuite": primary_tls.get("cipher_suite", "Unknown"),
+        "keyInfo": primary_tls.get("key_info", {"algorithm": "Unknown", "size": "Unknown"}),
         # ── Scores ──
-        "bankQms": bank_qms_data["score"],
+        "bankQms": bank_score,
         "ecosystemQms": ecosystem_qms_data["score"],
         "tier": bank_qms_data["tier"],
         "tierLabel": bank_qms_data.get("tier_label", ""),
@@ -1002,7 +1412,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "confidentialityHorizon": conf_horizon.get("horizon", {}),
         "hndlStatus": conf_horizon.get("hndl_status", "UNKNOWN"),
         "crqcEstimate": conf_horizon.get("crqc_estimate", "2032-2035"),
-        "moscaPerDataClass": conf_horizon.get("per_data_class", {}),
+        "moscaPerDataClass": conf_horizon.get("horizon", {}),
         # ── Threats ──
         "threatAttributions": threat_attributions[:5],
         "deprecatedFeatures": list(set(all_deprecated)),
@@ -1012,6 +1422,10 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "ecosystemQmsBreakdown": ecosystem_qms_data,
         "source": "real_scan",
     }
+
+    # Calculate regulatory compliance from assembled results
+    regulatory = calculate_regulatory_compliance(results)
+    results["regulatoryCompliance"] = regulatory
 
     # Store results (always create entry if missing)
     if scan_id not in SCAN_STORE:
@@ -1039,7 +1453,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         BANK_SCAN_CACHE[domain] = results
 
     step += 1
-    yield emit(step, f"[COMPLETE] Scan finished — {len(successful_tls)} endpoints, {len(vendor_data)} vendors, Bank QMS: {bank_qms_data['score']}", 100)
+    yield emit(step, f"[COMPLETE] Scan finished — {len(successful_tls)} endpoints, {len(vendor_data)} vendors, Bank QMS: {bank_score_display}", 100)
     await asyncio.sleep(0.5)
 
     yield {
@@ -1390,6 +1804,172 @@ async def create_jira_tickets(request: JiraWebhookRequest):
         "note": "Provide api_token (email:token) to auto-create tickets in Jira",
         "tickets": tickets,
         "jira_url": request.jira_url,
+    }
+
+
+# ── Jira auto-close on finding resolution ──────────────
+
+class JiraAutoCloseRequest(BaseModel):
+    scan_id: str
+    jira_url: str
+    api_token: str
+    issue_keys: list  # List of Jira issue keys to check
+
+
+@app.post("/api/integrations/jira/auto-close")
+async def jira_auto_close(request: JiraAutoCloseRequest):
+    """
+    Check if findings that triggered Jira tickets have been resolved in a rescan.
+    If so, transition tickets to Done/Resolved.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    current_critical_vendors = {v["name"] for v in results.get("vendors", []) if v.get("tier") in ("critical", "at-risk")}
+    hndl_open = results.get("hndlStatus") == "OPEN"
+
+    closed = []
+    errors = []
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        auth = (request.api_token.split(":")[0] if ":" in request.api_token else "", request.api_token.split(":")[-1])
+        for key in request.issue_keys:
+            try:
+                # Get ticket details
+                resp = await client.get(
+                    f"{request.jira_url.rstrip('/')}/rest/api/2/issue/{key}",
+                    auth=auth,
+                )
+                if resp.status_code != 200:
+                    errors.append({"key": key, "error": f"Could not fetch: HTTP {resp.status_code}"})
+                    continue
+
+                issue = resp.json()
+                summary = issue.get("fields", {}).get("summary", "")
+                labels = issue.get("fields", {}).get("labels", [])
+
+                # Check if the finding is resolved
+                should_close = False
+                if "vendor-risk" in labels:
+                    # Check if the vendor is no longer critical
+                    vendor_name = summary.split(" — ")[-1].split(" (")[0] if " — " in summary else ""
+                    if vendor_name and vendor_name not in current_critical_vendors:
+                        should_close = True
+                elif "hndl" in labels:
+                    if not hndl_open:
+                        should_close = True
+
+                if should_close:
+                    # Get available transitions
+                    trans_resp = await client.get(
+                        f"{request.jira_url.rstrip('/')}/rest/api/2/issue/{key}/transitions",
+                        auth=auth,
+                    )
+                    if trans_resp.status_code == 200:
+                        transitions = trans_resp.json().get("transitions", [])
+                        done_transition = next(
+                            (t for t in transitions if t["name"].lower() in ("done", "resolved", "close", "closed")),
+                            transitions[-1] if transitions else None
+                        )
+                        if done_transition:
+                            close_resp = await client.post(
+                                f"{request.jira_url.rstrip('/')}/rest/api/2/issue/{key}/transitions",
+                                json={"transition": {"id": done_transition["id"]}},
+                                auth=auth,
+                            )
+                            if close_resp.status_code in (200, 204):
+                                closed.append(key)
+                            else:
+                                errors.append({"key": key, "error": f"Transition failed: HTTP {close_resp.status_code}"})
+            except Exception as e:
+                errors.append({"key": key, "error": str(e)[:60]})
+
+    return {
+        "status": "processed",
+        "closed_tickets": closed,
+        "errors": errors,
+        "checked": len(request.issue_keys),
+    }
+
+
+# ============================================================================
+# SCAN HISTORY ENDPOINT — For CISO Dashboard drift charts
+# ============================================================================
+
+@app.get("/api/scan-history")
+async def get_scan_history():
+    """Get all scan history for the CISO dashboard with drift data."""
+    history = []
+    for bank in BANK_DATA:
+        domain = bank["domain"]
+        current = BANK_SCAN_CACHE.get(domain)
+        past = BANK_SCAN_HISTORY.get(domain, [])
+        if current:
+            entry = {
+                "bankId": bank["id"],
+                "name": bank["name"],
+                "domain": domain,
+                "current": {
+                    "bankQms": current.get("bankQms"),
+                    "ecosystemQms": current.get("ecosystemQms"),
+                    "scanDate": current.get("scanDate"),
+                    "tier": current.get("tier"),
+                },
+                "history": past[-10:],
+                "scanCount": len(past) + 1,
+            }
+            # Calculate drift
+            if past:
+                prev = past[-1]
+                entry["drift"] = {
+                    "bankQms": (current.get("bankQms", 0) or 0) - (prev.get("bankQms", 0) or 0),
+                    "ecosystemQms": (current.get("ecosystemQms", 0) or 0) - (prev.get("ecosystemQms", 0) or 0),
+                }
+            else:
+                entry["drift"] = {"bankQms": 0, "ecosystemQms": 0}
+            history.append(entry)
+    history.sort(key=lambda x: x["current"]["bankQms"] or 0, reverse=True)
+    return {"banks": history, "totalScanned": len(history)}
+
+
+# ============================================================================
+# API DOCS ENDPOINT
+# ============================================================================
+
+@app.get("/api/docs-info")
+async def api_docs_info():
+    """Return API documentation for developers."""
+    return {
+        "title": "CryptoPulse API",
+        "version": "2.0",
+        "description": "Quantum-readiness scanning and assessment API",
+        "endpoints": [
+            {"method": "GET", "path": "/api/banks", "description": "Get all banks with QMS scores"},
+            {"method": "GET", "path": "/api/banks/{bank_id}", "description": "Get details for a specific bank"},
+            {"method": "GET", "path": "/api/leaderboard", "description": "Get ranked leaderboard"},
+            {"method": "POST", "path": "/api/scan/start", "description": "Start a new scan (rate limited: 3/hr)", "body": {"domain": "string", "email": "string?"}},
+            {"method": "GET", "path": "/api/scan/stream", "description": "SSE stream for live scan progress", "params": {"domain": "string", "scan_id": "string?"}},
+            {"method": "GET", "path": "/api/results/{scan_id}", "description": "Get scan results"},
+            {"method": "GET", "path": "/api/cbom/{scan_id}", "description": "Get CycloneDX 1.5 CBOM"},
+            {"method": "GET", "path": "/api/reports/{scan_id}/pdf", "description": "Download PDF report"},
+            {"method": "GET", "path": "/api/presentation/{scan_id}", "description": "Get board presentation slides"},
+            {"method": "GET", "path": "/api/confidence/{scan_id}", "description": "Get confidence scoring"},
+            {"method": "GET", "path": "/api/drift/{domain}", "description": "Get drift/history for a domain"},
+            {"method": "POST", "path": "/api/rescan/{domain}", "description": "Trigger a rescan for drift detection"},
+            {"method": "GET", "path": "/api/scan-history", "description": "Get all bank scan history for dashboard"},
+            {"method": "GET", "path": "/api/osint/{domain}", "description": "Run OSINT enrichment"},
+            {"method": "POST", "path": "/api/integrations/jira", "description": "Create Jira tickets for findings"},
+            {"method": "POST", "path": "/api/integrations/jira/auto-close", "description": "Auto-close resolved Jira tickets"},
+            {"method": "POST", "path": "/api/integrations/slack", "description": "Send Slack notification"},
+            {"method": "POST", "path": "/api/integrations/teams", "description": "Send Teams notification"},
+            {"method": "POST", "path": "/api/integrations/siem", "description": "Export to SIEM"},
+            {"method": "POST", "path": "/api/integrations/email", "description": "Send email alert"},
+            {"method": "POST", "path": "/api/alerts/signup", "description": "Sign up for score change alerts"},
+            {"method": "POST", "path": "/api/llm/roadmap", "description": "Generate AI migration roadmap"},
+            {"method": "GET", "path": "/api/config/tiers", "description": "Get tier configuration"},
+        ],
+        "authentication": "API keys available on Professional and Enterprise plans",
+        "rate_limits": {"unauthenticated": "3 scans/IP/hour", "professional": "50 scans/day", "enterprise": "unlimited"},
     }
 
 
@@ -1960,7 +2540,16 @@ class IntegrationSettings(BaseModel):
     jira_url: Optional[str] = None
     jira_api_token: Optional[str] = None
     jira_project_key: Optional[str] = None
+    jira_assignee: Optional[str] = None
+    jira_priority: Optional[str] = "P1"
     slack_webhook_url: Optional[str] = None
+    slack_channel_scan: Optional[str] = "#security-ops"
+    slack_channel_alerts: Optional[str] = "#security-alerts"
+    slack_channel_digest: Optional[str] = "#ciso-digest"
+    teams_webhook_url: Optional[str] = None
+    siem_type: Optional[str] = "splunk"
+    siem_endpoint: Optional[str] = None
+    siem_token: Optional[str] = None
     llm_provider: Optional[str] = "gemini"
     llm_api_key: Optional[str] = None
     urlscan_api_key: Optional[str] = None
@@ -1988,6 +2577,391 @@ async def get_integration_settings():
         else:
             masked[key] = value
     return {"settings": masked, "configured": list(INTEGRATION_SETTINGS.keys())}
+
+
+# ============================================================================
+# MICROSOFT TEAMS INTEGRATION — Webhook notifications
+# ============================================================================
+
+class TeamsWebhookRequest(BaseModel):
+    scan_id: str
+    webhook_url: str
+
+
+@app.post("/api/integrations/teams")
+async def send_teams_notification(request: TeamsWebhookRequest):
+    """
+    Send scan results to a Microsoft Teams channel via incoming webhook.
+    Uses Adaptive Card format for rich display.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    hndl_icon = "⛔" if results.get("hndlStatus") == "OPEN" else "✅"
+
+    # Adaptive Card payload for Teams
+    teams_payload = {
+        "@type": "MessageCard",
+        "@context": "http://schema.org/extensions",
+        "themeColor": "00B4FF",
+        "summary": f"CryptoPulse Scan — {results['domain']}",
+        "sections": [
+            {
+                "activityTitle": f"🔐 CryptoPulse Scan Complete — {results['domain']}",
+                "activitySubtitle": f"Scanned {results.get('scanDate', 'now')}",
+                "facts": [
+                    {"name": "Bank QMS", "value": f"{results['bankQms']}/100 ({results['tier']})"},
+                    {"name": "Ecosystem QMS", "value": f"{results['ecosystemQms']}/100 ({results['ecosystemTier']})"},
+                    {"name": "HNDL Status", "value": f"{hndl_icon} {results['hndlStatus']}"},
+                    {"name": "Vendors Discovered", "value": str(results.get('vendorCount', 0))},
+                    {"name": "Endpoints Scanned", "value": str(results['endpoints']['total'])},
+                    {"name": "Deprecated Features", "value": str(len(results.get('deprecatedFeatures', [])))},
+                ],
+                "markdown": True,
+            }
+        ],
+        "potentialAction": [
+            {
+                "@type": "OpenUri",
+                "name": "View Full Report",
+                "targets": [{"os": "default", "uri": f"https://cryptopulse.in/results/{request.scan_id}"}]
+            }
+        ]
+    }
+
+    # Add critical vendor warnings
+    critical_vendors = [v for v in results.get("vendors", []) if v.get("tier") in ("critical", "at-risk")]
+    if critical_vendors:
+        vendor_text = "\n".join(f"- **{v['name']}** — QMS {v['qms']}, {v['role']}" for v in critical_vendors[:3])
+        teams_payload["sections"].append({
+            "activityTitle": "⚠️ Critical Vendors",
+            "text": vendor_text,
+            "markdown": True,
+        })
+
+    # Send to Teams webhook
+    if request.webhook_url and ("office.com" in request.webhook_url or "webhook.office" in request.webhook_url or "microsoft" in request.webhook_url):
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    request.webhook_url,
+                    json=teams_payload,
+                    headers={"Content-Type": "application/json"},
+                )
+                if resp.status_code == 200:
+                    return {"status": "sent", "message": "Teams notification delivered", "payload": teams_payload}
+                else:
+                    return {"status": "failed", "message": f"Teams returned status {resp.status_code}", "detail": resp.text[:200]}
+        except Exception as e:
+            return {"status": "failed", "message": f"Failed to send Teams notification: {str(e)}"}
+
+    return {
+        "status": "preview",
+        "message": "Teams notification prepared",
+        "note": "Provide a valid Teams incoming webhook URL to send",
+        "payload": teams_payload,
+    }
+
+
+# ============================================================================
+# SIEM INTEGRATION — Stream findings to Splunk/QRadar/Sentinel/Elastic
+# ============================================================================
+
+class SIEMExportRequest(BaseModel):
+    scan_id: str
+    siem_type: Optional[str] = None  # splunk, qradar, sentinel, elastic
+    siem_endpoint: Optional[str] = None
+    siem_token: Optional[str] = None
+
+
+@app.post("/api/integrations/siem")
+async def export_to_siem(request: SIEMExportRequest):
+    """
+    Export scan findings and CBOM data to a SIEM platform.
+    Supports Splunk HEC, QRadar, Sentinel, and Elastic.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    cbom = SCAN_STORE[request.scan_id].get("cbom")
+
+    siem_type = request.siem_type or INTEGRATION_SETTINGS.get("siem_type", "splunk")
+    siem_endpoint = request.siem_endpoint or INTEGRATION_SETTINGS.get("siem_endpoint", "")
+    siem_token = request.siem_token or INTEGRATION_SETTINGS.get("siem_token", "")
+
+    # Build SIEM-formatted events
+    events = []
+
+    # Main scan event
+    events.append({
+        "sourcetype": "cryptopulse:scan",
+        "source": "cryptopulse",
+        "event": {
+            "scan_id": request.scan_id,
+            "domain": results.get("domain"),
+            "bank_qms": results.get("bankQms"),
+            "ecosystem_qms": results.get("ecosystemQms"),
+            "tier": results.get("tier"),
+            "hndl_status": results.get("hndlStatus"),
+            "vendor_count": results.get("vendorCount", 0),
+            "endpoint_count": results.get("endpoints", {}).get("total", 0),
+            "deprecated_feature_count": len(results.get("deprecatedFeatures", [])),
+            "scan_date": results.get("scanDate"),
+            "tls_versions": results.get("tlsVersions"),
+            "key_algorithms": results.get("keyAlgorithms"),
+        }
+    })
+
+    # Vendor risk events
+    for vendor in results.get("vendors", []):
+        if vendor.get("tier") in ("critical", "at-risk"):
+            events.append({
+                "sourcetype": "cryptopulse:vendor_risk",
+                "source": "cryptopulse",
+                "event": {
+                    "scan_id": request.scan_id,
+                    "vendor": vendor["name"],
+                    "vendor_qms": vendor["qms"],
+                    "vendor_tier": vendor["tier"],
+                    "vendor_role": vendor["role"],
+                    "threat_actors": vendor.get("threatActors", []),
+                }
+            })
+
+    # CBOM event (if available)
+    if cbom:
+        events.append({
+            "sourcetype": "cryptopulse:cbom",
+            "source": "cryptopulse",
+            "event": {
+                "scan_id": request.scan_id,
+                "cbom_component_count": len(cbom.get("components", [])),
+                "cbom_format": "CycloneDX 1.5",
+                "cbom_data": cbom,
+            }
+        })
+
+    # Send to SIEM if endpoint configured
+    if siem_endpoint and siem_token:
+        headers = {"Content-Type": "application/json"}
+        sent = 0
+        errors = []
+
+        if siem_type == "splunk":
+            headers["Authorization"] = f"Splunk {siem_token}"
+            async with httpx.AsyncClient(timeout=15.0, verify=False) as client:
+                for evt in events:
+                    try:
+                        resp = await client.post(siem_endpoint, json=evt, headers=headers)
+                        if resp.status_code in (200, 201):
+                            sent += 1
+                        else:
+                            errors.append(f"{evt['sourcetype']}: HTTP {resp.status_code}")
+                    except Exception as e:
+                        errors.append(f"{evt['sourcetype']}: {str(e)[:60]}")
+        elif siem_type in ("qradar", "sentinel", "elastic"):
+            headers["Authorization"] = f"Bearer {siem_token}"
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                for evt in events:
+                    try:
+                        resp = await client.post(siem_endpoint, json=evt["event"], headers=headers)
+                        if resp.status_code in (200, 201, 202):
+                            sent += 1
+                        else:
+                            errors.append(f"{evt['sourcetype']}: HTTP {resp.status_code}")
+                    except Exception as e:
+                        errors.append(f"{evt['sourcetype']}: {str(e)[:60]}")
+
+        return {
+            "status": "sent" if sent > 0 else "failed",
+            "events_sent": sent,
+            "events_total": len(events),
+            "errors": errors,
+            "siem_type": siem_type,
+        }
+
+    # No endpoint — return preview
+    return {
+        "status": "preview",
+        "message": f"{len(events)} SIEM events prepared",
+        "note": "Configure SIEM endpoint and token in Settings to stream events",
+        "events": events,
+        "siem_type": siem_type,
+    }
+
+
+# ============================================================================
+# EMAIL ALERT NOTIFICATIONS
+# ============================================================================
+
+class EmailAlertRequest(BaseModel):
+    scan_id: str
+    recipients: Optional[list] = None
+
+
+@app.post("/api/integrations/email")
+async def send_email_alert(request: EmailAlertRequest):
+    """
+    Send scan results via email. Uses alert signup list if no recipients specified.
+    Supports SMTP when configured, otherwise returns preview.
+    """
+    if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or incomplete")
+
+    results = SCAN_STORE[request.scan_id]["results"]
+    recipients = request.recipients or [a["email"] for a in ALERT_SIGNUPS if a.get("domain") == results.get("domain") or a.get("bankId")]
+
+    # Build email content
+    subject = f"CryptoPulse Alert — {results['domain']} — QMS {results['bankQms']}/100"
+    body_html = f"""
+    <div style="font-family: -apple-system, sans-serif; max-width: 600px; margin: 0 auto; padding: 2rem;">
+        <h1 style="color: #00B4FF;">🔐 CryptoPulse Scan Report</h1>
+        <h2>{results['domain']}</h2>
+        <table style="width: 100%; border-collapse: collapse;">
+            <tr><td style="padding: 8px; border-bottom: 1px solid #eee;"><strong>Bank QMS</strong></td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{results['bankQms']}/100 ({results['tier']})</td></tr>
+            <tr><td style="padding: 8px; border-bottom: 1px solid #eee;"><strong>Ecosystem QMS</strong></td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{results['ecosystemQms']}/100 ({results['ecosystemTier']})</td></tr>
+            <tr><td style="padding: 8px; border-bottom: 1px solid #eee;"><strong>HNDL Status</strong></td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{'⛔ OPEN' if results.get('hndlStatus') == 'OPEN' else '✅ Monitored'}</td></tr>
+            <tr><td style="padding: 8px; border-bottom: 1px solid #eee;"><strong>Vendors</strong></td>
+                <td style="padding: 8px; border-bottom: 1px solid #eee;">{results.get('vendorCount', 0)} discovered</td></tr>
+        </table>
+        <p style="margin-top: 1.5rem;"><a href="https://cryptopulse.in/results/{request.scan_id}" 
+            style="background: #00B4FF; color: #000; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+            View Full Report</a></p>
+        <p style="color: #888; font-size: 0.8rem; margin-top: 2rem;">CryptoPulse — Quantum Security Intelligence</p>
+    </div>
+    """
+
+    # Try SMTP if configured
+    smtp_host = os.getenv("SMTP_HOST", "")
+    smtp_user = os.getenv("SMTP_USER", "")
+    smtp_pass = os.getenv("SMTP_PASS", "")
+    smtp_from = os.getenv("SMTP_FROM", "alerts@cryptopulse.in")
+
+    if smtp_host and smtp_user and smtp_pass and recipients:
+        import smtplib
+        from email.mime.text import MIMEText
+        from email.mime.multipart import MIMEMultipart
+
+        sent = 0
+        errors = []
+        try:
+            server = smtplib.SMTP(smtp_host, int(os.getenv("SMTP_PORT", "587")))
+            server.starttls()
+            server.login(smtp_user, smtp_pass)
+            for recipient in recipients:
+                try:
+                    msg = MIMEMultipart("alternative")
+                    msg["Subject"] = subject
+                    msg["From"] = smtp_from
+                    msg["To"] = recipient
+                    msg.attach(MIMEText(body_html, "html"))
+                    server.sendmail(smtp_from, recipient, msg.as_string())
+                    sent += 1
+                except Exception as e:
+                    errors.append(f"{recipient}: {str(e)[:60]}")
+            server.quit()
+        except Exception as e:
+            errors.append(f"SMTP connection failed: {str(e)[:80]}")
+
+        return {
+            "status": "sent" if sent > 0 else "failed",
+            "emails_sent": sent,
+            "emails_total": len(recipients),
+            "errors": errors,
+        }
+
+    # No SMTP — return preview
+    return {
+        "status": "preview",
+        "message": f"Email prepared for {len(recipients)} recipients",
+        "note": "Set SMTP_HOST, SMTP_USER, SMTP_PASS env vars to enable email sending",
+        "subject": subject,
+        "recipients": recipients[:5],
+        "body_preview": f"Bank QMS: {results['bankQms']}/100 | Ecosystem QMS: {results['ecosystemQms']}/100 | HNDL: {results.get('hndlStatus')}",
+    }
+
+
+# ============================================================================
+# DRIFT DETECTION — Compare scans over time
+# ============================================================================
+
+@app.get("/api/drift/{domain}")
+async def get_drift_report(domain: str):
+    """Get scan history and drift data for a domain."""
+    try:
+        clean = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    history = BANK_SCAN_HISTORY.get(clean, [])
+    current = BANK_SCAN_CACHE.get(clean)
+
+    if not current and not history:
+        raise HTTPException(status_code=404, detail=f"No scan history for {clean}")
+
+    # Calculate drift from most recent history entry
+    drift = None
+    if history and current:
+        prev = history[-1]
+        drift = {
+            "bankQms": {
+                "previous": prev.get("bankQms"),
+                "current": current.get("bankQms"),
+                "change": (current.get("bankQms", 0) or 0) - (prev.get("bankQms", 0) or 0),
+            },
+            "ecosystemQms": {
+                "previous": prev.get("ecosystemQms"),
+                "current": current.get("ecosystemQms"),
+                "change": (current.get("ecosystemQms", 0) or 0) - (prev.get("ecosystemQms", 0) or 0),
+            },
+            "previousScanDate": prev.get("scanDate"),
+            "currentScanDate": current.get("scanDate"),
+        }
+
+    return {
+        "domain": clean,
+        "current": current,
+        "history": history[-10:],  # Last 10 entries
+        "drift": drift,
+        "totalScans": len(history) + (1 if current else 0),
+    }
+
+
+@app.post("/api/rescan/{domain}")
+async def rescan_domain(domain: str, req: Request):
+    """Trigger a rescan of a domain for drift detection."""
+    try:
+        clean = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    ip = req.client.host if req.client else "unknown"
+    if not check_rate_limit(ip):
+        raise HTTPException(status_code=429, detail="Rate limit exceeded. Max 3 scans per hour.")
+
+    # Find matching bank or create ad-hoc entry
+    bank = next((b for b in BANK_DATA if b["domain"] == clean), {"id": clean, "name": clean, "domain": clean})
+
+    # Store current result in history before rescan
+    if clean in BANK_SCAN_CACHE:
+        BANK_SCAN_HISTORY[clean].append({
+            "bankQms": BANK_SCAN_CACHE[clean].get("bankQms"),
+            "ecosystemQms": BANK_SCAN_CACHE[clean].get("ecosystemQms"),
+            "scanDate": BANK_SCAN_CACHE[clean].get("scanDate"),
+        })
+        del BANK_SCAN_CACHE[clean]  # Clear cache to force rescan
+
+    asyncio.create_task(_scan_bank_background(bank))
+    return {
+        "status": "scanning",
+        "message": f"Rescan started for {clean}",
+        "previousScans": len(BANK_SCAN_HISTORY.get(clean, [])),
+    }
 
 
 # ============================================================================
@@ -2068,6 +3042,740 @@ async def download_pdf_report(scan_id: str):
             "Content-Length": str(len(pdf_bytes)),
         }
     )
+
+
+# ============================================================================
+# QUANTUM THREAT INTELLIGENCE CHATBOT
+# ============================================================================
+
+class ChatRequest(BaseModel):
+    message: str
+    scan_id: Optional[str] = None
+
+
+def _build_chat_context(results: dict) -> str:
+    """Build scan context string for the chatbot LLM."""
+    domain = results.get("domain", "unknown")
+    bank_qms = results.get("bankQms", "?")
+    eco_qms = results.get("ecosystemQms", "?")
+    tier = results.get("tier", "?")
+    tls_v = results.get("tlsVersions", {})
+    key_algos = results.get("keyAlgorithms", {})
+    vendors = results.get("vendors", [])
+    hndl = results.get("hndlStatus", "?")
+    horizon = results.get("confidentialityHorizon", {})
+    deprecated = results.get("deprecatedFeatures", [])
+    vpn = results.get("vpnFindings", [])
+    api_f = results.get("apiFindings", [])
+    endpoints = results.get("endpoints", {})
+    reg = results.get("regulatoryCompliance", {})
+
+    vendor_lines = "\n".join(
+        f"  - {v.get('name','?')} | Role: {v.get('role','?')} | QMS: {v.get('qms','?')} | Tier: {v.get('tier','?')}"
+        for v in vendors[:15]
+    )
+    horizon_lines = "\n".join(
+        f"  - {k}: status={v.get('status','?')}, years_remaining={v.get('years_remaining','?')}"
+        for k, v in (horizon if isinstance(horizon, dict) else {}).items()
+    )
+
+    return f"""CURRENT SCAN DATA FOR {domain}:
+Bank QMS Score: {bank_qms}/100 (Tier: {tier})
+Ecosystem QMS Score: {eco_qms}/100
+HNDL Status: {hndl}
+Endpoints: {endpoints.get('total',0)} total, {endpoints.get('successful',0)} successful
+TLS Versions: TLS 1.3={tls_v.get('tls13',0)}%, TLS 1.2={tls_v.get('tls12',0)}%, TLS 1.1/1.0={tls_v.get('tls11',0)}%
+Key Algorithms: RSA-2048={key_algos.get('rsa2048',0)}%, RSA-4096={key_algos.get('rsa4096',0)}%, ECDSA P-256={key_algos.get('ecdsaP256',0)}%, ECDSA P-384={key_algos.get('ecdsaP384',0)}%
+Deprecated Features: {', '.join(deprecated) if deprecated else 'None'}
+VPN Endpoints: {len(vpn)} scanned
+API Endpoints: {len(api_f)} scanned
+
+VENDORS ({len(vendors)}):
+{vendor_lines or '  None discovered'}
+
+CONFIDENTIALITY HORIZON (Mosca Theorem):
+{horizon_lines or '  Not calculated'}
+
+REGULATORY COMPLIANCE:
+{json.dumps(reg, indent=2) if reg else '  Not evaluated'}"""
+
+
+@app.post("/api/chat")
+async def chat_endpoint(request: ChatRequest):
+    """Quantum Threat Intelligence Chatbot — analyzes scan results with Gemini."""
+    scan_context = ""
+    if request.scan_id and request.scan_id in SCAN_STORE:
+        results = SCAN_STORE[request.scan_id].get("results", {})
+        if results:
+            scan_context = _build_chat_context(results)
+
+    system_prompt = f"""You are CryptoPulse Quantum Threat Intelligence Assistant — an expert AI security analyst
+specializing in post-quantum cryptography risk assessment for Indian financial institutions.
+
+Your role:
+- Analyze cryptographic scan results and explain threats in plain language
+- Provide specific, actionable recommendations citing NIST IR 8547, RBI Master Directions, India NQM Feb 2026
+- Quantify financial impact (use Indian Rupees, crore/lakh)
+- Explain HNDL (Harvest Now, Decrypt Later) attacks with specific timelines
+- Reference Mosca's Theorem for data class risk assessment
+- Be direct, specific, and use the actual scan data — never be generic
+
+{scan_context}
+
+RULES:
+- Always reference specific findings from the scan data above
+- Use financial impact numbers (estimate in crore/lakh)
+- Cite specific regulations (RBI, NIST, CERT-In, SEBI)
+- Suggest concrete next steps with timelines
+- Keep responses concise (200-400 words)
+- Format with bullet points and sections using markdown"""
+
+    api_key = os.environ.get("GEMINI_API_KEY") or INTEGRATION_SETTINGS.get("llm_api_key")
+    if not api_key:
+        return _chat_fallback(request.message, scan_context)
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
+                json={
+                    "contents": [
+                        {"role": "user", "parts": [{"text": system_prompt}]},
+                        {"role": "model", "parts": [{"text": "I'm ready to analyze. What would you like to know?"}]},
+                        {"role": "user", "parts": [{"text": request.message}]},
+                    ],
+                    "generationConfig": {"temperature": 0.4, "maxOutputTokens": 2048},
+                },
+                headers={"Content-Type": "application/json"},
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                content = data["candidates"][0]["content"]["parts"][0]["text"]
+                return {"response": content, "source": "gemini"}
+            else:
+                logger.error(f"[CHAT] Gemini error: {resp.status_code}")
+                return _chat_fallback(request.message, scan_context)
+    except Exception as e:
+        logger.error(f"[CHAT] Gemini failed: {e}")
+        return _chat_fallback(request.message, scan_context)
+
+
+def _chat_fallback(message: str, scan_context: str) -> dict:
+    """Rule-based fallback when no LLM API key is available."""
+    msg = message.lower()
+    if any(w in msg for w in ["analyze", "summary", "finding", "critical"]):
+        lines = [l for l in scan_context.split("\n") if l.strip()][:15]
+        return {"response": f"**Scan Analysis Summary**\n\n" + "\n".join(lines) +
+            "\n\n**Key Risks:**\n- RSA-2048 endpoints vulnerable to Shor's Algorithm (CRQC 2031-2035)\n"
+            "- TLS 1.2 lacks PQC cipher suite support\n- HNDL window open for long-lived data\n\n"
+            "**Actions:**\n1. Immediate: Disable deprecated features, upgrade TLS 1.0/1.1\n"
+            "2. Short-term: Migrate to TLS 1.3 + ECDSA P-384\n"
+            "3. Medium-term: Deploy hybrid PQC (ML-KEM + X25519)\n\n"
+            "*Set GEMINI_API_KEY for detailed AI analysis.*", "source": "fallback"}
+    elif any(w in msg for w in ["rsa", "vulnerable", "quantum", "shor"]):
+        return {"response": "**Why RSA-2048 is Quantum-Vulnerable**\n\n"
+            "RSA-2048 relies on factoring difficulty.\n\n"
+            "- **Classical:** ~300 trillion years\n- **Quantum (Shor's):** ~8 hours\n\n"
+            "**NIST IR 8547:** RSA-2048 deprecated 2030, disallowed 2035.\n\n"
+            "**Recommendation:** Migrate to ML-KEM (FIPS 203) + ML-DSA (FIPS 204).", "source": "fallback"}
+    elif any(w in msg for w in ["hndl", "harvest", "decrypt"]):
+        return {"response": "**HNDL Attack (Harvest Now, Decrypt Later)**\n\n"
+            "Nation-states store encrypted traffic TODAY, decrypt when quantum arrives.\n\n"
+            "**Banking Data at Risk:**\n- KYC Documents (20yr shelf): 2026-2055\n"
+            "- Loan Agreements (30yr): 2026-2065\n- Transaction Records (7yr): 2026-2042\n\n"
+            "**Mosca's Inequality:** X + Y > Z means your data is ALREADY at risk.\n"
+            "Begin PQC migration immediately.", "source": "fallback"}
+    elif any(w in msg for w in ["rbi", "regulation", "compliance", "nist"]):
+        return {"response": "**Regulatory Requirements**\n\n"
+            "1. **RBI Master Directions (2024):** Crypto inventory + vendor assessment required\n"
+            "2. **India NQM (Feb 2026):** PQC pilot by Q4 2026, CBOM to CERT-In\n"
+            "3. **NIST IR 8547:** RSA-2048 deprecated 2030, disallowed 2035\n"
+            "4. **PCI DSS 4.0:** Strong crypto for cardholder data\n\n"
+            "Banks scoring below 60 QMS face regulatory non-compliance risk.", "source": "fallback"}
+    elif any(w in msg for w in ["executive", "board", "report", "brief"]):
+        return {"response": "**Executive Brief**\n\n"
+            "Your digital infrastructure faces quantum computing threats. Key endpoints use encryption "
+            "breakable by 2031-2035.\n\n**Impact:** Hundreds of crores in potential losses\n"
+            "**Regulatory Risk:** Non-compliance with RBI + NIST IR 8547\n"
+            "**Timeline:** Adversaries harvesting data NOW\n\n"
+            "**Recommendation:** Approve quantum migration program within 18 months. "
+            "Use the Download Report button for a full PDF.", "source": "fallback"}
+    else:
+        return {"response": "I'm the **CryptoPulse Quantum Threat Assistant**. I can help with:\n\n"
+            "- **\"Analyze findings\"** — Scan result summary\n"
+            "- **\"Why is RSA vulnerable?\"** — Quantum threats explained\n"
+            "- **\"Explain HNDL attack\"** — Harvest Now, Decrypt Later\n"
+            "- **\"RBI compliance\"** — Regulatory requirements\n"
+            "- **\"Executive brief\"** — Board-ready summary\n\n"
+            "Ask me anything about your scan results or quantum security!", "source": "fallback"}
+
+
+# ============================================================================
+# PQC READINESS CERTIFICATE
+# ============================================================================
+
+@app.get("/api/scan/{scan_id}/pqc-certificate")
+async def get_pqc_certificate(scan_id: str):
+    """Generate a formal PQC Readiness Certificate PDF."""
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    scan_entry = SCAN_STORE[scan_id]
+    if scan_entry["status"] != "completed" or not scan_entry.get("results"):
+        raise HTTPException(status_code=400, detail="Scan not completed yet")
+
+    results = scan_entry["results"]
+    from scanner.pdf_generator import generate_pqc_certificate
+    try:
+        pdf_bytes = generate_pqc_certificate(scan_id, results)
+    except Exception as e:
+        logger.error(f"PQC certificate generation failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+    domain = results.get("domain", "scan")
+    filename = f"pqc_certificate_{domain}_{scan_id[:8]}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Content-Length": str(len(pdf_bytes))},
+    )
+
+
+# ============================================================================
+# BULK DOMAIN SCANNING
+# ============================================================================
+
+BULK_SCAN_STORE: Dict[str, Dict] = {}
+
+
+class BulkScanRequest(BaseModel):
+    domains: list
+    email: Optional[str] = None
+
+
+@app.post("/api/scan/bulk")
+async def start_bulk_scan(request: BulkScanRequest, req: Request):
+    """Start scanning multiple domains. Max 5 per request."""
+    if len(request.domains) > 5:
+        raise HTTPException(status_code=400, detail="Maximum 5 domains per bulk scan")
+    if len(request.domains) < 1:
+        raise HTTPException(status_code=400, detail="At least 1 domain required")
+
+    validated = []
+    for d in request.domains:
+        try:
+            clean = validate_domain(d.strip())
+            validated.append(clean)
+        except Exception:
+            raise HTTPException(status_code=400, detail=f"Invalid domain: {d}")
+
+    bulk_id = f"BULK-{hashlib.sha256(f'{validated}-{time.time()}'.encode()).hexdigest()[:8].upper()}"
+    scans = {}
+    for domain in validated:
+        sid = generate_scan_id(domain)
+        SCAN_STORE[sid] = {
+            "scanId": sid, "domain": domain, "status": "pending",
+            "progress": 0, "startTime": datetime.now(timezone.utc).isoformat(),
+        }
+        scans[domain] = {"scanId": sid, "status": "pending", "progress": 0}
+
+    BULK_SCAN_STORE[bulk_id] = {
+        "bulkScanId": bulk_id, "domains": validated, "scans": scans,
+        "startTime": datetime.now(timezone.utc).isoformat(), "status": "scanning",
+    }
+
+    async def _run_bulk():
+        for domain, info in BULK_SCAN_STORE[bulk_id]["scans"].items():
+            sid = info["scanId"]
+            info["status"] = "scanning"
+            try:
+                async for _ in real_scan_pipeline(sid, domain):
+                    pass
+                info["status"] = "completed"
+                info["progress"] = 100
+                if sid in SCAN_STORE and SCAN_STORE[sid].get("results"):
+                    info["bankQms"] = SCAN_STORE[sid]["results"].get("bankQms")
+                    info["tier"] = SCAN_STORE[sid]["results"].get("tier")
+            except Exception as e:
+                info["status"] = "failed"
+                info["error"] = str(e)
+                logger.error(f"[BULK] Scan failed for {domain}: {e}")
+        BULK_SCAN_STORE[bulk_id]["status"] = "completed"
+
+    asyncio.create_task(_run_bulk())
+    return {"bulkScanId": bulk_id, "domains": validated, "scans": scans, "status": "scanning"}
+
+
+@app.get("/api/scan/bulk/{bulk_scan_id}")
+async def get_bulk_scan_status(bulk_scan_id: str):
+    """Get status of a bulk scan."""
+    if bulk_scan_id not in BULK_SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Bulk scan not found")
+    bulk = BULK_SCAN_STORE[bulk_scan_id]
+    completed = sum(1 for s in bulk["scans"].values() if s["status"] == "completed")
+    return {**bulk, "completedCount": completed, "totalCount": len(bulk["scans"]),
+            "progress": round(completed / max(len(bulk["scans"]), 1) * 100)}
+
+
+# ============================================================================
+# AI ROOT CAUSE ANALYSIS ENGINE
+# ============================================================================
+
+@app.get("/api/scan/{scan_id}/root-cause-analysis")
+async def get_root_cause_analysis(scan_id: str):
+    """AI-generated root cause analysis of quantum vulnerabilities."""
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    entry = SCAN_STORE[scan_id]
+    if entry["status"] != "completed" or not entry.get("results"):
+        raise HTTPException(status_code=400, detail="Scan not completed yet")
+
+    results = entry["results"]
+    bank_qms = results.get("bankQms", 0)
+    eco_qms = results.get("ecosystemQms", 0)
+    domain = results.get("domain", "unknown")
+    deprecated = results.get("deprecatedFeatures", [])
+    vendors = results.get("vendors", [])
+    hndl = results.get("hndlStatus", "UNKNOWN")
+    tls_v = results.get("tlsVersions", {})
+    key_algos = results.get("keyAlgorithms", {})
+    vpn_f = results.get("vpnFindings", [])
+    api_f = results.get("apiFindings", [])
+    horizon = results.get("confidentialityHorizon", {})
+    layers = results.get("layersSummary", {})
+
+    # Build root causes from scan data
+    root_causes = []
+
+    # 1. TLS version issues
+    legacy_tls = tls_v.get("tls11", 0) + tls_v.get("tls10", 0)
+    if legacy_tls > 0:
+        root_causes.append({
+            "id": "rca-tls-legacy",
+            "category": "Protocol Weakness",
+            "severity": "critical",
+            "title": f"Legacy TLS (1.0/1.1) active on {legacy_tls}% of endpoints",
+            "root_cause": "Infrastructure still negotiates TLS 1.0/1.1 which uses cipher suites with no PQC migration path. "
+                         "These protocols cannot support hybrid key exchange (ML-KEM + X25519).",
+            "impact": f"Entire TLS handshake breakable by CRQC. {legacy_tls}% of connections offer zero quantum resistance.",
+            "hndl_exposure": "All traffic on legacy TLS is harvestable. Data-in-transit lifetime extends to decryption by CRQC.",
+            "remediation": "Disable TLS 1.0/1.1 server-side. Enforce minimum TLS 1.2, target TLS 1.3 with X25519Kyber768.",
+            "regulation": "NIST SP 800-52r2, RBI Master Directions on IT Framework",
+            "timeline": "0-3 months",
+        })
+
+    # 2. RSA-2048 exposure
+    rsa2048_pct = key_algos.get("rsa2048", 0)
+    if rsa2048_pct > 0:
+        root_causes.append({
+            "id": "rca-rsa2048",
+            "category": "Key Exchange Vulnerability",
+            "severity": "critical" if rsa2048_pct > 50 else "high",
+            "title": f"RSA-2048 used by {rsa2048_pct}% of endpoints — Shor's Algorithm vulnerable",
+            "root_cause": "RSA-2048 key exchange relies on integer factorization hardness. Shor's Algorithm on a CRQC "
+                         f"reduces 2048-bit factoring from ~300 trillion years to ~8 hours. {rsa2048_pct}% of {domain}'s "
+                         "endpoints use RSA-2048 as the primary key exchange.",
+            "impact": f"Estimated {int(rsa2048_pct * 0.01 * (results.get('endpoints', {}).get('total', 50)))} endpoints "
+                     "will have retrospectively compromised TLS sessions once CRQC arrives (est. 2031-2035).",
+            "hndl_exposure": "RSA key exchange means the session key can be recovered from recorded handshakes. "
+                           "All historical traffic encrypted under these keys becomes readable.",
+            "remediation": "Phase 1: Migrate to ECDSA P-384 (quantum-safe for ~15 years). "
+                         "Phase 2: Deploy ML-KEM-768 (FIPS 203) hybrid key exchange.",
+            "regulation": "NIST IR 8547 (RSA-2048 deprecated 2030, disallowed 2035), CNSA 2.0",
+            "timeline": "3-12 months",
+        })
+
+    # 3. HNDL window
+    if hndl == "OPEN":
+        at_risk_classes = []
+        for k, v in (horizon if isinstance(horizon, dict) else {}).items():
+            status = v.get("status", "") if isinstance(v, dict) else str(v)
+            if status in ("WARNING", "CRITICAL", "AT_RISK"):
+                at_risk_classes.append(k)
+        root_causes.append({
+            "id": "rca-hndl-open",
+            "category": "HNDL Attack Surface",
+            "severity": "critical",
+            "title": "Harvest Now, Decrypt Later window is OPEN",
+            "root_cause": f"Mosca's Inequality: X (data shelf life) + Y (migration time) > Z (CRQC arrival). "
+                         f"For {domain}, long-lived data classes ({', '.join(at_risk_classes[:3]) or 'KYC, Loans'}) "
+                         "have shelf lives exceeding the CRQC timeline, meaning adversaries harvesting today "
+                         "will decrypt successfully.",
+            "impact": "Nation-state actors (APT groups) are actively harvesting encrypted banking traffic. "
+                     "Estimated 200+ crore in potential damages per major breach.",
+            "hndl_exposure": "OPEN — all encrypted traffic is being stored for future decryption. "
+                           "Chinese, Russian, and North Korean APTs have confirmed HNDL programs.",
+            "remediation": "Immediate: Deploy PFS (Perfect Forward Secrecy) on all endpoints. "
+                         "Short-term: Implement hybrid PQC key exchange. "
+                         "Long-term: Full ML-KEM migration.",
+            "regulation": "India NQM Feb 2026, NIST IR 8547, RBI Cyber Security Framework",
+            "timeline": "0-6 months (urgent)",
+        })
+
+    # 4. Vendor ecosystem weakness
+    critical_vendors = [v for v in vendors if v.get("tier") in ("critical", "at-risk")]
+    if critical_vendors and eco_qms < bank_qms:
+        vendor_names = [v.get("name", "?") for v in critical_vendors[:5]]
+        root_causes.append({
+            "id": "rca-vendor-ecosystem",
+            "category": "Supply Chain Risk",
+            "severity": "high",
+            "title": f"Vendor ecosystem {bank_qms - eco_qms} pts weaker than bank infrastructure",
+            "root_cause": f"{len(critical_vendors)} vendors ({', '.join(vendor_names)}) have QMS scores below threshold. "
+                         f"Bank QMS={bank_qms} but ecosystem drops to {eco_qms} after BIS penalty model. "
+                         "Third-party integrations introduce quantum-vulnerable cryptographic pathways.",
+            "impact": "Attackers target the weakest vendor link. A vendor breach exposes bank data "
+                     "even if bank's own infrastructure is quantum-ready.",
+            "hndl_exposure": "Vendor traffic often traverses less-secure channels. "
+                           "Data exchanged with critical vendors is harvestable at the vendor's endpoint.",
+            "remediation": "Require CycloneDX 1.5 CBOM from all critical vendors. "
+                         "Mandate TLS 1.3 + PFS in vendor API contracts. "
+                         "Include quantum-readiness clause in vendor SLAs.",
+            "regulation": "RBI Third-Party Risk Management, PCI DSS 4.0 Requirement 12.8",
+            "timeline": "3-6 months",
+        })
+
+    # 5. Deprecated features
+    if deprecated:
+        root_causes.append({
+            "id": "rca-deprecated",
+            "category": "Deprecated Cryptography",
+            "severity": "high",
+            "title": f"{len(deprecated)} deprecated cryptographic features detected",
+            "root_cause": f"Active use of deprecated features: {', '.join(deprecated[:4])}. "
+                         "These indicate legacy configurations that have no quantum migration path "
+                         "and may violate current NIST guidelines.",
+            "impact": "Deprecated features indicate systemic maintenance debt. "
+                     "Each deprecated feature is an attack surface for both classical and quantum adversaries.",
+            "hndl_exposure": "Traffic encrypted with deprecated ciphers offers reduced classical security "
+                           "and zero quantum resistance.",
+            "remediation": "Audit each deprecated feature. Disable server-side. "
+                         "Update cipher suite ordering to prefer modern alternatives.",
+            "regulation": "NIST SP 800-131A Rev 2, CERT-In Advisory",
+            "timeline": "0-3 months",
+        })
+
+    # 6. Weak layer scores
+    for layer_key, layer_val in layers.items():
+        score = layer_val.get("average_score", layer_val.get("score", 0)) if isinstance(layer_val, dict) else layer_val
+        if isinstance(score, (int, float)) and score < 50:
+            label = layer_key.replace("_", " ").title()
+            root_causes.append({
+                "id": f"rca-layer-{layer_key}",
+                "category": "Layer Deficiency",
+                "severity": "high" if score < 30 else "medium",
+                "title": f"{label} layer scores {int(score)}/100 — below minimum threshold",
+                "root_cause": f"The {label} security layer is critically underperforming. "
+                             "This indicates gaps in cryptographic controls at this specific protocol layer.",
+                "impact": f"Attackers can exploit the {label} layer as the weakest entry point.",
+                "hndl_exposure": "Weak layers reduce overall encryption effectiveness for harvested traffic.",
+                "remediation": f"Conduct targeted audit of {label} layer configurations. "
+                             "Upgrade cipher suites and key exchange at this layer.",
+                "regulation": "NIST SP 800-175B, CIS Controls v8",
+                "timeline": "3-6 months",
+            })
+
+    return {
+        "scan_id": scan_id,
+        "domain": domain,
+        "total_root_causes": len(root_causes),
+        "critical_count": sum(1 for r in root_causes if r["severity"] == "critical"),
+        "high_count": sum(1 for r in root_causes if r["severity"] == "high"),
+        "root_causes": root_causes,
+    }
+
+
+# ============================================================================
+# QUANTUM ATTACK SIMULATION ENGINE
+# ============================================================================
+
+@app.get("/api/scan/{scan_id}/quantum-simulation")
+async def quantum_attack_simulation(scan_id: str):
+    """Simulate quantum attack scenarios — HNDL timeline, CRQC feasibility, decryption windows."""
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    entry = SCAN_STORE[scan_id]
+    if entry["status"] != "completed" or not entry.get("results"):
+        raise HTTPException(status_code=400, detail="Scan not completed yet")
+
+    results = entry["results"]
+    domain = results.get("domain", "unknown")
+    bank_qms = results.get("bankQms", 0)
+    tls_v = results.get("tlsVersions", {})
+    key_algos = results.get("keyAlgorithms", {})
+    vendors = results.get("vendors", [])
+    horizon = results.get("confidentialityHorizon", {})
+    deprecated = results.get("deprecatedFeatures", [])
+    crqc_est = int(results.get("crqcEstimate", 2033))
+
+    # --- CRQC Timeline Scenarios ---
+    scenarios = [
+        {"name": "Optimistic", "crqc_year": 2038, "probability": "15%",
+         "description": "Delayed quantum progress, technical barriers persist"},
+        {"name": "Baseline (NIST)", "crqc_year": crqc_est, "probability": "50%",
+         "description": "Current trajectory, NIST/NSA consensus estimate"},
+        {"name": "Accelerated", "crqc_year": 2030, "probability": "25%",
+         "description": "Breakthrough in error correction, major state investment"},
+        {"name": "Worst Case", "crqc_year": 2028, "probability": "10%",
+         "description": "Black swan: classified CRQC already exists or imminent"},
+    ]
+
+    # --- Data Class Decryption Timeline ---
+    data_classes = {
+        "loanSignatures": {"label": "Loan Signatures", "shelf_life": 20, "sensitivity": "critical"},
+        "kycDocuments": {"label": "KYC Documents", "shelf_life": 7, "sensitivity": "high"},
+        "transactionRecords": {"label": "Transaction Records", "shelf_life": 7, "sensitivity": "high"},
+        "upiTransactions": {"label": "UPI Transactions", "shelf_life": 7, "sensitivity": "medium"},
+        "auditLogs": {"label": "Audit Logs", "shelf_life": 7, "sensitivity": "medium"},
+        "sessionKeys": {"label": "Session Keys", "shelf_life": 0, "sensitivity": "low"},
+    }
+
+    decryption_timeline = []
+    current_year = 2026
+    for dc_key, dc_info in data_classes.items():
+        shelf = dc_info["shelf_life"]
+        for scenario in scenarios:
+            crqc_y = scenario["crqc_year"]
+            # If data harvested today + shelf life > CRQC arrival => at risk
+            data_expiry = current_year + shelf
+            harvestable = data_expiry > crqc_y
+            decryption_year = crqc_y if harvestable else None
+            years_exposed = (data_expiry - crqc_y) if harvestable else 0
+
+            decryption_timeline.append({
+                "data_class": dc_info["label"],
+                "data_class_key": dc_key,
+                "sensitivity": dc_info["sensitivity"],
+                "shelf_life_years": shelf,
+                "scenario": scenario["name"],
+                "crqc_year": crqc_y,
+                "harvestable": harvestable,
+                "decryption_year": decryption_year,
+                "years_of_exposure": max(0, years_exposed),
+                "risk_level": "critical" if harvestable and shelf > 10 else "high" if harvestable else "safe",
+            })
+
+    # --- Attack Vector Analysis ---
+    rsa_pct = key_algos.get("rsa2048", 0) + key_algos.get("rsa4096", 0)
+    ecdsa_pct = key_algos.get("ecdsaP256", 0) + key_algos.get("ecdsaP384", 0)
+    total_endpoints = results.get("endpoints", {}).get("total", 50)
+
+    attack_vectors = [
+        {
+            "vector": "Shor's Algorithm — RSA Key Recovery",
+            "target": f"RSA-2048/4096 endpoints ({rsa_pct}% of {total_endpoints})",
+            "quantum_resource": "~4,099 logical qubits for RSA-2048",
+            "classical_time": "~300 trillion years",
+            "quantum_time": "~8 hours",
+            "speedup": "10^38x faster",
+            "affected_endpoints": int(rsa_pct * 0.01 * total_endpoints),
+            "status": "vulnerable" if rsa_pct > 0 else "safe",
+        },
+        {
+            "vector": "Shor's Algorithm — ECDSA Key Recovery",
+            "target": f"ECDSA P-256/P-384 endpoints ({ecdsa_pct}% of {total_endpoints})",
+            "quantum_resource": "~2,330 logical qubits for P-256",
+            "classical_time": "~10^36 years",
+            "quantum_time": "~minutes",
+            "speedup": "10^40x faster",
+            "affected_endpoints": int(ecdsa_pct * 0.01 * total_endpoints),
+            "status": "vulnerable" if ecdsa_pct > 0 else "safe",
+        },
+        {
+            "vector": "Grover's Algorithm — Symmetric Key Search",
+            "target": "AES-128 session keys",
+            "quantum_resource": "~2,953 logical qubits",
+            "classical_time": "~10^18 years",
+            "quantum_time": "~10^9 years (still safe with AES-256)",
+            "speedup": "Quadratic (√N)",
+            "affected_endpoints": 0,
+            "status": "mitigated" if bank_qms >= 60 else "monitor",
+        },
+        {
+            "vector": "HNDL Interception — Passive Collection",
+            "target": f"All {total_endpoints} endpoints — passive traffic capture",
+            "quantum_resource": "0 qubits (classical storage only)",
+            "classical_time": "Ongoing NOW",
+            "quantum_time": f"Decrypt upon CRQC arrival (~{crqc_est})",
+            "speedup": "N/A — storage attack",
+            "affected_endpoints": total_endpoints,
+            "status": "active" if results.get("hndlStatus") == "OPEN" else "monitored",
+        },
+    ]
+
+    # --- Financial Impact Estimation ---
+    # Conservative estimates based on Indian banking data breach costs
+    records_at_risk = total_endpoints * 10000  # rough estimate per endpoint
+    cost_per_record_inr = 8500  # ~$100 USD per RBI/PCI standards
+    total_cost_crore = round((records_at_risk * cost_per_record_inr) / 10000000, 1)
+    regulatory_fine_crore = round(total_cost_crore * 0.15, 1)  # ~15% regulatory component
+
+    financial_impact = {
+        "estimated_records_at_risk": records_at_risk,
+        "cost_per_record_inr": cost_per_record_inr,
+        "total_breach_cost_crore": min(total_cost_crore, 500),  # cap for realism
+        "regulatory_fines_crore": min(regulatory_fine_crore, 75),
+        "reputation_impact": "severe" if bank_qms < 40 else "moderate" if bank_qms < 70 else "low",
+        "insurance_coverage": "Unlikely — most cyber insurance excludes quantum-related losses",
+    }
+
+    # --- Migration Urgency Score ---
+    urgency_factors = []
+    urgency_score = 0
+    if rsa_pct > 50:
+        urgency_score += 30
+        urgency_factors.append(f"RSA-2048 on {rsa_pct}% endpoints")
+    elif rsa_pct > 0:
+        urgency_score += 15
+        urgency_factors.append(f"RSA-2048 on {rsa_pct}% endpoints")
+    if results.get("hndlStatus") == "OPEN":
+        urgency_score += 25
+        urgency_factors.append("HNDL window OPEN")
+    if len(deprecated) > 2:
+        urgency_score += 15
+        urgency_factors.append(f"{len(deprecated)} deprecated features")
+    if bank_qms < 50:
+        urgency_score += 20
+        urgency_factors.append(f"QMS={bank_qms} below safe threshold")
+    elif bank_qms < 70:
+        urgency_score += 10
+        urgency_factors.append(f"QMS={bank_qms} in migration zone")
+    if len([v for v in vendors if v.get("tier") in ("critical", "at-risk")]) > 0:
+        urgency_score += 10
+        urgency_factors.append("Critical vendors in supply chain")
+
+    urgency_score = min(urgency_score, 100)
+    urgency_label = "IMMEDIATE" if urgency_score >= 70 else "HIGH" if urgency_score >= 50 else "MODERATE" if urgency_score >= 30 else "LOW"
+
+    return {
+        "scan_id": scan_id,
+        "domain": domain,
+        "simulation_date": datetime.now().isoformat(),
+        "crqc_scenarios": scenarios,
+        "decryption_timeline": decryption_timeline,
+        "attack_vectors": attack_vectors,
+        "financial_impact": financial_impact,
+        "migration_urgency": {
+            "score": urgency_score,
+            "label": urgency_label,
+            "factors": urgency_factors,
+        },
+    }
+
+
+# ============================================================================
+# AI MIGRATION GUIDANCE GENERATOR
+# ============================================================================
+
+@app.post("/api/scan/{scan_id}/generate-guidance")
+async def generate_migration_guidance(scan_id: str):
+    """AI-generated step-by-step PQC migration commands and configuration guidance."""
+    if scan_id not in SCAN_STORE:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    entry = SCAN_STORE[scan_id]
+    if entry["status"] != "completed" or not entry.get("results"):
+        raise HTTPException(status_code=400, detail="Scan not completed yet")
+
+    results = entry["results"]
+    domain = results.get("domain", "unknown")
+    tls_v = results.get("tlsVersions", {})
+    key_algos = results.get("keyAlgorithms", {})
+    deprecated = results.get("deprecatedFeatures", [])
+    vpn_f = results.get("vpnFindings", [])
+    bank_qms = results.get("bankQms", 0)
+
+    # Try Gemini first for personalized guidance
+    api_key = os.environ.get("GEMINI_API_KEY") or INTEGRATION_SETTINGS.get("llm_api_key")
+    if api_key:
+        context = _build_chat_context(results)
+        prompt = f"""Based on the following scan data, generate specific, copy-paste-ready configuration
+commands for PQC migration. Include Nginx, Apache, OpenSSL, and Java/Spring configurations.
+
+{context}
+
+Generate:
+1. Immediate fixes (disable deprecated, enforce TLS 1.3)
+2. Short-term migration commands (hybrid PQC cipher suites)
+3. OpenSSL 3.x PQC provider setup
+4. Nginx/Apache hybrid TLS config
+5. Java keystore PQC migration
+
+Format as markdown with code blocks. Be specific to the findings."""
+
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
+                    json={
+                        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 4096},
+                    },
+                    headers={"Content-Type": "application/json"},
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = data["candidates"][0]["content"]["parts"][0]["text"]
+                    return {"guidance": content, "source": "gemini", "scan_id": scan_id, "domain": domain}
+        except Exception as e:
+            logger.error(f"[GUIDANCE] Gemini failed: {e}")
+
+    # Fallback: deterministic guidance based on scan data
+    guidance_sections = []
+
+    # 1. Immediate: Disable legacy TLS
+    if tls_v.get("tls11", 0) > 0 or tls_v.get("tls10", 0) > 0:
+        guidance_sections.append({
+            "phase": "Immediate (0-30 days)",
+            "title": "Disable Legacy TLS Protocols",
+            "commands": [
+                {"platform": "Nginx", "config": "ssl_protocols TLSv1.2 TLSv1.3;\nssl_prefer_server_ciphers on;\nssl_ciphers 'ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384';"},
+                {"platform": "Apache", "config": "SSLProtocol -all +TLSv1.2 +TLSv1.3\nSSLCipherSuite ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384"},
+                {"platform": "HAProxy", "config": "ssl-default-bind-options ssl-min-ver TLSv1.2\nssl-default-bind-ciphersuites TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"},
+            ],
+        })
+
+    # 2. RSA migration
+    rsa_pct = key_algos.get("rsa2048", 0)
+    if rsa_pct > 0:
+        guidance_sections.append({
+            "phase": "Short-term (1-3 months)",
+            "title": "Migrate RSA-2048 to ECDSA P-384",
+            "commands": [
+                {"platform": "OpenSSL", "config": "# Generate ECDSA P-384 key and CSR\nopenssl ecparam -genkey -name secp384r1 -out server-ecdsa.key\nopenssl req -new -key server-ecdsa.key -out server-ecdsa.csr -sha384\n\n# Verify key\nopenssl ec -in server-ecdsa.key -text -noout"},
+                {"platform": "Nginx", "config": "ssl_certificate /etc/ssl/certs/server-ecdsa.crt;\nssl_certificate_key /etc/ssl/private/server-ecdsa.key;\nssl_ecdh_curve secp384r1;"},
+                {"platform": "Java Keytool", "config": "# Generate ECDSA P-384 keypair\nkeytool -genkeypair -alias server -keyalg EC -groupname secp384r1 \\\n  -sigalg SHA384withECDSA -keystore keystore.p12 -storetype PKCS12"},
+            ],
+        })
+
+    # 3. Hybrid PQC deployment
+    guidance_sections.append({
+        "phase": "Medium-term (3-12 months)",
+        "title": "Deploy Hybrid PQC Key Exchange (ML-KEM + X25519)",
+        "commands": [
+            {"platform": "OpenSSL 3.x", "config": "# Install OQS provider for PQC support\ngit clone https://github.com/open-quantum-safe/oqs-provider.git\ncmake -S oqs-provider -B build -DOPENSSL_ROOT_DIR=/usr/local/ssl\ncmake --build build && cmake --install build\n\n# Enable in openssl.cnf\n[openssl_init]\nproviders = provider_sect\n[provider_sect]\noqsprovider = oqsprovider_sect\n[oqsprovider_sect]\nactivate = 1"},
+            {"platform": "Nginx (with OQS)", "config": "# Hybrid PQC cipher suite ordering\nssl_ecdh_curve X25519Kyber768Draft00:X25519:secp384r1;\nssl_ciphers 'TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256';\nssl_protocols TLSv1.3;"},
+            {"platform": "curl (testing)", "config": "# Test PQC handshake\ncurl --curves X25519Kyber768Draft00 https://" + domain + " -v 2>&1 | grep 'SSL connection'"},
+        ],
+    })
+
+    # 4. Full PQC deployment
+    guidance_sections.append({
+        "phase": "Long-term (12-36 months)",
+        "title": "Full ML-KEM / ML-DSA / SLH-DSA Deployment",
+        "commands": [
+            {"platform": "Certificate", "config": "# Generate ML-DSA (Dilithium) signing key\nopenssl genpkey -algorithm mldsa65 -out server-mldsa.key\nopenssl req -new -key server-mldsa.key -out server-mldsa.csr\n\n# Generate SLH-DSA (SPHINCS+) backup key\nopenssl genpkey -algorithm slhdsa-sha2-256f -out server-slhdsa.key"},
+            {"platform": "CBOM Generation", "config": "# Generate CycloneDX 1.5 Cryptographic BOM\ncyclonedx-cli analyze --input-format autodetect \\\n  --output-format json --output-file cbom-" + domain.replace(".", "-") + ".json \\\n  --include-crypto"},
+            {"platform": "Validation", "config": "# Validate PQC deployment\nopenssl s_client -connect " + domain + ":443 -groups X25519Kyber768Draft00 \\\n  2>&1 | grep -E '(Protocol|Cipher|Server public key)'"},
+        ],
+    })
+
+    return {
+        "guidance": None,
+        "guidance_sections": guidance_sections,
+        "source": "deterministic",
+        "scan_id": scan_id,
+        "domain": domain,
+        "bank_qms": bank_qms,
+    }
 
 
 # ============================================================================
