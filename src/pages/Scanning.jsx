@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, Fragment } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, Loader, CheckCircle2, Share2, AlertTriangle, Search, Globe, Lock, Network, Shield, BarChart3 } from 'lucide-react';
 import { API_BASE } from '../config';
@@ -201,77 +201,125 @@ export default function Scanning() {
                 <span style={{ color: '#00ff94', fontWeight: 500 }}>LIVE — Real-time scanning via CT logs, TLS handshakes, and DNS resolution</span>
             </div>
 
-            {/* Scan Pipeline Progress Indicator */}
+            {/* Scan Pipeline Progress Indicator — segmented lines that stop at icon edges */}
             <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
                 marginBottom: '1.5rem',
-                padding: '1rem 0.5rem',
-                position: 'relative',
+                padding: '1.25rem 0.75rem',
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '12px',
             }}>
-                {/* Connector line behind icons */}
-                <div style={{
-                    position: 'absolute',
-                    top: '50%',
-                    left: '10%',
-                    right: '10%',
-                    height: '2px',
-                    background: 'var(--border-color)',
-                    transform: 'translateY(-6px)',
-                    zIndex: 0,
-                }} />
-                <div style={{
-                    position: 'absolute',
-                    top: '50%',
-                    left: '10%',
-                    height: '2px',
-                    background: 'linear-gradient(90deg, var(--accent-cyan), #00ff94)',
-                    transform: 'translateY(-6px)',
-                    zIndex: 1,
-                    width: `${Math.min(progress, 100) * 0.8}%`,
-                    transition: 'width 0.6s ease-out',
-                }} />
-                {pipelinePhases.map((phase, idx) => {
-                    const isActive = progress >= phase.minPct && (idx === pipelinePhases.length - 1 || progress < pipelinePhases[idx + 1].minPct);
-                    const isComplete = idx < pipelinePhases.length - 1 ? progress >= pipelinePhases[idx + 1].minPct : progress >= 100;
-                    const IconComp = phase.icon;
-                    return (
-                        <div key={phase.key} style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: '0.4rem',
-                            zIndex: 2,
-                            flex: 1,
-                        }}>
-                            <div style={{
-                                width: 36,
-                                height: 36,
-                                borderRadius: '50%',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                background: isComplete ? 'rgba(0, 255, 148, 0.2)' : isActive ? 'rgba(0, 180, 255, 0.2)' : 'var(--bg-surface)',
-                                border: `2px solid ${isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--border-color)'}`,
-                                boxShadow: isActive ? '0 0 12px rgba(0, 180, 255, 0.4)' : isComplete ? '0 0 8px rgba(0, 255, 148, 0.3)' : 'none',
-                                transition: 'all 0.4s ease',
-                            }}>
-                                <IconComp size={16} color={isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--text-muted)'} />
-                            </div>
-                            <span style={{
-                                fontSize: '0.65rem',
-                                fontWeight: isActive ? 600 : 400,
-                                color: isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
-                                textAlign: 'center',
-                                transition: 'color 0.3s ease',
-                                whiteSpace: 'nowrap',
-                            }}>
-                                {phase.label}
-                            </span>
-                        </div>
-                    );
-                })}
+                <style>{`
+                    @keyframes pipelineIconPulse {
+                        0%, 100% { box-shadow: 0 0 0 0 rgba(0,180,255,0.5); }
+                        50% { box-shadow: 0 0 0 5px rgba(0,180,255,0), 0 0 14px rgba(0,180,255,0.5); }
+                    }
+                    @keyframes glowDot {
+                        0%, 100% { opacity: 0.6; transform: translate(-50%, -50%) scale(0.85); }
+                        50% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
+                    }
+                `}</style>
+                {/* alignItems: flex-start so the segment marginTop can align with icon center */}
+                <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+                    {pipelinePhases.map((phase, idx) => {
+                        const nextMinPct = idx < pipelinePhases.length - 1 ? pipelinePhases[idx + 1].minPct : 100;
+                        const isComplete = idx < pipelinePhases.length - 1
+                            ? progress >= pipelinePhases[idx + 1].minPct
+                            : progress >= 100;
+                        const isActive = progress >= phase.minPct && !isComplete;
+
+                        // Fill % for the segment to the RIGHT of this icon
+                        const segRange = nextMinPct - phase.minPct;
+                        const segFillPct = isComplete ? 100
+                            : isActive ? Math.min(100, Math.max(0, ((progress - phase.minPct) / segRange) * 100))
+                            : 0;
+
+                        const IconComp = phase.icon;
+                        return (
+                            <Fragment key={phase.key}>
+                                {/* Milestone icon node */}
+                                <div style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    gap: '0.4rem',
+                                    flexShrink: 0,
+                                }}>
+                                    <div style={{
+                                        width: 36,
+                                        height: 36,
+                                        borderRadius: '50%',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        background: isComplete ? 'rgba(0,255,148,0.18)' : isActive ? 'rgba(0,180,255,0.15)' : 'var(--bg-main)',
+                                        border: `2px solid ${isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--border-color)'}`,
+                                        animation: isActive ? 'pipelineIconPulse 2s ease-in-out infinite' : 'none',
+                                        transition: 'all 0.4s ease',
+                                    }}>
+                                        <IconComp size={16} color={isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--text-muted)'} />
+                                    </div>
+                                    <span style={{
+                                        fontSize: '0.6rem',
+                                        fontWeight: isActive ? 600 : 400,
+                                        color: isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                                        textAlign: 'center',
+                                        whiteSpace: 'nowrap',
+                                        transition: 'color 0.3s ease',
+                                    }}>
+                                        {phase.label}
+                                    </span>
+                                </div>
+
+                                {/* Segment line: starts at RIGHT edge of current icon, ends at LEFT edge of next icon.
+                                    marginTop: 17px aligns the 3px bar with the vertical center of the 36px icon circle. */}
+                                {idx < pipelinePhases.length - 1 && (
+                                    <div style={{
+                                        flex: 1,
+                                        marginTop: 17,
+                                        height: 3,
+                                        position: 'relative',
+                                    }}>
+                                        {/* Track */}
+                                        <div style={{
+                                            width: '100%',
+                                            height: '100%',
+                                            background: 'var(--border-color)',
+                                            borderRadius: '2px',
+                                            overflow: 'hidden',
+                                        }}>
+                                            {/* Fill */}
+                                            <div style={{
+                                                width: `${segFillPct}%`,
+                                                height: '100%',
+                                                background: isComplete
+                                                    ? 'linear-gradient(90deg, #00ff94, #00e085)'
+                                                    : 'linear-gradient(90deg, var(--accent-cyan), #00c4f5)',
+                                                borderRadius: '2px',
+                                                transition: 'width 0.5s ease-out',
+                                            }} />
+                                        </div>
+                                        {/* Animated glow dot at the leading edge of an active segment */}
+                                        {isActive && segFillPct > 1 && segFillPct < 99 && (
+                                            <div style={{
+                                                position: 'absolute',
+                                                top: '50%',
+                                                left: `${segFillPct}%`,
+                                                width: 8,
+                                                height: 8,
+                                                borderRadius: '50%',
+                                                background: 'var(--accent-cyan)',
+                                                boxShadow: '0 0 8px rgba(0,180,255,0.9), 0 0 16px rgba(0,180,255,0.4)',
+                                                transform: 'translate(-50%, -50%)',
+                                                animation: 'glowDot 1.2s ease-in-out infinite',
+                                            }} />
+                                        )}
+                                    </div>
+                                )}
+                            </Fragment>
+                        );
+                    })}
+                </div>
             </div>
 
             {/* Progress Bar */}

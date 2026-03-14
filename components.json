@@ -1,0 +1,655 @@
+{
+  "meta": {
+    "project": "CryptoPulse",
+    "version": "1.0.0",
+    "scope": "UI layout reorganization only",
+    "generated": "2026-03-14",
+    "constraints": [
+      "No feature additions",
+      "No component removal",
+      "No backend changes",
+      "No data fabrication",
+      "Preserve all animations",
+      "Preserve all data bindings"
+    ]
+  },
+
+  "styleGuide": {
+    "colors": {
+      "backgrounds": {
+        "--bg-main": "#0a0a0a",
+        "--bg-surface": "rgba(18,18,18,0.95)",
+        "--bg-surface-hover": "rgba(28,28,28,0.98)",
+        "--bg-glass": "rgba(15,15,15,0.85)",
+        "--bg-elevated": "#141414",
+        "--bg-card": "#121212",
+        "--bg-input": "#0f0f0f"
+      },
+      "text": {
+        "--text-primary": "#e5e5e5",
+        "--text-secondary": "#a3a3a3",
+        "--text-muted": "#525252"
+      },
+      "borders": {
+        "--border-color": "rgba(255,255,255,0.08)",
+        "--border-highlight": "rgba(255,255,255,0.15)"
+      },
+      "accents": {
+        "--accent-primary": "#0d9488",
+        "--accent-primary-dim": "rgba(13,148,136,0.12)",
+        "--accent-primary-glow": "rgba(13,148,136,0.25)",
+        "--accent-security": "#d97706",
+        "--accent-security-dim": "rgba(217,119,6,0.12)",
+        "--accent-security-glow": "rgba(217,119,6,0.25)",
+        "--accent-cyan": "#0891b2",
+        "--accent-cyan-dim": "rgba(8,145,178,0.12)",
+        "--accent-cyan-glow": "rgba(8,145,178,0.25)"
+      },
+      "status": {
+        "--status-ready": "#22c55e",
+        "--status-ready-glow": "rgba(34,197,94,0.15)",
+        "--status-warning": "#f59e0b",
+        "--status-warning-glow": "rgba(245,158,11,0.15)",
+        "--status-critical": "#dc2626",
+        "--status-critical-glow": "rgba(220,38,38,0.2)"
+      },
+      "tierColors": {
+        "migration-ready": "#22c55e",
+        "moderate": "#d97706",
+        "challenging": "#ea580c",
+        "at-risk": "#dc2626",
+        "critical": "#b91c1c"
+      }
+    },
+    "typography": {
+      "--font-sans": "'Inter', system-ui, -apple-system, sans-serif",
+      "--font-mono": "'JetBrains Mono', 'Fira Code', monospace",
+      "scales": {
+        "display": { "size": "3.5rem", "weight": 700, "font": "--font-mono", "usage": "QMS scores" },
+        "h1": { "size": "1.25rem", "weight": 600, "font": "--font-sans", "usage": "Page titles" },
+        "h2": { "size": "0.7rem", "weight": 700, "font": "--font-mono", "usage": "Card headers (uppercase)" },
+        "body": { "size": "0.85rem", "weight": 400, "font": "--font-sans", "usage": "Content text" },
+        "caption": { "size": "0.65-0.7rem", "weight": "400-600", "font": "--font-mono", "usage": "Labels, badges" }
+      }
+    },
+    "spacing": {
+      "xs": "0.25rem",
+      "sm": "0.5rem",
+      "md": "0.75rem",
+      "lg": "1.5rem",
+      "xl": "2rem",
+      "xxl": "2.5rem"
+    },
+    "cards": {
+      "borderRadius": "16px",
+      "borderRadiusNested": "12px",
+      "borderRadiusBadge": "8px",
+      "borderRadiusMini": "6px",
+      "padding": "1.5rem",
+      "background": "var(--bg-surface)",
+      "border": "1px solid var(--border-color)",
+      "transition": "all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)"
+    },
+    "animations": [
+      { "name": "animate-fade-in", "type": "opacity", "duration": "0.6s", "usage": "Page-level enters" },
+      { "name": "animate-slide-up", "type": "translate", "duration": "0.5s", "usage": "Card enters" },
+      { "name": "animate-scale-in", "type": "scale", "duration": "0.4s", "usage": "Score reveals" },
+      { "name": "animate-progress-bar", "type": "width", "duration": "1.2s", "usage": "QMS progress bars" },
+      { "name": "pulse", "type": "opacity", "duration": "2s infinite", "usage": "ACTION REQUIRED badge" },
+      { "name": "pulseGlow", "type": "box-shadow", "duration": "2s infinite", "usage": "Scan complete glow" },
+      { "name": "pipelineIconPulse", "type": "box-shadow", "duration": "2s infinite", "usage": "Active pipeline milestone" },
+      { "name": "glowDot", "type": "scale+opacity", "duration": "1.2s infinite", "usage": "Pipeline segment leading dot" },
+      { "name": "spin", "type": "rotate", "duration": "1s infinite", "usage": "Loader spinner" }
+    ]
+  },
+
+  "layout": {
+    "current": {
+      "type": "single-column-linear",
+      "totalPhases": 11,
+      "estimatedScrollHeight": "8000px+",
+      "problems": [
+        "Extreme vertical scroll — all 11 phases stacked linearly",
+        "Phase navigator scrolls out of view",
+        "No visual grouping of related phases",
+        "KPIs buried below fold on return visits",
+        "Action buttons placed mid-page",
+        "Duplicate PQCConfigGenerator in 2 phases"
+      ]
+    },
+    "proposed": {
+      "type": "tabbed-with-sticky-header",
+      "mainTabs": 4,
+      "avgContentPerTab": "2-3 scroll heights instead of 8+",
+      "stickyElements": ["header", "kpiRow", "mainTabBar"],
+      "maxWidth": "1200px"
+    }
+  },
+
+  "tabs": {
+    "assessment": {
+      "label": "Assessment",
+      "icon": "Target",
+      "description": "Cryptographic risk classification and deep analysis",
+      "subTabs": {
+        "classify": {
+          "label": "Classify",
+          "icon": "Target",
+          "phaseId": "phase-classify",
+          "components": [
+            "PhaseDivider(Classify)",
+            "ExecutiveVerdict",
+            "FourQuadrantGrid"
+          ]
+        },
+        "analyze": {
+          "label": "Analyze",
+          "icon": "Scan",
+          "phaseId": "phase-analyze",
+          "components": [
+            "PhaseDivider(Analyze)",
+            "QuantumSimulation",
+            "CollapsibleSection(SecurityAnalysisCharts)",
+            "CollapsibleSection(6LayerScoringBreakdown)",
+            "CollapsibleSection(EndpointFindings)",
+            "ThreatActorAttribution",
+            "ScanConfidence"
+          ]
+        }
+      }
+    },
+    "remediation": {
+      "label": "Remediation",
+      "icon": "ClipboardCheck",
+      "description": "PQC migration roadmap and actionable remediation",
+      "subTabs": {
+        "recommend": {
+          "label": "Recommend",
+          "icon": "ClipboardCheck",
+          "phaseId": "phase-recommend",
+          "components": [
+            "PhaseDivider(Recommend)",
+            "RemediationTimeline",
+            "PQCConfigGenerator(instance1)",
+            "RemediationTrackerKanban",
+            "ActionButtonsRow"
+          ]
+        },
+        "remediate": {
+          "label": "Remediate",
+          "icon": "Code",
+          "phaseId": "phase-remediate",
+          "components": [
+            "PhaseDivider(Remediate)",
+            "PQCConfigGenerator(instance2)"
+          ]
+        }
+      }
+    },
+    "intelligence": {
+      "label": "Intelligence",
+      "icon": "Brain",
+      "description": "AI-powered risk prediction, attack simulation, systemic analysis",
+      "subTabs": {
+        "predict": {
+          "label": "Predict",
+          "icon": "Brain",
+          "phaseId": "phase-predict",
+          "components": [
+            "PhaseDivider(Predict)",
+            "QuantumRiskPredictor"
+          ]
+        },
+        "simulate": {
+          "label": "Simulate",
+          "icon": "Skull",
+          "phaseId": "phase-simulate",
+          "components": [
+            "PhaseDivider(Simulate)",
+            "HNDLSimulator"
+          ]
+        },
+        "contagion": {
+          "label": "Contagion",
+          "icon": "Network",
+          "phaseId": "phase-contagion",
+          "components": [
+            "PhaseDivider(Contagion)",
+            "ContagionAnalysis"
+          ]
+        }
+      }
+    },
+    "governance": {
+      "label": "Governance",
+      "icon": "ShieldCheck",
+      "description": "Regulatory compliance, NQM tracking, certification, exports",
+      "subTabs": {
+        "comply": {
+          "label": "Comply",
+          "icon": "ClipboardCheck",
+          "phaseId": "phase-comply",
+          "components": [
+            "PhaseDivider(Comply)",
+            "ComplianceDashboard"
+          ]
+        },
+        "nqm": {
+          "label": "NQM",
+          "icon": "Flag",
+          "phaseId": "phase-nqm",
+          "components": [
+            "PhaseDivider(NQMCompliance)",
+            "IndiaNQMTracker"
+          ]
+        },
+        "innovate": {
+          "label": "Innovate",
+          "icon": "Cpu",
+          "phaseId": "phase-innovate",
+          "components": [
+            "PhaseDivider(Innovate)",
+            "EmergingTechDashboard"
+          ]
+        },
+        "certify": {
+          "label": "Certify",
+          "icon": "Award",
+          "phaseId": "phase-certify",
+          "components": [
+            "PhaseDivider(CertifyExport)",
+            "CBOMAttestation",
+            "IntegrationActions",
+            "LockedFeaturesTeaser"
+          ]
+        }
+      }
+    }
+  },
+
+  "components": {
+    "pages": {
+      "Results": {
+        "file": "src/pages/Results.jsx",
+        "exportType": "default",
+        "routeProps": ["scanId (URL param)", "domain (search param)"],
+        "state": [
+          "data: object|null — full scan result from /api/results/:scanId",
+          "loading: boolean",
+          "error: string|null",
+          "remediationItems: array — derived from data.deprecatedFeatures + data.vendors + data.hndlStatus",
+          "expandedSections: object — collapsible section toggle state",
+          "activeTab: string — NEW: 'assessment'|'remediation'|'intelligence'|'governance'",
+          "activeSubTab: object — NEW: { assessment:'classify', remediation:'recommend', ... }"
+        ],
+        "inlineComponents": [
+          {
+            "name": "SectionErrorBoundary",
+            "type": "class",
+            "purpose": "Prevents child component crashes from blanking entire page",
+            "wraps": "Every imported component"
+          },
+          {
+            "name": "PhaseDivider",
+            "type": "function",
+            "props": ["icon: ReactNode", "label: string", "sublabel: string", "id: string"],
+            "purpose": "Section header with icon, label, gradient line",
+            "instances": 11
+          },
+          {
+            "name": "CollapsibleSection",
+            "type": "function",
+            "props": ["title: ReactNode", "expanded: boolean", "onToggle: function", "count: number", "children: ReactNode"],
+            "purpose": "Expandable/collapsible card wrapper",
+            "instances": 3
+          },
+          {
+            "name": "IntegrationActions",
+            "type": "function",
+            "props": ["scanId: string", "domain: string", "data: object"],
+            "purpose": "Jira/Slack/Teams/SIEM/Email/Export action buttons",
+            "lines": "1361-1615"
+          }
+        ]
+      },
+      "Scanning": {
+        "file": "src/pages/Scanning.jsx",
+        "exportType": "default",
+        "routeProps": ["scanId (URL param)", "domain (search param)"],
+        "state": [
+          "completedSteps: array — SSE progress events",
+          "currentStep: object|null — current active step",
+          "progress: number — 0-100",
+          "watchers: number — concurrent viewers",
+          "scanComplete: boolean",
+          "error: string|null"
+        ],
+        "sections": [
+          { "name": "Header", "description": "Domain name + watchers badge" },
+          { "name": "LiveDataBanner", "description": "Green LIVE indicator" },
+          { "name": "SegmentedPipeline", "description": "5-phase progress with segmented lines around icons" },
+          { "name": "ProgressBar", "description": "Linear 0-100% bar" },
+          { "name": "StatisticsCounters", "description": "3-col grid: endpoints, handshakes, ciphers" },
+          { "name": "ErrorBanner", "description": "Red alert box" },
+          { "name": "TerminalOutput", "description": "macOS-style terminal with step log" },
+          { "name": "WhatsHappening", "description": "Phase explainer box" },
+          { "name": "CompletionSummary", "description": "3-stat summary with pulseGlow animation" },
+          { "name": "ShareSection", "description": "Copy Link + QR code" }
+        ]
+      }
+    },
+    "imported": [
+      {
+        "name": "QuantumSimulation",
+        "file": "src/components/QuantumSimulation.jsx",
+        "props": { "scanId": "string" },
+        "usedIn": ["Results (Assessment > Analyze)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "RemediationTimeline",
+        "file": "src/components/RemediationTimeline.jsx",
+        "props": { "scanData": "object" },
+        "usedIn": ["Results (Remediation > Recommend)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "PQCConfigGenerator",
+        "file": "src/components/PQCConfigGenerator.jsx",
+        "props": { "scanData": "object" },
+        "usedIn": [
+          "Results (Remediation > Recommend) — instance 1",
+          "Results (Remediation > Remediate) — instance 2"
+        ],
+        "wrappedBy": "SectionErrorBoundary",
+        "note": "Rendered twice in Results.jsx with identical props"
+      },
+      {
+        "name": "ComplianceDashboard",
+        "file": "src/components/ComplianceDashboard.jsx",
+        "props": { "scanData": "object" },
+        "usedIn": ["Results (Governance > Comply)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "QuantumRiskPredictor",
+        "file": "src/components/QuantumRiskPredictor.jsx",
+        "props": { "scanData": "object" },
+        "usedIn": ["Results (Intelligence > Predict)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "CBOMAttestation",
+        "file": "src/components/CBOMAttestation.jsx",
+        "props": { "scanId": "string", "scanData": "object" },
+        "usedIn": ["Results (Governance > Certify)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "EmergingTechDashboard",
+        "file": "src/components/EmergingTechDashboard.jsx",
+        "props": { "scanData": "object" },
+        "usedIn": ["Results (Governance > Innovate)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "ContagionAnalysis",
+        "file": "src/components/ContagionAnalysis.jsx",
+        "props": { "scanData": "object" },
+        "usedIn": ["Results (Intelligence > Contagion)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "HNDLSimulator",
+        "file": "src/components/HNDLSimulator.jsx",
+        "props": { "scanData": "object" },
+        "usedIn": ["Results (Intelligence > Simulate)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "IndiaNQMTracker",
+        "file": "src/components/IndiaNQMTracker.jsx",
+        "props": { "scanData": "object" },
+        "usedIn": ["Results (Governance > NQM)"],
+        "wrappedBy": "SectionErrorBoundary"
+      },
+      {
+        "name": "ThreatAssistant",
+        "file": "src/components/ThreatAssistant.jsx",
+        "props": { "scanId": "string", "scanData": "object" },
+        "usedIn": ["Results (floating, always visible)"],
+        "position": "fixed bottom-right"
+      }
+    ],
+    "shared": [
+      {
+        "name": "cardStyle",
+        "type": "style-object",
+        "definedIn": "src/pages/Results.jsx:49-57",
+        "properties": {
+          "padding": "1.5rem",
+          "background": "var(--bg-surface)",
+          "border": "1px solid var(--border-color)",
+          "borderRadius": "16px",
+          "transition": "all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",
+          "position": "relative",
+          "overflow": "hidden"
+        }
+      },
+      {
+        "name": "cardHeader",
+        "type": "style-object",
+        "definedIn": "src/pages/Results.jsx:59-66",
+        "properties": {
+          "color": "var(--text-muted)",
+          "fontSize": "0.7rem",
+          "fontFamily": "var(--font-mono)",
+          "marginBottom": "1rem",
+          "letterSpacing": "0.06em",
+          "textTransform": "uppercase"
+        }
+      }
+    ],
+    "charts": [
+      {
+        "name": "LayerScoresBarChart",
+        "library": "recharts",
+        "type": "ReBarChart + Bar + Cell",
+        "dataSource": "data.layersSummary",
+        "location": "Results (Assessment > Analyze > CollapsibleSection)"
+      },
+      {
+        "name": "EndpointSecurityBarChart",
+        "library": "recharts",
+        "type": "ReBarChart + Bar + Cell",
+        "dataSource": "data.vpnFindings + data.apiFindings",
+        "location": "Results (Assessment > Analyze > CollapsibleSection)"
+      },
+      {
+        "name": "VendorRiskPieChart",
+        "library": "recharts",
+        "type": "PieChart + Pie (donut) + Cell",
+        "dataSource": "data.vendors (aggregated by tier)",
+        "location": "Results (Assessment > Analyze > CollapsibleSection)",
+        "condition": "data.vendors.length > 1 AND >= 2 distinct tiers"
+      }
+    ]
+  },
+
+  "implementationPlan": {
+    "phases": [
+      {
+        "id": "phase-0",
+        "name": "Pre-flight",
+        "steps": [
+          "Verify npm run build passes cleanly",
+          "Record screenshot baselines of all 11 phase sections",
+          "Document current PhaseDivider id-to-scroll-position mapping"
+        ]
+      },
+      {
+        "id": "phase-1",
+        "name": "Add Tab Infrastructure",
+        "file": "src/pages/Results.jsx",
+        "steps": [
+          {
+            "action": "INSERT",
+            "location": "After line ~122 (after expandedSections state)",
+            "code": "const [activeTab, setActiveTab] = useState('assessment'); const [activeSubTab, setActiveSubTab] = useState({ assessment: 'classify', remediation: 'recommend', intelligence: 'predict', governance: 'comply' });"
+          },
+          {
+            "action": "INSERT",
+            "location": "After state declarations, before return",
+            "code": "TAB_CONFIG object with label/icon/subTabs for all 4 main tabs"
+          },
+          {
+            "action": "REPLACE",
+            "target": "Existing PHASE NAVIGATOR horizontal scroll bar",
+            "replacement": "Two-tier tab bar: main tabs (4 buttons) + sub-tab bar (varies per main tab)"
+          }
+        ]
+      },
+      {
+        "id": "phase-2",
+        "name": "Wrap Content in Tab Guards",
+        "file": "src/pages/Results.jsx",
+        "steps": [
+          {
+            "action": "WRAP",
+            "target": "CLASSIFY content (Executive Verdict + 4-Quadrant Grid)",
+            "guard": "activeTab === 'assessment' && activeSubTab.assessment === 'classify'"
+          },
+          {
+            "action": "WRAP",
+            "target": "ANALYZE content (QuantumSimulation + Charts + 6-Layer + Endpoints + ThreatActor + Confidence)",
+            "guard": "activeTab === 'assessment' && activeSubTab.assessment === 'analyze'"
+          },
+          {
+            "action": "WRAP",
+            "target": "RECOMMEND content (Timeline + PQCConfig1 + Kanban)",
+            "guard": "activeTab === 'remediation' && activeSubTab.remediation === 'recommend'"
+          },
+          {
+            "action": "WRAP",
+            "target": "REMEDIATE content (PQCConfig2)",
+            "guard": "activeTab === 'remediation' && activeSubTab.remediation === 'remediate'"
+          },
+          {
+            "action": "WRAP",
+            "target": "PREDICT content (QuantumRiskPredictor)",
+            "guard": "activeTab === 'intelligence' && activeSubTab.intelligence === 'predict'"
+          },
+          {
+            "action": "WRAP",
+            "target": "SIMULATE content (HNDLSimulator)",
+            "guard": "activeTab === 'intelligence' && activeSubTab.intelligence === 'simulate'"
+          },
+          {
+            "action": "WRAP",
+            "target": "CONTAGION content (ContagionAnalysis)",
+            "guard": "activeTab === 'intelligence' && activeSubTab.intelligence === 'contagion'"
+          },
+          {
+            "action": "WRAP",
+            "target": "COMPLY content (ComplianceDashboard)",
+            "guard": "activeTab === 'governance' && activeSubTab.governance === 'comply'"
+          },
+          {
+            "action": "WRAP",
+            "target": "NQM content (IndiaNQMTracker)",
+            "guard": "activeTab === 'governance' && activeSubTab.governance === 'nqm'"
+          },
+          {
+            "action": "WRAP",
+            "target": "INNOVATE content (EmergingTechDashboard)",
+            "guard": "activeTab === 'governance' && activeSubTab.governance === 'innovate'"
+          },
+          {
+            "action": "WRAP",
+            "target": "CERTIFY content (CBOM + Integrations + LockedFeatures)",
+            "guard": "activeTab === 'governance' && activeSubTab.governance === 'certify'"
+          }
+        ]
+      },
+      {
+        "id": "phase-3",
+        "name": "Sticky Header",
+        "file": "src/pages/Results.jsx",
+        "steps": [
+          {
+            "action": "WRAP",
+            "target": "Header + KPI row + Main tab bar",
+            "wrapper": "div with position:sticky, top:0, zIndex:20, background:var(--bg-main)"
+          },
+          {
+            "action": "UPDATE",
+            "target": "All PhaseDivider scrollMarginTop values",
+            "from": "1rem",
+            "to": "12rem"
+          }
+        ]
+      },
+      {
+        "id": "phase-4",
+        "name": "Move Action Buttons",
+        "file": "src/pages/Results.jsx",
+        "steps": [
+          {
+            "action": "MOVE",
+            "target": "Action Buttons row (Ecosystem Graph, Migration Roadmap, Full CBOM, Board Presentation)",
+            "from": "After Endpoint Findings section (mid-page)",
+            "to": "Inside RECOMMEND sub-tab, after Remediation Tracker Kanban"
+          }
+        ]
+      },
+      {
+        "id": "phase-5",
+        "name": "Visual Polish",
+        "steps": [
+          {
+            "action": "ADD",
+            "file": "src/index.css",
+            "code": "@keyframes tabFadeIn { from { opacity:0; transform:translateY(8px) } to { opacity:1; transform:translateY(0) } }"
+          },
+          {
+            "action": "APPLY",
+            "target": "Each tab content wrapper div",
+            "style": "animation: tabFadeIn 0.3s ease-out"
+          }
+        ]
+      },
+      {
+        "id": "phase-6",
+        "name": "Verification",
+        "steps": [
+          "npm run build — must pass cleanly",
+          "Each of 4 main tabs shows correct content",
+          "Each of 11 sub-tabs shows correct phase content",
+          "No components removed or data fabricated",
+          "All animations preserved",
+          "All integration buttons functional",
+          "CollapsibleSection expand/collapse works within tabs",
+          "Remediation Kanban click-to-move works",
+          "ThreatAssistant floating widget still accessible",
+          "Responsive at 768px, 1024px, 1440px widths"
+        ]
+      }
+    ],
+    "filesModified": [
+      {
+        "file": "src/pages/Results.jsx",
+        "changeType": "modify",
+        "description": "Add tab/sub-tab state, replace phase navigator with tab bar, wrap sections in conditional guards, make header sticky"
+      },
+      {
+        "file": "src/index.css",
+        "changeType": "modify",
+        "description": "Add tabFadeIn keyframe animation"
+      }
+    ],
+    "filesCreated": [],
+    "filesDeleted": [],
+    "componentFilesModified": [],
+    "backendChanges": []
+  }
+}

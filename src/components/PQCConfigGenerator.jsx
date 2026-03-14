@@ -9,7 +9,8 @@ const today = () => new Date().toISOString().split('T')[0];
 
 function detectServerType(scanData) {
   if (!scanData) return null;
-  const endpoints = scanData.endpoints || [];
+  const raw = scanData.endpoints;
+  const endpoints = Array.isArray(raw) ? raw : [];
   for (const ep of endpoints) {
     const hdr = (ep.headers || ep.server || '').toLowerCase();
     if (hdr.includes('nginx')) return 'nginx';

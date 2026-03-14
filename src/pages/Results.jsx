@@ -71,7 +71,7 @@ function PhaseDivider({ icon, label, sublabel, id }) {
         <div id={id} style={{
             display: 'flex', alignItems: 'center', gap: '0.75rem',
             margin: '2.5rem 0 1.25rem', padding: '0 0.25rem',
-            scrollMarginTop: '1rem',
+            scrollMarginTop: '12rem',
         }}>
             <div style={{
                 width: '32px', height: '32px', borderRadius: '8px',
@@ -120,6 +120,55 @@ export default function Results() {
     const [error, setError] = useState(null);
     const [remediationItems, setRemediationItems] = useState([]);
     const [expandedSections, setExpandedSections] = useState({});
+    const [activeTab, setActiveTab] = useState('assessment');
+    const [activeSubTab, setActiveSubTab] = useState({
+        assessment: 'classify',
+        remediation: 'recommend',
+        intelligence: 'predict',
+        governance: 'comply',
+    });
+
+    const switchSubTab = (tab, sub) => {
+        setActiveSubTab(prev => ({ ...prev, [tab]: sub }));
+    };
+
+    const TAB_CONFIG = {
+        assessment: {
+            label: 'Assessment',
+            icon: Target,
+            subTabs: [
+                { key: 'classify', label: 'Classify', icon: Target },
+                { key: 'analyze', label: 'Analyze', icon: Scan },
+            ],
+        },
+        remediation: {
+            label: 'Remediation',
+            icon: ClipboardCheck,
+            subTabs: [
+                { key: 'recommend', label: 'Recommend', icon: ClipboardCheck },
+                { key: 'remediate', label: 'Remediate', icon: Code },
+            ],
+        },
+        intelligence: {
+            label: 'Intelligence',
+            icon: Brain,
+            subTabs: [
+                { key: 'predict', label: 'Predict', icon: Brain },
+                { key: 'simulate', label: 'Simulate', icon: Skull },
+                { key: 'contagion', label: 'Contagion', icon: Network },
+            ],
+        },
+        governance: {
+            label: 'Governance',
+            icon: ShieldCheck,
+            subTabs: [
+                { key: 'comply', label: 'Comply', icon: ClipboardCheck },
+                { key: 'nqm', label: 'NQM', icon: Flag },
+                { key: 'innovate', label: 'Innovate', icon: Cpu },
+                { key: 'certify', label: 'Certify', icon: Award },
+            ],
+        },
+    };
 
     const toggleSection = (key) => setExpandedSections(prev => ({ ...prev, [key]: !prev[key] }));
 
@@ -229,6 +278,20 @@ export default function Results() {
 
     return (
         <div className="container" style={{ padding: '2rem 24px 4rem' }}>
+
+            {/* ═══════ STICKY HEADER ═══════ */}
+            <div style={{
+                position: 'sticky',
+                top: 0,
+                zIndex: 20,
+                background: 'var(--bg-main)',
+                paddingBottom: '0.5rem',
+                marginLeft: '-24px',
+                marginRight: '-24px',
+                paddingLeft: '24px',
+                paddingRight: '24px',
+                borderBottom: '1px solid var(--border-color)',
+            }}>
             
             {/* Header */}
             <div style={{ 
@@ -319,49 +382,60 @@ export default function Results() {
                 </div>
             </div>
 
-            {/* ═══════ PHASE NAVIGATOR ═══════ */}
+            {/* ═══════ MAIN TAB BAR ═══════ */}
             <div style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem',
-                marginBottom: '2rem', padding: '0.75rem 1rem',
-                background: 'var(--bg-surface)', border: '1px solid var(--border-color)',
-                borderRadius: '12px', flexWrap: 'wrap',
+                display: 'flex', gap: '0', marginBottom: '0',
+                borderBottom: '1px solid var(--border-color)',
+                padding: '0 0.5rem',
             }}>
-                {[
-                    { id: 'classify', label: 'CLASSIFY' },
-                    { id: 'analyze', label: 'ANALYZE' },
-                    { id: 'recommend', label: 'RECOMMEND' },
-                    { id: 'predict', label: 'PREDICT' },
-                    { id: 'simulate', label: 'SIMULATE' },
-                    { id: 'contagion', label: 'CONTAGION' },
-                    { id: 'comply', label: 'COMPLY' },
-                    { id: 'nqm', label: 'NQM' },
-                    { id: 'innovate', label: 'INNOVATE' },
-                    { id: 'remediate', label: 'REMEDIATE' },
-                    { id: 'certify', label: 'CERTIFY' },
-                ].map((phase, idx, arr) => (
-                    <span key={phase.id} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                        <button
-                            onClick={() => {
-                                const el = document.getElementById(`phase-${phase.id}`);
-                                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                            }}
-                            style={{
-                                background: 'none', border: '1px solid transparent', cursor: 'pointer',
-                                padding: '0.35rem 0.75rem', borderRadius: '6px',
-                                fontSize: '0.7rem', fontWeight: 700, fontFamily: 'var(--font-mono)',
-                                color: 'var(--accent-cyan)', letterSpacing: '0.06em',
-                                transition: 'all 0.15s',
-                            }}
-                            onMouseOver={e => { e.currentTarget.style.background = 'rgba(0,180,255,0.08)'; e.currentTarget.style.borderColor = 'rgba(0,180,255,0.2)'; }}
-                            onMouseOut={e => { e.currentTarget.style.background = 'none'; e.currentTarget.style.borderColor = 'transparent'; }}
-                        >
-                            {phase.label}
+                {Object.entries(TAB_CONFIG).map(([key, cfg]) => {
+                    const Icon = cfg.icon;
+                    const isActive = activeTab === key;
+                    return (
+                        <button key={key} onClick={() => setActiveTab(key)} style={{
+                            flex: 1, padding: '0.75rem 0.5rem',
+                            background: 'none', border: 'none', cursor: 'pointer',
+                            borderBottom: isActive ? '2px solid var(--accent-cyan)' : '2px solid transparent',
+                            color: isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                            fontSize: '0.75rem', fontWeight: isActive ? 600 : 400,
+                            fontFamily: 'var(--font-mono)', textTransform: 'uppercase',
+                            letterSpacing: '0.06em', transition: 'all 0.2s ease',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem',
+                        }}>
+                            <Icon size={14} /> {cfg.label}
                         </button>
-                        {idx < arr.length - 1 && (
-                            <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', opacity: 0.5 }}>&rarr;</span>
-                        )}
-                    </span>
-                ))}
+                    );
+                })}
+            </div>
+
+            </div>{/* END STICKY HEADER */}
+
+            {/* ═══════ SUB-TAB BAR ═══════ */}
+            <div style={{
+                display: 'flex', gap: '0.5rem', margin: '1.5rem 0',
+                padding: '0.5rem', background: 'var(--bg-surface)',
+                borderRadius: '10px', border: '1px solid var(--border-color)',
+            }}>
+                {TAB_CONFIG[activeTab].subTabs.map(sub => {
+                    const SubIcon = sub.icon;
+                    const isActive = activeSubTab[activeTab] === sub.key;
+                    return (
+                        <button key={sub.key}
+                            onClick={() => switchSubTab(activeTab, sub.key)}
+                            style={{
+                                flex: 1, padding: '0.5rem', borderRadius: '8px',
+                                background: isActive ? 'rgba(0,180,255,0.1)' : 'transparent',
+                                border: isActive ? '1px solid rgba(0,180,255,0.3)' : '1px solid transparent',
+                                color: isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                                cursor: 'pointer', fontSize: '0.72rem', fontWeight: isActive ? 600 : 400,
+                                fontFamily: 'var(--font-mono)', textTransform: 'uppercase',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem',
+                                transition: 'all 0.2s ease',
+                            }}>
+                            <SubIcon size={12} /> {sub.label}
+                        </button>
+                    );
+                })}
             </div>
 
             {/* ═══════ EXECUTIVE VERDICT — single-glance assessment ═══════ */}
@@ -428,7 +502,9 @@ export default function Results() {
                 );
             })()}
 
-            {/* ═══════ PHASE: CLASSIFY — Risk Classification ═══════ */}
+            {/* ═══════ TAB: ASSESSMENT > CLASSIFY ═══════ */}
+            {activeTab === 'assessment' && activeSubTab.assessment === 'classify' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
             <PhaseDivider id="phase-classify" icon={<Target size={16} color="var(--accent-cyan)" />} label="Classify" sublabel="Cryptographic risk classification and posture scoring" />
 
             {/* Main 4-Quadrant Grid */}
@@ -792,8 +868,12 @@ const displayYear = (typeof horizon === 'object'
                     </div>
                 </div>
             </div>
+            </div>
+            )}
 
-            {/* ═══════ PHASE: ANALYZE — Deep Cryptographic Analysis ═══════ */}
+            {/* ═══════ TAB: ASSESSMENT > ANALYZE ═══════ */}
+            {activeTab === 'assessment' && activeSubTab.assessment === 'analyze' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
             <PhaseDivider id="phase-analyze" icon={<Scan size={16} color="var(--accent-cyan)" />} label="Analyze" sublabel="Cipher suite validation, crypto inventory, and endpoint assessment" />
 
             {/* Quantum Threat Intelligence Engine — moved up for analysis-first flow */}
@@ -1015,13 +1095,118 @@ const displayYear = (typeof horizon === 'object'
                 </CollapsibleSection>
             )}
 
-            {/* Action Buttons */}
+
+
+            {/* ═══════ Threat Actor Attribution ═══════ */}
+            {data.threatAttributions?.length > 0 && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>THREAT ACTOR ATTRIBUTION</div>
+                    <div style={{ display: 'grid', gap: '0.75rem' }}>
+                        {data.threatAttributions.map((t, i) => (
+                            <div key={i} style={{ padding: '1rem', background: 'rgba(239, 68, 68, 0.06)', borderRadius: '10px', border: '1px solid rgba(239, 68, 68, 0.15)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                                    <span style={{ fontWeight: 600, color: '#ef4444', fontSize: '0.95rem' }}>{t.actor}</span>
+                                    <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 600,
+                                        background: t.relevance === 'HIGH' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(249, 115, 22, 0.15)',
+                                        color: t.relevance === 'HIGH' ? '#ef4444' : '#f97316' }}>{t.relevance}</span>
+                                </div>
+                                <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t.description}</div>
+                                <div style={{ display: 'flex', gap: '1rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                    <span>Origin: {t.origin}</span>
+                                    {t.vendor && <span>Via: {t.vendor}</span>}
+                                    <span>Ref: {t.reference}</span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* ═══════ Confidence Scoring ═══════ */}
+            {data.confidence && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>SCAN CONFIDENCE</div>
+                    <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: data.confidence.level === 'HIGH' ? '#00ff94' : data.confidence.level === 'MEDIUM' ? '#f59e0b' : '#ef4444' }}>
+                                {data.confidence.level}
+                            </div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Confidence Level</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.display || `±${data.confidence.uncertainty}`}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Score Margin</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{data.confidence.endpoint_count || data.endpoints?.total || 0}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Endpoints Sampled</div>
+                        </div>
+                        <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.data_source_count || '-'}</div>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Data Sources</div>
+                        </div>
+                    </div>
+                </div>
+            )}
+            </div>
+            )}
+
+            {/* ═══════ TAB: REMEDIATION > RECOMMEND ═══════ */}
+            {activeTab === 'remediation' && activeSubTab.remediation === 'recommend' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
+            <PhaseDivider id="phase-recommend" icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Recommend" sublabel="PQC migration roadmap and actionable remediation steps" />
+
+            {/* ═══════ PQC Migration Roadmap (Timeline) ═══════ */}
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <RemediationTimeline scanData={data} />
+            </div>
+
+            {/* ═══════ PQC Configuration Generator ═══════ */}
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <PQCConfigGenerator scanData={data} />
+            </div>
+
+            {/* ═══════ Remediation Tracker (Kanban) ═══════ */}
+            {remediationItems.length > 0 && (
+                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                    <div style={cardHeader}>REMEDIATION TRACKER</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', minHeight: '120px' }}>
+                        {['todo', 'in_progress', 'resolved'].map(col => (
+                            <div key={col}>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: col === 'todo' ? '#ef4444' : col === 'in_progress' ? '#f59e0b' : '#00ff94', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                    {col === 'todo' ? 'To Address' : col === 'in_progress' ? 'In Progress' : 'Resolved'} ({remediationItems.filter(it => it.status === col).length})
+                                </div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                    {remediationItems.filter(it => it.status === col).map(item => (
+                                        <div key={item.id} style={{ padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
+                                            onClick={() => {
+                                                const next = item.status === 'todo' ? 'in_progress' : item.status === 'in_progress' ? 'resolved' : 'todo';
+                                                setRemediationItems(prev => prev.map(p => p.id === item.id ? { ...p, status: next } : p));
+                                            }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                                                <span style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: '0.8rem' }}>{item.title.length > 60 ? item.title.slice(0, 57) + '...' : item.title}</span>
+                                                <span style={{ padding: '1px 6px', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 600,
+                                                    background: item.severity === 'critical' ? 'rgba(220, 38, 38, 0.15)' : 'rgba(239, 68, 68, 0.1)',
+                                                    color: item.severity === 'critical' ? '#dc2626' : '#ef4444' }}>{item.severity}</span>
+                                            </div>
+                                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Click to move →</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* Action Buttons (moved from Analyze) */}
             <div style={{ 
                 display: 'flex', 
                 justifyContent: 'center', 
                 gap: '1rem',
                 flexWrap: 'wrap',
-                marginBottom: '3rem'
+                marginBottom: '2rem',
+                marginTop: '1.5rem'
             }}>
                 <Link 
                     to={`/ecosystem/${scanId}?domain=${encodeURIComponent(domain)}`}
@@ -1109,149 +1294,84 @@ const displayYear = (typeof horizon === 'object'
                 </Link>
             </div>
 
-            {/* ═══════ Threat Actor Attribution ═══════ */}
-            {data.threatAttributions?.length > 0 && (
-                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
-                    <div style={cardHeader}>THREAT ACTOR ATTRIBUTION</div>
-                    <div style={{ display: 'grid', gap: '0.75rem' }}>
-                        {data.threatAttributions.map((t, i) => (
-                            <div key={i} style={{ padding: '1rem', background: 'rgba(239, 68, 68, 0.06)', borderRadius: '10px', border: '1px solid rgba(239, 68, 68, 0.15)' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                                    <span style={{ fontWeight: 600, color: '#ef4444', fontSize: '0.95rem' }}>{t.actor}</span>
-                                    <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 600,
-                                        background: t.relevance === 'HIGH' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(249, 115, 22, 0.15)',
-                                        color: t.relevance === 'HIGH' ? '#ef4444' : '#f97316' }}>{t.relevance}</span>
-                                </div>
-                                <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t.description}</div>
-                                <div style={{ display: 'flex', gap: '1rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                                    <span>Origin: {t.origin}</span>
-                                    {t.vendor && <span>Via: {t.vendor}</span>}
-                                    <span>Ref: {t.reference}</span>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {/* ═══════ Confidence Scoring ═══════ */}
-            {data.confidence && (
-                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
-                    <div style={cardHeader}>SCAN CONFIDENCE</div>
-                    <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                        <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: data.confidence.level === 'HIGH' ? '#00ff94' : data.confidence.level === 'MEDIUM' ? '#f59e0b' : '#ef4444' }}>
-                                {data.confidence.level}
-                            </div>
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Confidence Level</div>
-                        </div>
-                        <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.display || `±${data.confidence.uncertainty}`}</div>
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Score Margin</div>
-                        </div>
-                        <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{data.confidence.endpoint_count || data.endpoints?.total || 0}</div>
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Endpoints Sampled</div>
-                        </div>
-                        <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.data_source_count || '-'}</div>
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Data Sources</div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* ═══════ PHASE: RECOMMEND — Actionable Remediation ═══════ */}
-            <PhaseDivider id="phase-recommend" icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Recommend" sublabel="PQC migration roadmap and actionable remediation steps" />
-
-            {/* ═══════ PQC Migration Roadmap (Timeline) ═══════ */}
-            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
-                <RemediationTimeline scanData={data} />
             </div>
+            )}
 
-            {/* ═══════ PQC Configuration Generator ═══════ */}
+            {/* ═══════ TAB: REMEDIATION > REMEDIATE ═══════ */}
+            {activeTab === 'remediation' && activeSubTab.remediation === 'remediate' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
+            <PhaseDivider id="phase-remediate" icon={<Code size={16} color="var(--accent-cyan)" />} label="Remediate" sublabel="Ready-to-deploy PQC server configurations" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <PQCConfigGenerator scanData={data} />
             </div>
-
-            {/* ═══════ Remediation Tracker (Kanban) ═══════ */}
-            {remediationItems.length > 0 && (
-                <div style={{ ...cardStyle, marginBottom: '2rem' }}>
-                    <div style={cardHeader}>REMEDIATION TRACKER</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', minHeight: '120px' }}>
-                        {['todo', 'in_progress', 'resolved'].map(col => (
-                            <div key={col}>
-                                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: col === 'todo' ? '#ef4444' : col === 'in_progress' ? '#f59e0b' : '#00ff94', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                                    {col === 'todo' ? 'To Address' : col === 'in_progress' ? 'In Progress' : 'Resolved'} ({remediationItems.filter(it => it.status === col).length})
-                                </div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                                    {remediationItems.filter(it => it.status === col).map(item => (
-                                        <div key={item.id} style={{ padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
-                                            onClick={() => {
-                                                const next = item.status === 'todo' ? 'in_progress' : item.status === 'in_progress' ? 'resolved' : 'todo';
-                                                setRemediationItems(prev => prev.map(p => p.id === item.id ? { ...p, status: next } : p));
-                                            }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                                                <span style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: '0.8rem' }}>{item.title.length > 60 ? item.title.slice(0, 57) + '...' : item.title}</span>
-                                                <span style={{ padding: '1px 6px', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 600,
-                                                    background: item.severity === 'critical' ? 'rgba(220, 38, 38, 0.15)' : 'rgba(239, 68, 68, 0.1)',
-                                                    color: item.severity === 'critical' ? '#dc2626' : '#ef4444' }}>{item.severity}</span>
-                                            </div>
-                                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Click to move →</div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+            </div>
             )}
 
-            {/* ═══════ PHASE: PREDICT — AI Quantum Risk Timeline ═══════ */}
+            {/* ═══════ TAB: INTELLIGENCE > PREDICT ═══════ */}
+            {activeTab === 'intelligence' && activeSubTab.intelligence === 'predict' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
             <PhaseDivider id="phase-predict" icon={<Brain size={16} color="var(--accent-cyan)" />} label="Predict" sublabel="AI-powered quantum risk timeline and what-if scenario modeling" />
 
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <QuantumRiskPredictor scanData={data} />
             </div>
 
-            {/* ═══════ PHASE: SIMULATE — HNDL Attack Simulation ═══════ */}
+            </div>
+            )}
+
+            {/* ═══════ TAB: INTELLIGENCE > SIMULATE ═══════ */}
+            {activeTab === 'intelligence' && activeSubTab.intelligence === 'simulate' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
             <PhaseDivider id="phase-simulate" icon={<Skull size={16} color="#ef4444" />} label="Simulate" sublabel="Harvest Now, Decrypt Later attack simulation and Mosca's Inequality analysis" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <HNDLSimulator scanData={data} />
             </div>
+            </div>
+            )}
 
-            {/* ═══════ PHASE: CONTAGION — Cross-Bank Systemic Risk ═══════ */}
+            {/* ═══════ TAB: INTELLIGENCE > CONTAGION ═══════ */}
+            {activeTab === 'intelligence' && activeSubTab.intelligence === 'contagion' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
             <PhaseDivider id="phase-contagion" icon={<Network size={16} color="#f59e0b" />} label="Contagion" sublabel="Cross-bank quantum contagion analysis and systemic risk assessment" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <ContagionAnalysis scanData={data} />
             </div>
+            </div>
+            )}
 
-            {/* ═══════ PHASE: COMPLY — Regulatory Compliance ═══════ */}
+            {/* ═══════ TAB: GOVERNANCE > COMPLY ═══════ */}
+            {activeTab === 'governance' && activeSubTab.governance === 'comply' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
             <PhaseDivider id="phase-comply" icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Comply" sublabel="Regulatory compliance mapping — RBI, NIST, CERT-In, India NQM, PCI DSS" />
-
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <ComplianceDashboard scanData={data} />
             </div>
-
-            {/* ═══════ PHASE: INNOVATE — Emerging Technology Readiness ═══════ */}
-            <PhaseDivider id="phase-innovate" icon={<Cpu size={16} color="var(--accent-cyan)" />} label="Innovate" sublabel="Emerging technology readiness — QKD, crypto agility, zero-trust alignment" />
-            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
-                <EmergingTechDashboard scanData={data} />
             </div>
+            )}
 
-            {/* ═══════ PHASE: REMEDIATE — PQC Server Configurations ═══════ */}
-            <PhaseDivider id="phase-remediate" icon={<Code size={16} color="var(--accent-cyan)" />} label="Remediate" sublabel="Ready-to-deploy PQC server configurations" />
-            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
-                <PQCConfigGenerator scanData={data} />
-            </div>
-
-            {/* ═══════ PHASE: NQM — India National Quantum Mission Compliance ═══════ */}
+            {/* ═══════ TAB: GOVERNANCE > NQM ═══════ */}
+            {activeTab === 'governance' && activeSubTab.governance === 'nqm' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
             <PhaseDivider id="phase-nqm" icon={<Flag size={16} color="#f59e0b" />} label="NQM Compliance" sublabel="India National Quantum Mission roadmap tracking and CII compliance" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <IndiaNQMTracker scanData={data} />
             </div>
+            </div>
+            )}
 
-            {/* ═══════ PHASE: CERTIFY & EXPORT ═══════ */}
+            {/* ═══════ TAB: GOVERNANCE > INNOVATE ═══════ */}
+            {activeTab === 'governance' && activeSubTab.governance === 'innovate' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
+            <PhaseDivider id="phase-innovate" icon={<Cpu size={16} color="var(--accent-cyan)" />} label="Innovate" sublabel="Emerging technology readiness — QKD, crypto agility, zero-trust alignment" />
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <EmergingTechDashboard scanData={data} />
+            </div>
+            </div>
+            )}
+
+            {/* ═══════ TAB: GOVERNANCE > CERTIFY ═══════ */}
+            {activeTab === 'governance' && activeSubTab.governance === 'certify' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
             <PhaseDivider id="phase-certify" icon={<Award size={16} color="var(--accent-cyan)" />} label="Certify & Export" sublabel="PQC certification, reporting, and integration actions" />
 
             {/* CBOM Attestation */}
@@ -1327,6 +1447,8 @@ const displayYear = (typeof horizon === 'object'
                     </Link>
                 </div>
             </div>
+            </div>
+            )}
 
             {/* ═══════ Quantum Threat Intelligence Assistant ═══════ */}
             <ThreatAssistant scanId={scanId} scanData={data} />
