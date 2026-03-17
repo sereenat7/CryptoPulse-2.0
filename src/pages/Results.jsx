@@ -45,21 +45,23 @@ import { API_BASE } from '../config';
 
 function getTier(qms) { return getTierFromQms(qms); }
 
-/* ── Shared card style with cyber hover ── */
+/* ── Shared card style — neobrutalism ── */
 const cardStyle = {
     padding: '1.5rem',
-    background: 'var(--bg-surface)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '16px',
-    transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+    background: '#F5F1E8',
+    border: '4px solid #000000',
+    borderRadius: '12px',
+    boxShadow: '8px 8px 0px #000000',
     position: 'relative',
     overflow: 'hidden',
+    color: '#111111',
 };
 
 const cardHeader = {
-    color: 'var(--text-muted)',
-    fontSize: '0.7rem',
-    fontFamily: 'var(--font-mono)',
+    color: '#111111',
+    fontSize: '0.75rem',
+    fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+    fontWeight: 900,
     marginBottom: '1rem',
     letterSpacing: '0.06em',
     textTransform: 'uppercase',
@@ -75,19 +77,19 @@ function PhaseDivider({ icon, label, sublabel, id }) {
         }}>
             <div style={{
                 width: '32px', height: '32px', borderRadius: '8px',
-                background: 'rgba(0,180,255,0.08)', border: '1px solid rgba(0,180,255,0.2)',
+                background: '#FFD400', border: '3px solid #000000',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
             }}>
                 {icon}
             </div>
             <div style={{ flex: 1 }}>
                 <div style={{
-                    fontSize: '0.7rem', fontFamily: 'var(--font-mono)', fontWeight: 700,
-                    color: 'var(--accent-cyan)', letterSpacing: '0.08em', textTransform: 'uppercase',
+                    fontSize: '0.75rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900,
+                    color: '#111111', letterSpacing: '0.08em', textTransform: 'uppercase',
                 }}>{label}</div>
-                {sublabel && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '1px' }}>{sublabel}</div>}
+                {sublabel && <div style={{ fontSize: '0.72rem', color: '#555555', marginTop: '1px' }}>{sublabel}</div>}
             </div>
-            <div style={{ flex: 1, height: '1px', background: 'linear-gradient(90deg, rgba(0,180,255,0.2), transparent)' }} />
+            <div style={{ flex: 1, height: '3px', background: '#000000' }} />
         </div>
     );
 }
@@ -235,34 +237,22 @@ export default function Results() {
 
     if (loading || !data) {
         return (
-            <div className="container cyber-hover pulse-hover" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+            <div className="container" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '4px solid #000000', borderRadius: '12px', background: '#F5F1E8', boxShadow: '8px 8px 0px #000000' }}>
                 <div style={{ color: 'var(--text-secondary)' }}>
                     {error ? (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
                             <AlertTriangle size={48} color="#ef4444" style={{ opacity: 0.8 }} />
                             <div style={{ color: '#ef4444', fontSize: '1.1rem', fontWeight: 500 }}>{error}</div>
-                            <Link to="/enterprise" className="card-hover" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: 'rgba(0, 180, 255, 0.08)', border: '1px solid rgba(0, 180, 255, 0.2)', color: 'var(--accent-cyan)', textDecoration: 'none', borderRadius: '8px', fontWeight: 500, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}
-                                onMouseEnter={e => {
-                                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.15)';
-                                  e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.4)';
-                                  e.currentTarget.style.boxShadow = '0 8px 20px rgba(0, 180, 255, 0.2)';
-                                  e.currentTarget.style.transform = 'translateY(-2px)';
-                                }}
-                                onMouseLeave={e => {
-                                  e.currentTarget.style.background = 'rgba(0, 180, 255, 0.08)';
-                                  e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.2)';
-                                  e.currentTarget.style.boxShadow = 'none';
-                                  e.currentTarget.style.transform = 'none';
-                                }}
+                            <Link to="/enterprise" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.5rem', background: '#FFD400', border: '3px solid #000000', color: '#111111', textDecoration: 'none', borderRadius: '8px', fontWeight: 700, boxShadow: '4px 4px 0px #000000' }}
                             >
                                 <ArrowLeft size={16} /> Run a new scan
                             </Link>
                         </div>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
-                            <Search size={48} className="animate-pulse" style={{ color: 'var(--accent-cyan)', opacity: 0.8 }} />
-                            <h2 style={{ fontSize: '1.25rem', fontWeight: 500, color: 'var(--text-primary)', margin: 0 }}>Compiling Enterprise Scan Results...</h2>
-                            <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Retrieving deep cryptography intelligence.</p>
+                            <Search size={48} style={{ color: '#00C2FF' }} />
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111', margin: 0, textTransform: 'uppercase' }}>Compiling Enterprise Scan Results...</h2>
+                            <p style={{ fontSize: '0.9rem', color: '#555555' }}>Retrieving deep cryptography intelligence.</p>
                         </div>
                     )}
                 </div>
@@ -284,13 +274,13 @@ export default function Results() {
                 position: 'sticky',
                 top: 0,
                 zIndex: 20,
-                background: 'var(--bg-main)',
+                background: '#F5F1E8',
                 paddingBottom: '0.5rem',
                 marginLeft: '-24px',
                 marginRight: '-24px',
                 paddingLeft: '24px',
                 paddingRight: '24px',
-                borderBottom: '1px solid var(--border-color)',
+                borderBottom: '4px solid #000000',
             }}>
             
             {/* Header */}
@@ -302,16 +292,17 @@ export default function Results() {
                 flexWrap: 'wrap',
                 gap: '1.5rem',
                 padding: '1.5rem',
-                border: '2px solid rgba(0, 180, 255, 0.2)',
+                border: '4px solid #000000',
                 borderRadius: '12px',
-                
+                background: '#F5F1E8',
+                boxShadow: '6px 6px 0px #000000',
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                    <div style={{ width: '48px', height: '48px', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Globe size={24} style={{ color: 'var(--accent-cyan)' }} />
+                    <div style={{ width: '48px', height: '48px', background: '#FFD400', border: '3px solid #000000', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Globe size={24} style={{ color: '#111111' }} />
                     </div>
                     <div>
-                        <h1 style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <h1 style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', textTransform: 'uppercase' }}>
                             {data.domain}
                         </h1>
                         <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontFamily: 'var(--font-mono)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -319,7 +310,7 @@ export default function Results() {
                             <span style={{ opacity: 0.5 }}>|</span>
                             <span>ID: {data.scanId || scanId}</span>
                             <span style={{ opacity: 0.5 }}>|</span>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#00ff94', background: 'rgba(0,255,148,0.1)', padding: '2px 8px', borderRadius: '10px', fontSize: '0.75rem' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#111111', background: '#00FF85', padding: '2px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, border: '2px solid #000000' }}>
                                 <CheckCircle2 size={12} /> {data.source === 'real_scan' ? 'Live Scan' : String(data.source || 'real_scan').replace('_', ' ')}
                             </span>
                         </div>
@@ -341,40 +332,38 @@ export default function Results() {
                                 }
                             } catch { /* backend unavailable */ }
                         }}
-                        className="cyber-btn pulse-hover"
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '0.5rem',
                             padding: '0.625rem 1.25rem',
-                            background: 'rgba(34,197,94,0.1)',
-                            color: '#22c55e',
+                            background: '#00FF85',
+                            color: '#111111',
                             borderRadius: '8px',
-                            fontWeight: 600,
+                            fontWeight: 700,
                             fontSize: '0.85rem',
-                            border: '2px solid rgba(34,197,94,0.3)',
+                            border: '3px solid #000000',
                             cursor: 'pointer',
-                            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                            boxShadow: '4px 4px 0px #000000',
                         }}
                     >
                         <Award size={16} /> PQC Certificate
                     </button>
                     <Link
                         to={`/reports/${scanId}?domain=${encodeURIComponent(domain)}`}
-                        className="btn-primary cyber-btn pulse-hover"
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '0.5rem',
                             padding: '0.625rem 1.25rem',
-                            background: 'var(--accent-cyan)',
-                            color: '#000',
+                            background: '#FFD400',
+                            color: '#111111',
                             textDecoration: 'none',
                             borderRadius: '8px',
-                            fontWeight: 600,
+                            fontWeight: 700,
                             fontSize: '0.85rem',
-                            border: '2px solid var(--accent-cyan)',
-                            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                            border: '3px solid #000000',
+                            boxShadow: '4px 4px 0px #000000',
                         }}
                     >
                         <Download size={16} /> Download Report
@@ -384,8 +373,8 @@ export default function Results() {
 
             {/* ═══════ MAIN TAB BAR ═══════ */}
             <div style={{
-                display: 'flex', gap: '0', marginBottom: '0',
-                borderBottom: '1px solid var(--border-color)',
+                display: 'flex', gap: '0.5rem', marginBottom: '0',
+                borderBottom: '3px solid #000000',
                 padding: '0 0.5rem',
             }}>
                 {Object.entries(TAB_CONFIG).map(([key, cfg]) => {
@@ -394,13 +383,16 @@ export default function Results() {
                     return (
                         <button key={key} onClick={() => setActiveTab(key)} style={{
                             flex: 1, padding: '0.75rem 0.5rem',
-                            background: 'none', border: 'none', cursor: 'pointer',
-                            borderBottom: isActive ? '2px solid var(--accent-cyan)' : '2px solid transparent',
-                            color: isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
-                            fontSize: '0.75rem', fontWeight: isActive ? 600 : 400,
-                            fontFamily: 'var(--font-mono)', textTransform: 'uppercase',
-                            letterSpacing: '0.06em', transition: 'all 0.2s ease',
+                            background: isActive ? '#FFD400' : 'transparent',
+                            border: isActive ? '3px solid #000000' : '3px solid transparent',
+                            borderBottom: isActive ? '3px solid #FFD400' : '3px solid transparent',
+                            cursor: 'pointer',
+                            color: isActive ? '#111111' : '#777777',
+                            fontSize: '0.75rem', fontWeight: 900,
+                            fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase',
+                            letterSpacing: '0.06em',
                             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem',
+                            borderRadius: isActive ? '8px 8px 0 0' : '0',
                         }}>
                             <Icon size={14} /> {cfg.label}
                         </button>
@@ -413,8 +405,8 @@ export default function Results() {
             {/* ═══════ SUB-TAB BAR ═══════ */}
             <div style={{
                 display: 'flex', gap: '0.5rem', margin: '1.5rem 0',
-                padding: '0.5rem', background: 'var(--bg-surface)',
-                borderRadius: '10px', border: '1px solid var(--border-color)',
+                padding: '0.5rem', background: '#F5F1E8',
+                borderRadius: '10px', border: '3px solid #000000',
             }}>
                 {TAB_CONFIG[activeTab].subTabs.map(sub => {
                     const SubIcon = sub.icon;
@@ -424,13 +416,12 @@ export default function Results() {
                             onClick={() => switchSubTab(activeTab, sub.key)}
                             style={{
                                 flex: 1, padding: '0.5rem', borderRadius: '8px',
-                                background: isActive ? 'rgba(0,180,255,0.1)' : 'transparent',
-                                border: isActive ? '1px solid rgba(0,180,255,0.3)' : '1px solid transparent',
-                                color: isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
-                                cursor: 'pointer', fontSize: '0.72rem', fontWeight: isActive ? 600 : 400,
-                                fontFamily: 'var(--font-mono)', textTransform: 'uppercase',
+                                background: isActive ? '#FFD400' : 'transparent',
+                                border: isActive ? '3px solid #000000' : '3px solid transparent',
+                                color: isActive ? '#111111' : '#777777',
+                                cursor: 'pointer', fontSize: '0.72rem', fontWeight: 900,
+                                fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem',
-                                transition: 'all 0.2s ease',
                             }}>
                             <SubIcon size={12} /> {sub.label}
                         </button>
@@ -442,23 +433,24 @@ export default function Results() {
             {(() => {
                 const critCount = (data.deprecatedFeatures?.length || 0) + (data.vendors?.filter(v => v.tier === 'critical')?.length || 0);
                 const hndlOpen = data.hndlStatus === 'OPEN';
-                const verdictColor = data.bankQms >= 80 ? '#22c55e' : data.bankQms >= 60 ? '#f59e0b' : '#ef4444';
-                const verdictBg = data.bankQms >= 80 ? 'rgba(34,197,94,0.06)' : data.bankQms >= 60 ? 'rgba(245,158,11,0.06)' : 'rgba(239,68,68,0.06)';
-                const verdictBorder = data.bankQms >= 80 ? 'rgba(34,197,94,0.25)' : data.bankQms >= 60 ? 'rgba(245,158,11,0.25)' : 'rgba(239,68,68,0.25)';
+                const verdictColor = data.bankQms >= 80 ? '#00FF85' : data.bankQms >= 60 ? '#FFD400' : '#FF4D4D';
+                const verdictBg = '#F5F1E8';
+                const verdictBorder = '#000000';
                 const verdictText = data.bankQms >= 80
                     ? `${data.domain} demonstrates quantum-ready cryptographic posture.`
                     : data.bankQms >= 60
                     ? `${data.domain} requires targeted migration to achieve PQC readiness.`
                     : `${data.domain} has critical quantum vulnerabilities requiring immediate action.`;
                 return (
-                    <div className="animate-fade-in" style={{
+                    <div style={{
                         padding: '1.25rem 1.5rem', marginBottom: '2rem', borderRadius: '12px',
-                        background: verdictBg, border: `1px solid ${verdictBorder}`,
+                        background: verdictBg, border: `4px solid ${verdictBorder}`,
+                        boxShadow: '8px 8px 0px #000000',
                         display: 'flex', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap',
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: '1 1 300px' }}>
                             <div style={{
-                                fontSize: '2.5rem', fontWeight: 800, fontFamily: 'var(--font-mono)',
+                                fontSize: '2.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif",
                                 color: verdictColor, lineHeight: 1, minWidth: '60px', textAlign: 'center',
                             }}>{data.bankQms}</div>
                             <div>
@@ -475,7 +467,7 @@ export default function Results() {
                             {hndlOpen && (
                                 <div style={{
                                     padding: '0.35rem 0.75rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 700,
-                                    background: 'rgba(239,68,68,0.12)', color: '#ef4444', fontFamily: 'var(--font-mono)',
+                                    background: '#FF4D4D', color: '#111111', border: '3px solid #000000',
                                     display: 'flex', alignItems: 'center', gap: '0.3rem',
                                 }}>
                                     <AlertTriangle size={12} /> HNDL OPEN
@@ -484,7 +476,7 @@ export default function Results() {
                             {critCount > 0 && (
                                 <div style={{
                                     padding: '0.35rem 0.75rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 700,
-                                    background: 'rgba(249,115,22,0.12)', color: '#f97316', fontFamily: 'var(--font-mono)',
+                                    background: '#FF4D4D', color: '#111111', border: '3px solid #000000',
                                 }}>
                                     {critCount} CRITICAL
                                 </div>
@@ -492,7 +484,7 @@ export default function Results() {
                             {data.deprecatedFeatures?.length > 0 && (
                                 <div style={{
                                     padding: '0.35rem 0.75rem', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 700,
-                                    background: 'rgba(245,158,11,0.12)', color: '#f59e0b', fontFamily: 'var(--font-mono)',
+                                    background: '#FFD400', color: '#111111', border: '3px solid #000000',
                                 }}>
                                     {data.deprecatedFeatures.length} DEPRECATED
                                 </div>
@@ -505,7 +497,7 @@ export default function Results() {
             {/* ═══════ TAB: ASSESSMENT > CLASSIFY ═══════ */}
             {activeTab === 'assessment' && activeSubTab.assessment === 'classify' && (
             <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
-            <PhaseDivider id="phase-classify" icon={<Target size={16} color="var(--accent-cyan)" />} label="Classify" sublabel="Cryptographic risk classification and posture scoring" />
+            <PhaseDivider id="phase-classify" icon={<Target size={16} color="#111111" />} label="Classify" sublabel="Cryptographic risk classification and posture scoring" />
 
             {/* Main 4-Quadrant Grid */}
             <div className="animate-fade-in"
@@ -523,10 +515,11 @@ export default function Results() {
                 >
                     <div style={cardHeader}>BANK QMS</div>
                     <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-                        <div className="animate-scale-in"
-                            style={{ 
-                                fontSize: '3.5rem', 
-                                fontWeight: 700, 
+                        <div
+                            style={{
+                                fontSize: '3.5rem',
+                                fontWeight: 900,
+                                fontFamily: "'Anton', 'Bebas Neue', sans-serif",
                                 color: bankTierConfig.color,
                                 lineHeight: 1
                             }}
@@ -538,20 +531,21 @@ export default function Results() {
                                 </span>
                             )}
                         </div>
-                        <div style={{ 
-                            width: '80%', 
-                            height: '8px', 
-                            background: 'var(--bg-main)', 
-                            borderRadius: '4px', 
+                        <div style={{
+                            width: '80%',
+                            height: '10px',
+                            background: '#E0E0E0',
+                            borderRadius: '4px',
                             overflow: 'hidden',
-                            margin: '1rem auto'
+                            margin: '1rem auto',
+                            border: '2px solid #000000'
                         }}>
-                            <div className="animate-progress-bar"
-                                style={{ 
-                                    width: `${data.bankQms}%`, 
-                                    height: '100%', 
+                            <div
+                                style={{
+                                    width: `${data.bankQms}%`,
+                                    height: '100%',
                                     background: bankTierConfig.color,
-                                    borderRadius: '4px'
+                                    borderRadius: '2px'
                                 }}
                             />
                         </div>
@@ -598,9 +592,9 @@ export default function Results() {
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: '0.5rem',
-                            color: data.confidence.level === 'HIGH' ? '#00ff94' : data.confidence.level === 'MEDIUM' ? '#f59e0b' : '#ef4444',
+                            color: data.confidence.level === 'HIGH' ? '#00FF85' : data.confidence.level === 'MEDIUM' ? '#FFD400' : '#FF4D4D',
                         }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-main)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', background: '#F5F1E8', padding: '2px 6px', borderRadius: '4px', border: '1px solid #000000' }}>
                                 {data.confidence.level === 'HIGH' ? <CheckCircle2 size={12}/> : <AlertTriangle size={12}/>} 
                                 {data.confidence.level} CONFIDENCE
                             </span>
@@ -622,51 +616,53 @@ export default function Results() {
                 {/* Quadrant 2: Ecosystem QMS with BIS Penalty */}
                 <div style={{
                     ...cardStyle,
-                    border: '2px solid rgba(239, 68, 68, 0.4)',
+                    border: '4px solid #000000',
                     position: 'relative'
                 }}>
                     <div style={{
                         position: 'absolute',
                         top: '1rem',
                         right: '1rem',
-                        color: '#ef4444',
+                        color: '#111111',
                         fontSize: '0.65rem',
-                        fontFamily: 'var(--font-mono)',
-                        fontWeight: 600,
-                        animation: 'pulse 2s infinite',
+                        fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                        fontWeight: 900,
                         display: 'flex',
                         alignItems: 'center',
                         gap: '0.3rem',
-                        background: 'rgba(239, 68, 68, 0.1)',
+                        background: '#FF4D4D',
                         padding: '4px 8px',
-                        borderRadius: '12px'
+                        borderRadius: '6px',
+                        border: '2px solid #000000',
                     }}>
                         <AlertTriangle size={12} /> ACTION REQUIRED
                     </div>
                     
                     <div style={cardHeader}>ECOSYSTEM QMS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— BIS PENALTY MODEL</span></div>
                     <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-                        <div style={{ 
-                            fontSize: '3.5rem', 
-                            fontWeight: 700, 
+                        <div style={{
+                            fontSize: '3.5rem',
+                            fontWeight: 900,
+                            fontFamily: "'Anton', 'Bebas Neue', sans-serif",
                             color: ecosystemTierConfig.color,
                             lineHeight: 1
                         }}>
                             {data.ecosystemQms}
                         </div>
-                        <div style={{ 
-                            width: '80%', 
-                            height: '8px', 
-                            background: 'var(--bg-main)', 
-                            borderRadius: '4px', 
+                        <div style={{
+                            width: '80%',
+                            height: '10px',
+                            background: '#E0E0E0',
+                            borderRadius: '4px',
                             overflow: 'hidden',
-                            margin: '1rem auto'
+                            margin: '1rem auto',
+                            border: '2px solid #000000'
                         }}>
-                            <div style={{ 
-                                width: `${data.ecosystemQms}%`, 
-                                height: '100%', 
+                            <div style={{
+                                width: `${data.ecosystemQms}%`,
+                                height: '100%',
                                 background: ecosystemTierConfig.color,
-                                borderRadius: '4px'
+                                borderRadius: '2px'
                             }}></div>
                         </div>
                         <div style={{ 
@@ -686,17 +682,18 @@ export default function Results() {
                     {data.ecosystemPenalty > 0 && (
                         <div style={{
                             padding: '0.5rem',
-                            background: 'rgba(239,68,68,0.08)',
+                            background: '#FF4D4D',
                             borderRadius: '8px',
                             textAlign: 'center',
                             fontSize: '0.75rem',
-                            fontFamily: 'var(--font-mono)',
-                            color: '#ef4444',
+                            fontWeight: 700,
+                            color: '#111111',
                             marginBottom: '0.5rem',
                             display: 'flex',
                             justifyContent: 'center',
                             alignItems: 'center',
-                            gap: '0.5rem'
+                            gap: '0.5rem',
+                            border: '2px solid #000000'
                         }}>
                             <Network size={14} /> Penalty: −{data.ecosystemPenalty} pts from {data.vendorCount} vendors
                         </div>
@@ -779,19 +776,20 @@ const displayYear = (typeof horizon === 'object'
                     <div style={{
                         marginTop: '1rem',
                         padding: '0.75rem',
-                        background: data.hndlStatus === 'OPEN' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0, 255, 148, 0.1)',
+                        background: data.hndlStatus === 'OPEN' ? '#FF4D4D' : '#00FF85',
                         borderRadius: '8px',
                         textAlign: 'center',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '0.5rem'
+                        gap: '0.5rem',
+                        border: '3px solid #000000',
                     }}>
-                        {data.hndlStatus === 'OPEN' ? <AlertTriangle size={16} color="#ef4444" /> : <CheckCircle2 size={16} color="#00ff94" />}
-                        <span style={{ 
-                            color: data.hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', 
-                            fontWeight: 600, 
-                            fontSize: '0.85rem' 
+                        {data.hndlStatus === 'OPEN' ? <AlertTriangle size={16} color="#111111" /> : <CheckCircle2 size={16} color="#111111" />}
+                        <span style={{
+                            color: '#111111',
+                            fontWeight: 900,
+                            fontSize: '0.85rem'
                         }}>
                             HNDL: {data.hndlStatus === 'OPEN' ? 'WINDOW OPEN' : 'MONITORED'} <span style={{opacity: 0.5, margin: '0 4px'}}>|</span> CRQC: {data.crqcEstimate || '2031'}
                         </span>
@@ -801,8 +799,8 @@ const displayYear = (typeof horizon === 'object'
                 {/* Quadrant 4: Critical Finding */}
                 <div style={{
                     ...cardStyle,
-                    background: 'rgba(220, 38, 38, 0.05)',
-                    border: '1px solid rgba(220, 38, 38, 0.3)',
+                    background: '#F5F1E8',
+                    border: '4px solid #000000',
                 }}>
                     <div style={{...cardHeader, display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#ef4444'}}>
                         <AlertTriangle size={14} /> CRITICAL FINDING
@@ -836,10 +834,10 @@ const displayYear = (typeof horizon === 'object'
                         gap: '0.5rem',
                         fontSize: '0.85rem',
                         color: 'var(--text-secondary)',
-                        background: 'var(--bg-main)',
+                        background: '#F5F1E8',
                         padding: '1rem',
                         borderRadius: '8px',
-                        border: '1px solid var(--border-color)'
+                        border: '1px solid #000000'
                     }}>
                         {data.vendors?.[0] && (
                             <>
@@ -874,7 +872,7 @@ const displayYear = (typeof horizon === 'object'
             {/* ═══════ TAB: ASSESSMENT > ANALYZE ═══════ */}
             {activeTab === 'assessment' && activeSubTab.assessment === 'analyze' && (
             <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
-            <PhaseDivider id="phase-analyze" icon={<Scan size={16} color="var(--accent-cyan)" />} label="Analyze" sublabel="Cipher suite validation, crypto inventory, and endpoint assessment" />
+            <PhaseDivider id="phase-analyze" icon={<Scan size={16} color="#111111" />} label="Analyze" sublabel="Cipher suite validation, crypto inventory, and endpoint assessment" />
 
             {/* Quantum Threat Intelligence Engine — moved up for analysis-first flow */}
             <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
@@ -902,7 +900,7 @@ const displayYear = (typeof horizon === 'object'
                                 })}>
                                     <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
                                     <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
-                                    <Tooltip contentStyle={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px' }} />
+                                    <Tooltip contentStyle={{ background: '#F5F1E8', border: '3px solid #000000', borderRadius: '8px', boxShadow: '4px 4px 0px #000000' }} />
                                     <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
                                         {Object.entries(data.layersSummary).map(([, val], index) => {
                                             const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
@@ -925,7 +923,7 @@ const displayYear = (typeof horizon === 'object'
                                 ].slice(0, 8)}>
                                     <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
                                     <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
-                                    <Tooltip contentStyle={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px' }} />
+                                    <Tooltip contentStyle={{ background: '#F5F1E8', border: '3px solid #000000', borderRadius: '8px', boxShadow: '4px 4px 0px #000000' }} />
                                     <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
                                         {[
                                             ...(data.vpnFindings || []).map(v => v.score ?? 0),
@@ -960,23 +958,25 @@ const displayYear = (typeof horizon === 'object'
                             const pct = Math.min(100, Math.max(0, score));
                             const clr = getTierColor(pct);
                             return (
-                                <div key={key} style={{ 
-                                    padding: '0.75rem', 
-                                    background: 'var(--bg-main)', 
+                                <div key={key} style={{
+                                    padding: '0.75rem',
+                                    background: '#F5F1E8',
                                     borderRadius: '10px',
                                     textAlign: 'center',
+                                    border: '2px solid #000000',
                                 }}>
-                                    <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: '0.3rem', fontFamily: 'var(--font-mono)' }}>
+                                    <div style={{ fontSize: '0.7rem', color: '#555555', marginBottom: '0.3rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase' }}>
                                         {label} ({weightPct}%)
                                     </div>
-                                    <div style={{ fontSize: '1.5rem', fontWeight: 700, color: clr }}>
+                                    <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: clr }}>
                                         {Math.round(score)}
                                     </div>
-                                    <div style={{ 
-                                        width: '100%', height: '4px', background: 'var(--bg-surface)', 
-                                        borderRadius: '2px', overflow: 'hidden', marginTop: '0.3rem' 
+                                    <div style={{
+                                        width: '100%', height: '6px', background: '#E0E0E0',
+                                        borderRadius: '2px', overflow: 'hidden', marginTop: '0.3rem',
+                                        border: '1px solid #000000'
                                     }}>
-                                        <div style={{ width: `${pct}%`, height: '100%', background: clr, borderRadius: '2px' }}></div>
+                                        <div style={{ width: `${pct}%`, height: '100%', background: clr, borderRadius: '1px' }}></div>
                                     </div>
                                 </div>
                             );
@@ -1000,7 +1000,7 @@ const displayYear = (typeof horizon === 'object'
                     {/* VPN Findings */}
                     <div style={cardStyle}>
                         <div style={{...cardHeader, display: 'flex', alignItems: 'center', gap: '0.4rem'}}>
-                            <Shield size={14} style={{ color: 'var(--accent-cyan)' }} /> VPN FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— IKE / SSL-VPN</span>
+                            <Shield size={14} style={{ color: '#00C2FF' }} /> VPN FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— IKE / SSL-VPN</span>
                         </div>
                         {data.vpnFindings && data.vpnFindings.length > 0 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -1010,9 +1010,9 @@ const displayYear = (typeof horizon === 'object'
                                     return (
                                         <div key={i} style={{
                                             padding: '0.75rem',
-                                            background: 'var(--bg-main)',
+                                            background: '#F5F1E8',
                                             borderRadius: '8px',
-                                            border: '1px solid var(--border-color)',
+                                            border: '1px solid #000000',
                                             display: 'flex',
                                             justifyContent: 'space-between',
                                             alignItems: 'center',
@@ -1039,7 +1039,7 @@ const displayYear = (typeof horizon === 'object'
                                 })}
                             </div>
                         ) : (
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px dashed var(--border-color)' }}>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: '#F5F1E8', borderRadius: '8px', border: '1px dashed #000000' }}>
                                 No VPN endpoints discovered
                             </div>
                         )}
@@ -1048,7 +1048,7 @@ const displayYear = (typeof horizon === 'object'
                     {/* API / JWT Findings */}
                     <div style={cardStyle}>
                         <div style={{...cardHeader, display: 'flex', alignItems: 'center', gap: '0.4rem'}}>
-                            <Key size={14} style={{ color: 'var(--accent-cyan)' }} /> API / JWT FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— OAuth / mTLS</span>
+                            <Key size={14} style={{ color: '#00C2FF' }} /> API / JWT FINDINGS <span style={{ fontSize: '0.6rem', opacity: 0.6 }}>— OAuth / mTLS</span>
                         </div>
                         {data.apiFindings && data.apiFindings.length > 0 ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -1058,9 +1058,9 @@ const displayYear = (typeof horizon === 'object'
                                     return (
                                         <div key={i} style={{
                                             padding: '0.75rem',
-                                            background: 'var(--bg-main)',
+                                            background: '#F5F1E8',
                                             borderRadius: '8px',
-                                            border: '1px solid var(--border-color)',
+                                            border: '1px solid #000000',
                                         }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                                 <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 500 }}>
@@ -1076,7 +1076,7 @@ const displayYear = (typeof horizon === 'object'
                                                     {Math.round(sc)}
                                                 </div>
                                             </div>
-                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '0.4rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.4rem' }}>
+                                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '0.4rem', borderTop: '1px solid #000000', paddingTop: '0.4rem' }}>
                                                 {api.jwt_algorithm ? `JWT: ${api.jwt_algorithm}` : ''}
                                                 {api.oauth_signing_algs?.length > 0 ? ` · OAuth: ${api.oauth_signing_algs.join(', ')}` : ''}
                                                 {api.aa_framework ? ' · India AA Framework' : ''}
@@ -1086,7 +1086,7 @@ const displayYear = (typeof horizon === 'object'
                                 })}
                             </div>
                         ) : (
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px dashed var(--border-color)' }}>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: '#F5F1E8', borderRadius: '8px', border: '1px dashed #000000' }}>
                                 No API endpoints discovered
                             </div>
                         )}
@@ -1103,12 +1103,12 @@ const displayYear = (typeof horizon === 'object'
                     <div style={cardHeader}>THREAT ACTOR ATTRIBUTION</div>
                     <div style={{ display: 'grid', gap: '0.75rem' }}>
                         {data.threatAttributions.map((t, i) => (
-                            <div key={i} style={{ padding: '1rem', background: 'rgba(239, 68, 68, 0.06)', borderRadius: '10px', border: '1px solid rgba(239, 68, 68, 0.15)' }}>
+                            <div key={i} style={{ padding: '1rem', background: '#F5F1E8', borderRadius: '10px', border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                                     <span style={{ fontWeight: 600, color: '#ef4444', fontSize: '0.95rem' }}>{t.actor}</span>
-                                    <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 600,
-                                        background: t.relevance === 'HIGH' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(249, 115, 22, 0.15)',
-                                        color: t.relevance === 'HIGH' ? '#ef4444' : '#f97316' }}>{t.relevance}</span>
+                                    <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700,
+                                        background: t.relevance === 'HIGH' ? '#FF4D4D' : '#FFD400',
+                                        color: '#111111', border: '2px solid #000000' }}>{t.relevance}</span>
                                 </div>
                                 <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '0.25rem' }}>{t.description}</div>
                                 <div style={{ display: 'flex', gap: '1rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
@@ -1128,21 +1128,21 @@ const displayYear = (typeof horizon === 'object'
                     <div style={cardHeader}>SCAN CONFIDENCE</div>
                     <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                         <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: data.confidence.level === 'HIGH' ? '#00ff94' : data.confidence.level === 'MEDIUM' ? '#f59e0b' : '#ef4444' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: data.confidence.level === 'HIGH' ? '#00FF85' : data.confidence.level === 'MEDIUM' ? '#FFD400' : '#FF4D4D' }}>
                                 {data.confidence.level}
                             </div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Confidence Level</div>
                         </div>
                         <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.display || `±${data.confidence.uncertainty}`}</div>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111' }}>{data.confidence.display || `±${data.confidence.uncertainty}`}</div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Score Margin</div>
                         </div>
                         <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{data.confidence.endpoint_count || data.endpoints?.total || 0}</div>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#00C2FF' }}>{data.confidence.endpoint_count || data.endpoints?.total || 0}</div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Endpoints Sampled</div>
                         </div>
                         <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--text-primary)' }}>{data.confidence.data_source_count || '-'}</div>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111' }}>{data.confidence.data_source_count || '-'}</div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Data Sources</div>
                         </div>
                     </div>
@@ -1154,7 +1154,7 @@ const displayYear = (typeof horizon === 'object'
             {/* ═══════ TAB: REMEDIATION > RECOMMEND ═══════ */}
             {activeTab === 'remediation' && activeSubTab.remediation === 'recommend' && (
             <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
-            <PhaseDivider id="phase-recommend" icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Recommend" sublabel="PQC migration roadmap and actionable remediation steps" />
+            <PhaseDivider id="phase-recommend" icon={<ClipboardCheck size={16} color="#111111" />} label="Recommend" sublabel="PQC migration roadmap and actionable remediation steps" />
 
             {/* ═══════ PQC Migration Roadmap (Timeline) ═══════ */}
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
@@ -1173,21 +1173,21 @@ const displayYear = (typeof horizon === 'object'
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', minHeight: '120px' }}>
                         {['todo', 'in_progress', 'resolved'].map(col => (
                             <div key={col}>
-                                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: col === 'todo' ? '#ef4444' : col === 'in_progress' ? '#f59e0b' : '#00ff94', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: col === 'todo' ? '#FF4D4D' : col === 'in_progress' ? '#FFD400' : '#00FF85', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                                     {col === 'todo' ? 'To Address' : col === 'in_progress' ? 'In Progress' : 'Resolved'} ({remediationItems.filter(it => it.status === col).length})
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                     {remediationItems.filter(it => it.status === col).map(item => (
-                                        <div key={item.id} style={{ padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px', border: '1px solid var(--border-color)', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
+                                        <div key={item.id} style={{ padding: '0.75rem', background: '#F5F1E8', borderRadius: '8px', border: '1px solid #000000', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
                                             onClick={() => {
                                                 const next = item.status === 'todo' ? 'in_progress' : item.status === 'in_progress' ? 'resolved' : 'todo';
                                                 setRemediationItems(prev => prev.map(p => p.id === item.id ? { ...p, status: next } : p));
                                             }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
                                                 <span style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: '0.8rem' }}>{item.title.length > 60 ? item.title.slice(0, 57) + '...' : item.title}</span>
-                                                <span style={{ padding: '1px 6px', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 600,
-                                                    background: item.severity === 'critical' ? 'rgba(220, 38, 38, 0.15)' : 'rgba(239, 68, 68, 0.1)',
-                                                    color: item.severity === 'critical' ? '#dc2626' : '#ef4444' }}>{item.severity}</span>
+                                                <span style={{ padding: '1px 6px', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 700,
+                                                    background: item.severity === 'critical' ? '#FF4D4D' : '#FFD400',
+                                                    color: '#111111', border: '2px solid #000000' }}>{item.severity}</span>
                                             </div>
                                             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Click to move →</div>
                                         </div>
@@ -1216,7 +1216,7 @@ const displayYear = (typeof horizon === 'object'
                         gap: '0.5rem',
                         padding: '0.875rem 1.5rem',
                         background: 'transparent',
-                        border: '1px solid var(--border-color)',
+                        border: '1px solid #000000',
                         borderRadius: '8px',
                         color: 'var(--text-secondary)',
                         textDecoration: 'none',
@@ -1224,7 +1224,7 @@ const displayYear = (typeof horizon === 'object'
                         fontWeight: 500,
                         transition: 'all 0.2s',
                     }}
-                    onMouseOver={e => e.currentTarget.style.background = 'var(--bg-main)'}
+                    onMouseOver={e => e.currentTarget.style.background = '#F5F1E8'}
                     onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
                     <Network size={16} /> Ecosystem Graph
@@ -1237,7 +1237,7 @@ const displayYear = (typeof horizon === 'object'
                         gap: '0.5rem',
                         padding: '0.875rem 1.5rem',
                         background: 'transparent',
-                        border: '1px solid var(--border-color)',
+                        border: '1px solid #000000',
                         borderRadius: '8px',
                         color: 'var(--text-secondary)',
                         textDecoration: 'none',
@@ -1245,7 +1245,7 @@ const displayYear = (typeof horizon === 'object'
                         fontWeight: 500,
                         transition: 'all 0.2s',
                     }}
-                    onMouseOver={e => e.currentTarget.style.background = 'var(--bg-main)'}
+                    onMouseOver={e => e.currentTarget.style.background = '#F5F1E8'}
                     onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
                     <FileText size={16} /> Migration Roadmap
@@ -1258,7 +1258,7 @@ const displayYear = (typeof horizon === 'object'
                         gap: '0.5rem',
                         padding: '0.875rem 1.5rem',
                         background: 'transparent',
-                        border: '1px solid var(--border-color)',
+                        border: '1px solid #000000',
                         borderRadius: '8px',
                         color: 'var(--text-secondary)',
                         textDecoration: 'none',
@@ -1266,29 +1266,27 @@ const displayYear = (typeof horizon === 'object'
                         fontWeight: 500,
                         transition: 'all 0.2s',
                     }}
-                    onMouseOver={e => e.currentTarget.style.background = 'var(--bg-main)'}
+                    onMouseOver={e => e.currentTarget.style.background = '#F5F1E8'}
                     onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
                     <ShieldCheck size={16} /> Full CBOM
                 </Link>
-                <Link 
+                <Link
                     to={`/presentation/${scanId}`}
                     style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '0.5rem',
                         padding: '0.875rem 1.5rem',
-                        background: 'rgba(0, 180, 255, 0.1)',
-                        border: '1px solid rgba(0, 180, 255, 0.3)',
+                        background: '#FFD400',
+                        border: '3px solid #000000',
                         borderRadius: '8px',
-                        color: 'var(--accent-cyan)',
+                        color: '#111111',
                         textDecoration: 'none',
                         fontSize: '0.9rem',
-                        fontWeight: 500,
-                        transition: 'all 0.2s',
+                        fontWeight: 700,
+                        boxShadow: '4px 4px 0px #000000',
                     }}
-                    onMouseOver={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.15)'}
-                    onMouseOut={e => e.currentTarget.style.background = 'rgba(0, 180, 255, 0.1)'}
                 >
                     <BarChart size={16} /> Board Presentation
                 </Link>
@@ -1300,7 +1298,7 @@ const displayYear = (typeof horizon === 'object'
             {/* ═══════ TAB: REMEDIATION > REMEDIATE ═══════ */}
             {activeTab === 'remediation' && activeSubTab.remediation === 'remediate' && (
             <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
-            <PhaseDivider id="phase-remediate" icon={<Code size={16} color="var(--accent-cyan)" />} label="Remediate" sublabel="Ready-to-deploy PQC server configurations" />
+            <PhaseDivider id="phase-remediate" icon={<Code size={16} color="#111111" />} label="Remediate" sublabel="Ready-to-deploy PQC server configurations" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <PQCConfigGenerator scanData={data} />
             </div>
@@ -1310,7 +1308,7 @@ const displayYear = (typeof horizon === 'object'
             {/* ═══════ TAB: INTELLIGENCE > PREDICT ═══════ */}
             {activeTab === 'intelligence' && activeSubTab.intelligence === 'predict' && (
             <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
-            <PhaseDivider id="phase-predict" icon={<Brain size={16} color="var(--accent-cyan)" />} label="Predict" sublabel="AI-powered quantum risk timeline and what-if scenario modeling" />
+            <PhaseDivider id="phase-predict" icon={<Brain size={16} color="#111111" />} label="Predict" sublabel="AI-powered quantum risk timeline and what-if scenario modeling" />
 
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <QuantumRiskPredictor scanData={data} />
@@ -1342,7 +1340,7 @@ const displayYear = (typeof horizon === 'object'
             {/* ═══════ TAB: GOVERNANCE > COMPLY ═══════ */}
             {activeTab === 'governance' && activeSubTab.governance === 'comply' && (
             <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
-            <PhaseDivider id="phase-comply" icon={<ClipboardCheck size={16} color="var(--accent-cyan)" />} label="Comply" sublabel="Regulatory compliance mapping — RBI, NIST, CERT-In, India NQM, PCI DSS" />
+            <PhaseDivider id="phase-comply" icon={<ClipboardCheck size={16} color="#111111" />} label="Comply" sublabel="Regulatory compliance mapping — RBI, NIST, CERT-In, India NQM, PCI DSS" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <ComplianceDashboard scanData={data} />
             </div>
@@ -1362,7 +1360,7 @@ const displayYear = (typeof horizon === 'object'
             {/* ═══════ TAB: GOVERNANCE > INNOVATE ═══════ */}
             {activeTab === 'governance' && activeSubTab.governance === 'innovate' && (
             <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
-            <PhaseDivider id="phase-innovate" icon={<Cpu size={16} color="var(--accent-cyan)" />} label="Innovate" sublabel="Emerging technology readiness — QKD, crypto agility, zero-trust alignment" />
+            <PhaseDivider id="phase-innovate" icon={<Cpu size={16} color="#111111" />} label="Innovate" sublabel="Emerging technology readiness — QKD, crypto agility, zero-trust alignment" />
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
                 <EmergingTechDashboard scanData={data} />
             </div>
@@ -1372,7 +1370,7 @@ const displayYear = (typeof horizon === 'object'
             {/* ═══════ TAB: GOVERNANCE > CERTIFY ═══════ */}
             {activeTab === 'governance' && activeSubTab.governance === 'certify' && (
             <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
-            <PhaseDivider id="phase-certify" icon={<Award size={16} color="var(--accent-cyan)" />} label="Certify & Export" sublabel="PQC certification, reporting, and integration actions" />
+            <PhaseDivider id="phase-certify" icon={<Award size={16} color="#111111" />} label="Certify & Export" sublabel="PQC certification, reporting, and integration actions" />
 
             {/* CBOM Attestation */}
             <div style={{ ...cardStyle, marginBottom: '2rem' }}>
@@ -1385,10 +1383,9 @@ const displayYear = (typeof horizon === 'object'
             {/* Locked Features Teaser */}
             <div style={{
                 padding: '2rem',
-                background: 'var(--bg-surface)',
-                border: '1px dashed var(--border-color)',
-                borderRadius: '16px',
-                opacity: 0.8
+                background: '#F5F1E8',
+                border: '4px dashed #000000',
+                borderRadius: '12px',
             }}>
                 <div style={{
                     color: 'var(--text-muted)',
@@ -1417,10 +1414,9 @@ const displayYear = (typeof horizon === 'object'
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '0.5rem',
-                                color: 'var(--text-muted)',
+                                color: '#555555',
                                 fontSize: '0.95rem',
-                                opacity: 0.7,
-                                filter: 'blur(0.5px)'
+                                opacity: 0.7
                             }}
                         >
                             <span style={{width: 6, height: 6, borderRadius: '50%', backgroundColor: 'var(--text-muted)'}}></span> {feature}
@@ -1435,12 +1431,14 @@ const displayYear = (typeof horizon === 'object'
                             alignItems: 'center',
                             gap: '0.5rem',
                             padding: '0.75rem 1.5rem',
-                            color: 'var(--accent-cyan)',
+                            color: '#111111',
                             textDecoration: 'none',
                             fontSize: '0.95rem',
-                            fontWeight: 500,
-                            border: '1px solid rgba(0, 180, 255, 0.3)',
-                            borderRadius: '8px'
+                            fontWeight: 700,
+                            background: '#FFD400',
+                            border: '3px solid #000000',
+                            borderRadius: '8px',
+                            boxShadow: '4px 4px 0px #000000',
                         }}
                     >
                         Upgrade to Professional <ArrowLeft size={16} style={{ transform: 'rotate(180deg)' }} />
@@ -1633,9 +1631,10 @@ function IntegrationActions({ scanId, domain, data }) {
 
     const actionBtnStyle = {
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
-        padding: '1.25rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)',
-        borderRadius: '12px', cursor: 'pointer', transition: 'all 0.15s', color: 'var(--text-primary)',
-        fontSize: '0.85rem', fontWeight: 500, minWidth: '140px',
+        padding: '1.25rem', background: '#F5F1E8', border: '3px solid #000000',
+        borderRadius: '12px', cursor: 'pointer', color: '#111111',
+        fontSize: '0.85rem', fontWeight: 700, minWidth: '140px',
+        boxShadow: '4px 4px 0px #000000',
     };
 
     return (
@@ -1649,63 +1648,63 @@ function IntegrationActions({ scanId, domain, data }) {
             <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <button onClick={handleJiraExport} disabled={jiraLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#2684FF'}
-                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    onMouseOut={e => e.currentTarget.style.borderColor = '#000000'}>
                     <ClipboardCheck size={20} color="#2684FF" />
                     {jiraLoading ? 'Creating...' : 'Jira Tickets'}
                 </button>
                 <button onClick={handleSlackNotify} disabled={slackLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#4A154B'}
-                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    onMouseOut={e => e.currentTarget.style.borderColor = '#000000'}>
                     <MessageSquare size={20} color="#4A154B" />
                     {slackLoading ? 'Sending...' : 'Slack'}
                 </button>
                 <button onClick={handleTeamsNotify} disabled={teamsLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#6264A7'}
-                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    onMouseOut={e => e.currentTarget.style.borderColor = '#000000'}>
                     <Network size={20} color="#6264A7" />
                     {teamsLoading ? 'Sending...' : 'Teams'}
                 </button>
                 <button onClick={handleSIEMExport} disabled={siemLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#ff6b35'}
-                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    onMouseOut={e => e.currentTarget.style.borderColor = '#000000'}>
                     <Cpu size={20} color="#ff6b35" />
                     {siemLoading ? 'Streaming...' : 'SIEM Export'}
                 </button>
                 <button onClick={handleEmailAlert} disabled={emailLoading} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = '#00b894'}
-                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
+                    onMouseOut={e => e.currentTarget.style.borderColor = '#000000'}>
                     <FileText size={20} color="#00b894" />
                     {emailLoading ? 'Sending...' : 'Email Alert'}
                 </button>
                 <button onClick={handleExportJSON} style={actionBtnStyle}
                     onMouseOver={e => e.currentTarget.style.borderColor = 'var(--accent-cyan)'}
-                    onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-color)'}>
-                    <Download size={24} color="var(--accent-cyan)" />
+                    onMouseOut={e => e.currentTarget.style.borderColor = '#000000'}>
+                    <Download size={24} color="#111111" />
                     Export JSON
                 </button>
             </div>
             {jiraStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem', color: jiraStatus.ok ? '#00ff94' : '#ef4444' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem', color: jiraStatus.ok ? '#00FF85' : '#FF4D4D' }}>
                     {jiraStatus.msg}
                 </div>
             )}
             {slackStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: slackStatus.ok ? '#00ff94' : '#ef4444' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: slackStatus.ok ? '#00FF85' : '#FF4D4D' }}>
                     {slackStatus.msg}
                 </div>
             )}
             {teamsStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: teamsStatus.ok ? '#00ff94' : '#ef4444' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: teamsStatus.ok ? '#00FF85' : '#FF4D4D' }}>
                     {teamsStatus.msg}
                 </div>
             )}
             {siemStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: siemStatus.ok ? '#00ff94' : '#ef4444' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: siemStatus.ok ? '#00FF85' : '#FF4D4D' }}>
                     {siemStatus.msg}
                 </div>
             )}
             {emailStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: emailStatus.ok ? '#00ff94' : '#ef4444' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: emailStatus.ok ? '#00FF85' : '#FF4D4D' }}>
                     {emailStatus.msg}
                 </div>
             )}

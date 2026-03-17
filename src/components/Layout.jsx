@@ -12,26 +12,25 @@ if (typeof document !== 'undefined' && !document.getElementById(layoutStyleId)) 
             position: fixed;
             bottom: 2rem;
             right: 2rem;
-            width: 42px;
-            height: 42px;
-            border-radius: 10px;
-            background: rgba(0, 180, 255, 0.15);
-            border: 1px solid rgba(0, 180, 255, 0.3);
-            color: var(--accent-cyan);
+            width: 48px;
+            height: 48px;
+            border-radius: 8px;
+            background: #FFD400;
+            border: 3px solid #000000;
+            color: #111111;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.1rem;
+            font-size: 1.2rem;
+            font-weight: 900;
             z-index: 90;
-            backdrop-filter: blur(12px);
-            transition: all 0.3s ease;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            box-shadow: 4px 4px 0px #000000;
+            transition: all 0.12s ease-out;
         }
         .cp-scroll-top:hover {
-            background: rgba(0, 180, 255, 0.25);
-            box-shadow: 0 0 20px rgba(0,180,255,0.2);
-            transform: translateY(-2px);
+            transform: translate(2px, 2px);
+            box-shadow: 2px 2px 0px #000000;
         }
     `;
     document.head.appendChild(style);
@@ -58,8 +57,8 @@ export default function Layout() {
 
             {/* Gradient separator: header -> main */}
             <div style={{
-                height: '1px',
-                background: 'linear-gradient(90deg, transparent, rgba(0,180,255,0.15), rgba(0,255,148,0.1), rgba(0,180,255,0.15), transparent)',
+                height: '3px',
+                background: '#000000',
             }} />
 
             <main style={{ flex: 1, padding: '2rem 0', minHeight: 'calc(100vh - 200px)' }}>
@@ -68,15 +67,15 @@ export default function Layout() {
 
             {/* Gradient separator: main -> footer */}
             <div style={{
-                height: '1px',
-                background: 'linear-gradient(90deg, transparent, rgba(0,180,255,0.12), rgba(0,255,148,0.08), rgba(0,180,255,0.12), transparent)',
+                height: '3px',
+                background: '#000000',
             }} />
 
             {/* Professional Footer */}
             <footer style={{
                 padding: '1.25rem 0',
-                background: 'rgba(2, 2, 2, 0.95)',
-                borderTop: '1px solid rgba(255,255,255,0.04)',
+                background: '#F5F1E8',
+                borderTop: '4px solid #000000',
             }}>
                 <div className="container" style={{
                     display: 'flex',
@@ -91,7 +90,7 @@ export default function Layout() {
                         alignItems: 'center',
                         gap: '0.5rem',
                         fontSize: '0.75rem',
-                        color: 'var(--text-muted)',
+                        color: '#555555',
                         fontFamily: 'var(--font-mono)',
                         letterSpacing: '0.01em',
                     }}>
@@ -101,21 +100,22 @@ export default function Layout() {
                             justifyContent: 'center',
                             width: '20px',
                             height: '20px',
-                            background: 'linear-gradient(135deg, var(--accent-cyan), #00ff94)',
+                            background: '#FFD400',
+                            border: '2px solid #000000',
                             borderRadius: '4px',
                             fontSize: '0.55rem',
                             fontWeight: 800,
-                            color: '#000',
+                            color: '#111111',
                         }}>CP</span>
                         <span>CryptoPulse v2.0</span>
                         <span style={{ opacity: 0.3 }}>&mdash;</span>
-                        <span style={{ color: 'rgba(255,255,255,0.35)' }}>Quantum Migration Intelligence</span>
+                        <span style={{ color: '#888888' }}>Quantum Migration Intelligence</span>
                     </div>
 
                     {/* Center */}
                     <div style={{
                         fontSize: '0.65rem',
-                        color: 'rgba(255,255,255,0.25)',
+                        color: '#888888',
                         fontFamily: 'var(--font-mono)',
                         letterSpacing: '0.02em',
                         textAlign: 'center',
@@ -126,7 +126,7 @@ export default function Layout() {
                     {/* Right */}
                     <div style={{
                         fontSize: '0.68rem',
-                        color: 'rgba(255,255,255,0.3)',
+                        color: '#888888',
                         fontFamily: 'var(--font-mono)',
                         letterSpacing: '0.03em',
                         display: 'flex',
@@ -137,9 +137,9 @@ export default function Layout() {
                             display: 'inline-block',
                             width: '5px',
                             height: '5px',
-                            background: '#c4b5fd',
+                            background: '#8B5CF6',
                             borderRadius: '50%',
-                            opacity: 0.5,
+                            opacity: 1,
                         }} />
                         PNB Cybersecurity Hackathon 2025-26
                     </div>

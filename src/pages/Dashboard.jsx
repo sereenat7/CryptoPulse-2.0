@@ -130,18 +130,18 @@ const QmsHistoryChart = ({ bankHistory }) => {
         const barColor = getTierColor(qms);
         return (
           <div key={bank.bankId} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{ width: '90px', fontSize: '0.7rem', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div style={{ width: '90px', fontSize: '0.7rem', fontFamily: 'var(--font-mono)', color: '#111111', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 700 }}>
               {bank.name}
             </div>
-            <div style={{ flex: 1, height: '18px', background: 'rgba(255,255,255,0.04)', borderRadius: '3px', overflow: 'hidden', position: 'relative' }}>
+            <div style={{ flex: 1, height: '18px', background: '#E8E4DB', borderRadius: '3px', overflow: 'hidden', position: 'relative', border: '2px solid #000000' }}>
               <motion.div
                 initial={{ width: 0 }}
                 animate={{ width: `${pct}%` }}
                 transition={{ duration: 1, ease: 'easeOut' }}
-                style={{ height: '100%', background: `linear-gradient(90deg, ${barColor}66, ${barColor})`, borderRadius: '3px' }}
+                style={{ height: '100%', background: barColor, borderRadius: '1px' }}
               />
             </div>
-            <div style={{ width: '32px', fontSize: '0.75rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: barColor, textAlign: 'right' }}>
+            <div style={{ width: '32px', fontSize: '0.75rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: '#111111', textAlign: 'right' }}>
               {qms}
             </div>
           </div>
@@ -207,7 +207,7 @@ export default function Dashboard() {
   };
 
   const DriftBadge = ({ value }) => {
-    if (!value || value === 0) return <Minus size={14} color="var(--text-muted)" />;
+    if (!value || value === 0) return <Minus size={14} color="#555555" />;
     if (value > 0) return <span style={{ color: '#22c55e', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}><TrendingUp size={13} />+{value}</span>;
     return <span style={{ color: '#dc2626', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}><TrendingDown size={13} />{value}</span>;
   };
@@ -247,14 +247,6 @@ export default function Dashboard() {
       0% { transform: translateY(-100%); }
       100% { transform: translateY(100vh); }
     }
-    @keyframes threatPulse {
-      0%, 100% { box-shadow: 0 0 20px rgba(var(--threat-r), var(--threat-g), var(--threat-b), 0.15); }
-      50% { box-shadow: 0 0 40px rgba(var(--threat-r), var(--threat-g), var(--threat-b), 0.35); }
-    }
-    @keyframes borderGlow {
-      0%, 100% { border-color: rgba(13, 148, 136, 0.15); }
-      50% { border-color: rgba(13, 148, 136, 0.4); }
-    }
     @keyframes tickerScroll {
       0% { transform: translateX(0); }
       100% { transform: translateX(-50%); }
@@ -263,21 +255,20 @@ export default function Dashboard() {
 
   // ── Shared panel style ──
   const panelStyle = {
-    background: 'rgba(12, 12, 18, 0.75)',
-    backdropFilter: 'blur(20px) saturate(1.4)',
-    WebkitBackdropFilter: 'blur(20px) saturate(1.4)',
-    border: '1px solid rgba(255, 255, 255, 0.06)',
-    borderRadius: '8px',
-    boxShadow: '0 4px 24px rgba(0,0,0,0.4), 0 1px 0 rgba(255,255,255,0.04) inset',
+    background: '#F5F1E8',
+    border: '4px solid #000000',
+    borderRadius: '12px',
+    boxShadow: '8px 8px 0px #000000',
+    color: '#111111',
   };
 
   const panelHeaderStyle = {
     display: 'flex', alignItems: 'center', gap: '0.5rem',
     padding: '0.75rem 1rem',
-    borderBottom: '1px solid rgba(255,255,255,0.06)',
-    fontSize: '0.7rem', fontWeight: 600, textTransform: 'uppercase',
-    letterSpacing: '0.1em', color: 'var(--text-muted)',
-    fontFamily: 'var(--font-mono)',
+    borderBottom: '3px solid #000000',
+    fontSize: '0.7rem', fontWeight: 900, textTransform: 'uppercase',
+    letterSpacing: '0.1em', color: '#111111',
+    fontFamily: "'Anton', 'Bebas Neue', sans-serif",
   };
 
   return (
@@ -295,15 +286,14 @@ export default function Dashboard() {
           ...panelStyle,
           margin: '1rem 1.5rem 0',
           padding: '0',
-          borderColor: 'rgba(13, 148, 136, 0.2)',
           position: 'relative',
           overflow: 'hidden',
         }}
       >
         {/* Subtle grid overlay */}
         <div style={{
-          position: 'absolute', inset: 0, opacity: 0.03, pointerEvents: 'none',
-          backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)',
+          position: 'absolute', inset: 0, opacity: 0.06, pointerEvents: 'none',
+          backgroundImage: 'repeating-linear-gradient(0deg, #000000 0px, #000000 1px, transparent 1px, transparent 20px), repeating-linear-gradient(90deg, #000000 0px, #000000 1px, transparent 1px, transparent 20px)',
           backgroundSize: '20px 20px',
         }} />
 
@@ -312,23 +302,23 @@ export default function Dashboard() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
             <div style={{
               width: '42px', height: '42px', borderRadius: '8px',
-              background: 'linear-gradient(135deg, rgba(13,148,136,0.3), rgba(8,145,178,0.2))',
+              background: '#FFD400',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              border: '1px solid rgba(13,148,136,0.3)',
+              border: '3px solid #000000',
             }}>
-              <Shield size={22} color="#0d9488" />
+              <Shield size={22} color="#111111" />
             </div>
             <div>
               <div style={{
-                fontSize: '0.65rem', fontFamily: 'var(--font-mono)', fontWeight: 600,
-                letterSpacing: '0.2em', color: '#0d9488', textTransform: 'uppercase',
+                fontSize: '0.65rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900,
+                letterSpacing: '0.2em', color: '#111111', textTransform: 'uppercase',
                 marginBottom: '2px',
               }}>
                 CRYPTOPULSE SOC
               </div>
               <div style={{
-                fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)',
-                letterSpacing: '-0.01em',
+                fontSize: '1.1rem', fontWeight: 900, color: '#111111',
+                letterSpacing: '-0.01em', fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase',
               }}>
                 Quantum Threat Operations Center
               </div>
@@ -341,32 +331,33 @@ export default function Dashboard() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <PulseDot color="#22c55e" />
               <div>
-                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>UPTIME</div>
-                <div style={{ fontSize: '0.85rem', fontFamily: 'var(--font-mono)', fontWeight: 600, color: '#22c55e' }}>{formatUptime(uptime)}</div>
+                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: '#555555', textTransform: 'uppercase', letterSpacing: '0.1em' }}>UPTIME</div>
+                <div style={{ fontSize: '0.85rem', fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#00FF85' }}>{formatUptime(uptime)}</div>
               </div>
             </div>
             {/* Last Scan */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Clock size={14} color="var(--text-muted)" />
+              <Clock size={14} color="#555555" />
               <div>
-                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>LAST SCAN</div>
-                <div style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>{lastScanTime}</div>
+                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: '#555555', textTransform: 'uppercase', letterSpacing: '0.1em' }}>LAST SCAN</div>
+                <div style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: '#111111' }}>{lastScanTime}</div>
               </div>
             </div>
             {/* Active Monitors */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Eye size={14} color="var(--accent-primary)" />
+              <Eye size={14} color="#00C2FF" />
               <div>
-                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>MONITORS</div>
-                <div style={{ fontSize: '0.85rem', fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--accent-primary)' }}>{activeMonitors} ACTIVE</div>
+                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: '#555555', textTransform: 'uppercase', letterSpacing: '0.1em' }}>MONITORS</div>
+                <div style={{ fontSize: '0.85rem', fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#00C2FF' }}>{activeMonitors} ACTIVE</div>
               </div>
             </div>
             {/* Live clock */}
             <div style={{
-              padding: '0.4rem 0.75rem', background: 'rgba(0,0,0,0.4)',
-              borderRadius: '6px', border: '1px solid rgba(255,255,255,0.06)',
-              fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 600,
-              color: 'var(--text-secondary)', letterSpacing: '0.05em',
+              padding: '0.4rem 0.75rem', background: '#FFF8DC',
+              borderRadius: '6px', border: '3px solid #000000',
+              fontFamily: 'var(--font-mono)', fontSize: '0.8rem', fontWeight: 800,
+              color: '#111111', letterSpacing: '0.05em',
+              boxShadow: '4px 4px 0px #000000',
             }}>
               {currentTime.toLocaleTimeString('en-US', { hour12: false })} UTC
             </div>
@@ -375,15 +366,15 @@ export default function Dashboard() {
 
         {/* Ticker bar */}
         <div style={{
-          borderTop: '1px solid rgba(255,255,255,0.04)',
+          borderTop: '3px solid #000000',
           padding: '0.35rem 0', overflow: 'hidden', position: 'relative',
-          background: 'rgba(0,0,0,0.25)',
+          background: '#FFF8DC',
         }}>
           <div style={{
             display: 'flex', gap: '3rem', whiteSpace: 'nowrap',
             animation: 'tickerScroll 30s linear infinite',
-            fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: 'var(--text-muted)',
-            letterSpacing: '0.05em',
+            fontFamily: 'var(--font-mono)', fontSize: '0.65rem', color: '#111111',
+            letterSpacing: '0.05em', fontWeight: 700,
           }}>
             {[
               `NIST PQC STANDARD: ACTIVE`,
@@ -403,7 +394,7 @@ export default function Dashboard() {
               `BANKS MONITORED: ${activeMonitors}`,
             ].map((t, i) => (
               <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                <span style={{ color: i % 3 === 0 ? '#0d9488' : i % 3 === 1 ? '#d97706' : '#0891b2' }}>■</span> {t}
+                <span style={{ color: i % 3 === 0 ? '#00FF85' : i % 3 === 1 ? '#FFD400' : '#00C2FF' }}>■</span> {t}
               </span>
             ))}
           </div>
@@ -423,7 +414,7 @@ export default function Dashboard() {
           style={{ ...panelStyle, padding: '0', overflow: 'hidden' }}
         >
           <div style={panelHeaderStyle}>
-            <Zap size={12} color={threatInfo.color} /> QUANTUM THREAT LEVEL
+            <Zap size={12} color="#111111" /> QUANTUM THREAT LEVEL
           </div>
           <div style={{ padding: '1.5rem', textAlign: 'center' }}>
             {/* DEFCON-style level bars */}
@@ -431,23 +422,24 @@ export default function Dashboard() {
               {THREAT_LEVELS.slice().reverse().map((tl) => (
                 <div key={tl.level} style={{
                   width: '36px', height: '48px', borderRadius: '4px',
-                  background: threatInfo.level <= tl.level ? tl.color : 'rgba(255,255,255,0.04)',
+                  background: threatInfo.level <= tl.level ? tl.color : '#E8E4DB',
                   opacity: threatInfo.level <= tl.level ? 1 : 0.3,
                   transition: 'all 0.5s ease',
                   display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
                   paddingBottom: '4px',
-                  boxShadow: threatInfo.level <= tl.level ? `0 0 12px ${tl.color}44` : 'none',
+                  border: '2px solid #000000',
+                  boxShadow: threatInfo.level <= tl.level ? '3px 3px 0px #000000' : 'none',
                 }}>
-                  <span style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', fontWeight: 700, color: threatInfo.level <= tl.level ? '#fff' : 'var(--text-muted)' }}>{tl.level}</span>
+                  <span style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', fontWeight: 700, color: threatInfo.level <= tl.level ? '#fff' : '#555555' }}>{tl.level}</span>
                 </div>
               ))}
             </div>
 
             {/* Current level label */}
             <div style={{
-              fontSize: '2rem', fontWeight: 800, fontFamily: 'var(--font-mono)',
+              fontSize: '2rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif",
               color: threatInfo.color, letterSpacing: '-0.02em', lineHeight: 1,
-              textShadow: `0 0 30px ${threatInfo.color}44`,
+              textTransform: 'uppercase',
             }}>
               LEVEL {threatInfo.level}
             </div>
@@ -459,7 +451,7 @@ export default function Dashboard() {
               {threatInfo.label}
             </div>
             <div style={{
-              fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.5,
+              fontSize: '0.72rem', color: '#555555', lineHeight: 1.5,
               maxWidth: '220px', margin: '0 auto',
             }}>
               {threatInfo.desc}
@@ -468,11 +460,12 @@ export default function Dashboard() {
             {/* Avg QMS readout */}
             <div style={{
               marginTop: '1.25rem', padding: '0.6rem',
-              background: 'rgba(0,0,0,0.3)', borderRadius: '6px',
-              border: '1px solid rgba(255,255,255,0.04)',
+              background: '#FFF8DC', borderRadius: '6px',
+              border: '3px solid #000000',
+              boxShadow: '4px 4px 0px #000000',
             }}>
-              <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', letterSpacing: '0.1em', marginBottom: '2px' }}>AVG INDUSTRY QMS</div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 800, fontFamily: 'var(--font-mono)', color: getTierColor(avgQms) }}>{avgQms}<span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>/100</span></div>
+              <div style={{ fontSize: '0.6rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111', letterSpacing: '0.1em', marginBottom: '2px', fontWeight: 900, textTransform: 'uppercase' }}>AVG INDUSTRY QMS</div>
+              <div style={{ fontSize: '1.6rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111' }}>{avgQms}<span style={{ fontSize: '0.7rem', color: '#555555' }}>/100</span></div>
             </div>
           </div>
         </motion.div>
@@ -506,42 +499,46 @@ export default function Dashboard() {
               style={{
                 ...panelStyle, padding: '0', overflow: 'hidden',
                 cursor: 'default',
-                transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
+                background: '#FFF8DC',
+                border: '3px solid #000000',
+                boxShadow: '4px 4px 0px #000000',
+                transition: 'transform 0.2s ease, box-shadow 0.2s ease',
               }}
               onMouseEnter={e => {
-                e.currentTarget.style.borderColor = `${metric.color}33`;
-                e.currentTarget.style.boxShadow = `0 4px 24px rgba(0,0,0,0.4), 0 0 20px ${metric.color}15`;
+                e.currentTarget.style.transform = 'translate(2px, 2px)';
+                e.currentTarget.style.boxShadow = '2px 2px 0px #000000';
               }}
               onMouseLeave={e => {
-                e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)';
-                e.currentTarget.style.boxShadow = '0 4px 24px rgba(0,0,0,0.4)';
+                e.currentTarget.style.transform = 'translate(0, 0)';
+                e.currentTarget.style.boxShadow = '4px 4px 0px #000000';
               }}
             >
               <div style={{ padding: '1.25rem 1.25rem 1rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
                   <div style={{
                     width: '34px', height: '34px', borderRadius: '8px',
-                    background: `${metric.color}15`,
+                    background: '#FFD400',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    border: '2px solid #000000',
                   }}>
                     <metric.icon size={17} color={metric.color} />
                   </div>
                   <Sparkline data={metric.sparkData} color={metric.color} width={80} height={28} />
                 </div>
                 <div style={{
-                  fontSize: '1.85rem', fontWeight: 800, fontFamily: 'var(--font-mono)',
-                  color: metric.color, lineHeight: 1, marginBottom: '0.25rem',
+                  fontSize: '1.85rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                  color: '#111111', lineHeight: 1, marginBottom: '0.25rem',
                 }}>
                   {metric.value}
                 </div>
                 <div style={{
-                  fontSize: '0.65rem', fontFamily: 'var(--font-mono)', fontWeight: 600,
-                  color: 'var(--text-muted)', letterSpacing: '0.1em', textTransform: 'uppercase',
+                  fontSize: '0.65rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900,
+                  color: '#111111', letterSpacing: '0.1em', textTransform: 'uppercase',
                   marginBottom: '0.15rem',
                 }}>
                   {metric.label}
                 </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{metric.sub}</div>
+                <div style={{ fontSize: '0.7rem', color: '#555555' }}>{metric.sub}</div>
               </div>
             </motion.div>
           ))}
@@ -561,7 +558,7 @@ export default function Dashboard() {
           style={{ ...panelStyle, padding: '0', overflow: 'hidden' }}
         >
           <div style={panelHeaderStyle}>
-            <Activity size={12} color="#0d9488" /> LIVE ACTIVITY FEED
+            <Activity size={12} color="#111111" /> LIVE ACTIVITY FEED
             <PulseDot color="#22c55e" size={6} />
           </div>
           <div style={{ maxHeight: '340px', overflowY: 'auto', padding: '0.5rem 0' }}>
@@ -574,36 +571,37 @@ export default function Dashboard() {
                 style={{
                   display: 'flex', alignItems: 'flex-start', gap: '0.75rem',
                   padding: '0.65rem 1rem',
-                  borderBottom: idx < activityFeed.length - 1 ? '1px solid rgba(255,255,255,0.03)' : 'none',
+                  borderBottom: idx < activityFeed.length - 1 ? '2px solid #000000' : 'none',
                   transition: 'background 0.2s',
                   cursor: 'default',
                 }}
-                onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'}
+                onMouseEnter={e => e.currentTarget.style.background = '#FFF8DC'}
                 onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
               >
                 {/* Timeline dot */}
                 <div style={{
                   width: '28px', height: '28px', borderRadius: '6px', flexShrink: 0,
-                  background: `${event.color}15`,
+                  background: '#FFD400',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   marginTop: '2px',
+                  border: '2px solid #000000',
                 }}>
                   <event.icon size={13} color={event.color} />
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--text-primary)', marginBottom: '1px' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#111111', marginBottom: '1px' }}>
                     {event.text}
                   </div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{event.detail}</div>
+                  <div style={{ fontSize: '0.7rem', color: '#555555' }}>{event.detail}</div>
                 </div>
-                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', flexShrink: 0, marginTop: '2px' }}>
+                <div style={{ fontSize: '0.6rem', fontFamily: 'var(--font-mono)', color: '#555555', flexShrink: 0, marginTop: '2px' }}>
                   {event.time}
                 </div>
               </motion.div>
             ))}
 
             {activityFeed.length === 0 && (
-              <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+              <div style={{ padding: '2rem', textAlign: 'center', color: '#555555', fontSize: '0.8rem' }}>
                 <Terminal size={20} style={{ marginBottom: '0.5rem', opacity: 0.4 }} />
                 <div>No activity recorded yet</div>
               </div>
@@ -621,7 +619,7 @@ export default function Dashboard() {
             style={{ ...panelStyle, padding: '0', overflow: 'hidden', flex: 1 }}
           >
             <div style={panelHeaderStyle}>
-              <BarChart3 size={12} color="#0891b2" /> QMS SCORE DISTRIBUTION
+              <BarChart3 size={12} color="#111111" /> QMS SCORE DISTRIBUTION
             </div>
             <div style={{ padding: '1rem 1.25rem' }}>
               {bankHistory.length > 0 ? (
@@ -632,7 +630,7 @@ export default function Dashboard() {
                   current: { bankQms: s.bankQms },
                 }))} />
               ) : (
-                <div style={{ textAlign: 'center', padding: '2rem 0', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
+                <div style={{ textAlign: 'center', padding: '2rem 0', color: '#555555', fontSize: '0.8rem' }}>
                   <BarChart3 size={24} style={{ marginBottom: '0.5rem', opacity: 0.3 }} />
                   <div>Run scans to populate chart</div>
                 </div>
@@ -652,40 +650,39 @@ export default function Dashboard() {
                 padding: '1.25rem 1.5rem',
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                 cursor: 'pointer',
-                borderColor: 'rgba(13, 148, 136, 0.2)',
-                background: 'linear-gradient(135deg, rgba(13,148,136,0.08), rgba(12,12,18,0.75))',
-                transition: 'all 0.3s ease',
+                background: '#FFD400',
+                border: '3px solid #000000',
+                boxShadow: '4px 4px 0px #000000',
+                transition: 'all 0.2s ease',
               }}
                 onMouseEnter={e => {
-                  e.currentTarget.style.borderColor = 'rgba(13,148,136,0.5)';
-                  e.currentTarget.style.boxShadow = '0 4px 30px rgba(13,148,136,0.15)';
-                  e.currentTarget.style.transform = 'translateY(-1px)';
+                  e.currentTarget.style.transform = 'translate(2px, 2px)';
+                  e.currentTarget.style.boxShadow = '2px 2px 0px #000000';
                 }}
                 onMouseLeave={e => {
-                  e.currentTarget.style.borderColor = 'rgba(13,148,136,0.2)';
-                  e.currentTarget.style.boxShadow = '0 4px 24px rgba(0,0,0,0.4)';
-                  e.currentTarget.style.transform = 'translateY(0)';
+                  e.currentTarget.style.transform = 'translate(0, 0)';
+                  e.currentTarget.style.boxShadow = '4px 4px 0px #000000';
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                   <div style={{
                     width: '44px', height: '44px', borderRadius: '10px',
-                    background: 'linear-gradient(135deg, #0d9488, #0891b2)',
+                    background: '#111111',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    boxShadow: '0 4px 15px rgba(13,148,136,0.3)',
+                    border: '3px solid #000000',
                   }}>
-                    <Zap size={22} color="#fff" />
+                    <Zap size={22} color="#FFD400" />
                   </div>
                   <div>
-                    <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    <div style={{ fontSize: '1rem', fontWeight: 900, color: '#111111', fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase' }}>
                       Launch New Scan
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    <div style={{ fontSize: '0.75rem', color: '#333333' }}>
                       Full enterprise quantum readiness assessment
                     </div>
                   </div>
                 </div>
-                <ChevronRight size={20} color="#0d9488" />
+                <ChevronRight size={20} color="#111111" />
               </div>
             </Link>
           </motion.div>
@@ -704,14 +701,14 @@ export default function Dashboard() {
         >
           <div style={{ ...panelHeaderStyle, justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <TrendingUp size={12} color="#0d9488" /> DRIFT MONITORING — BANK QUANTUM READINESS
+              <TrendingUp size={12} color="#111111" /> DRIFT MONITORING — BANK QUANTUM READINESS
             </div>
-            <div style={{ fontSize: '0.6rem', color: 'var(--text-muted)' }}>{bankHistory.length} ENTITIES TRACKED</div>
+            <div style={{ fontSize: '0.6rem', color: '#555555' }}>{bankHistory.length} ENTITIES TRACKED</div>
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ background: 'rgba(0,0,0,0.25)' }}>
+                <tr style={{ background: '#FFD400' }}>
                   <th style={{ ...thStyle, textAlign: 'left' }}>Bank</th>
                   <th style={thStyle}>QMS</th>
                   <th style={thStyle}>Ecosystem</th>
@@ -729,44 +726,44 @@ export default function Dashboard() {
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 0.55 + idx * 0.05 }}
                     style={{
-                      borderBottom: '1px solid rgba(255,255,255,0.03)',
+                      borderBottom: '2px solid #000000',
                       transition: 'background 0.2s',
                     }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'}
+                    onMouseEnter={e => e.currentTarget.style.background = '#FFF8DC'}
                     onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                   >
-                    <td style={{ ...tdStyle, fontWeight: 500, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <td style={{ ...tdStyle, fontWeight: 700, color: '#111111', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                       {getBankLogoPath(bank.name) && (
                         <img src={getBankLogoPath(bank.name)} alt={`${bank.name} logo`} style={{ height: '24px', maxWidth: '70px', objectFit: 'contain' }} onError={(e) => e.target.style.display = 'none'} />
                       )}
                       <div>
                         {bank.name}
-                        <div style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>{bank.domain}</div>
+                        <div style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)', color: '#555555' }}>{bank.domain}</div>
                       </div>
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
                       <span style={{
                         fontWeight: 700, fontFamily: 'var(--font-mono)',
                         color: getTierColor(bank.current?.bankQms),
-                        textShadow: `0 0 10px ${getTierColor(bank.current?.bankQms)}33`,
                       }}>
                         {bank.current?.bankQms ?? '—'}
                       </span>
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center', color: getTierColor(bank.current?.ecosystemQms), fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{bank.current?.ecosystemQms ?? '—'}</td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}><DriftBadge value={bank.drift?.bankQms} /></td>
-                    <td style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>{bank.scanCount}</td>
-                    <td style={{ ...tdStyle, textAlign: 'center', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>{bank.current?.scanDate ? new Date(bank.current.scanDate).toLocaleDateString() : '—'}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', color: '#555555', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>{bank.scanCount}</td>
+                    <td style={{ ...tdStyle, textAlign: 'center', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: '#555555' }}>{bank.current?.scanDate ? new Date(bank.current.scanDate).toLocaleDateString() : '—'}</td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
                       <button
                         onClick={() => handleRescan(bank.domain)}
                         disabled={rescanning === bank.domain}
                         style={{
-                          background: 'rgba(13,148,136,0.1)', border: '1px solid rgba(13,148,136,0.2)',
+                          background: '#FFD400', border: '3px solid #000000',
                           borderRadius: '6px', padding: '4px 10px', cursor: rescanning === bank.domain ? 'default' : 'pointer',
-                          color: '#0d9488', fontSize: '0.7rem', fontFamily: 'var(--font-mono)', fontWeight: 600,
+                          color: '#111111', fontSize: '0.7rem', fontFamily: 'var(--font-mono)', fontWeight: 800,
                           display: 'inline-flex', alignItems: 'center', gap: '4px',
                           opacity: rescanning === bank.domain ? 0.5 : 1,
+                          boxShadow: '4px 4px 0px #000000',
                           transition: 'all 0.2s',
                         }}
                       >
@@ -792,14 +789,14 @@ export default function Dashboard() {
         style={{ ...panelStyle, margin: '1rem 1.5rem 0', padding: '0', overflow: 'hidden' }}
       >
         <div style={panelHeaderStyle}>
-          <Terminal size={12} color="var(--accent-security)" /> ENTERPRISE SCAN HISTORY
+          <Terminal size={12} color="#111111" /> ENTERPRISE SCAN HISTORY
         </div>
 
         {scans.length > 0 ? (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
-                <tr style={{ background: 'rgba(0,0,0,0.25)' }}>
+                <tr style={{ background: '#FFD400' }}>
                   <th style={thStyle}>Scan ID</th>
                   <th style={{ ...thStyle, textAlign: 'left' }}>Domain</th>
                   <th style={thStyle}>QMS</th>
@@ -820,37 +817,40 @@ export default function Dashboard() {
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: 0.65 + idx * 0.05 }}
                       style={{
-                        borderBottom: '1px solid rgba(255,255,255,0.03)',
+                        borderBottom: '2px solid #000000',
                         transition: 'background 0.2s',
                       }}
-                      onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.02)'}
+                      onMouseEnter={e => e.currentTarget.style.background = '#FFF8DC'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                     >
-                      <td style={{ ...tdStyle, fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: 'var(--text-muted)' }}>{scan.scanId}</td>
-                      <td style={{ ...tdStyle, fontWeight: 500, color: 'var(--text-primary)' }}>{scan.domain}</td>
+                      <td style={{ ...tdStyle, fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: '#555555' }}>{scan.scanId}</td>
+                      <td style={{ ...tdStyle, fontWeight: 700, color: '#111111' }}>{scan.domain}</td>
                       <td style={{ ...tdStyle, textAlign: 'center', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
-                        <span style={{ color: getTierColor(scan.bankQms), textShadow: `0 0 10px ${getTierColor(scan.bankQms)}33` }}>{scan.bankQms ?? '—'}</span>
+                        <span style={{ color: getTierColor(scan.bankQms) }}>{scan.bankQms ?? '—'}</span>
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center', fontFamily: 'var(--font-mono)', fontWeight: 700, color: getTierColor(scan.ecosystemQms) }}>{scan.ecosystemQms ?? '—'}</td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
                         <span style={{
                           padding: '3px 10px', borderRadius: '4px', fontSize: '0.65rem',
-                          fontWeight: 700, fontFamily: 'var(--font-mono)',
-                          color: td.color, background: `${td.color}15`,
+                          fontWeight: 800, fontFamily: 'var(--font-mono)',
+                          color: '#111111', background: '#FFD400',
                           letterSpacing: '0.05em',
+                          border: '2px solid #000000',
                         }}>
                           {td.label}
                         </span>
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'center', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>{scan.date ? new Date(scan.date).toLocaleDateString() : '—'}</td>
+                      <td style={{ ...tdStyle, textAlign: 'center', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: '#555555' }}>{scan.date ? new Date(scan.date).toLocaleDateString() : '—'}</td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
                         <Link to={`/results/${scan.scanId}?domain=${encodeURIComponent(scan.domain)}`} style={{
-                          color: '#0d9488', textDecoration: 'none', fontSize: '0.7rem',
-                          fontFamily: 'var(--font-mono)', fontWeight: 600,
+                          color: '#111111', textDecoration: 'none', fontSize: '0.7rem',
+                          fontFamily: 'var(--font-mono)', fontWeight: 800,
                           display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
                           padding: '3px 8px', borderRadius: '4px',
-                          background: 'rgba(13,148,136,0.1)',
-                          transition: 'background 0.2s',
+                          background: '#FFD400',
+                          border: '2px solid #000000',
+                          boxShadow: '2px 2px 0px #000000',
+                          transition: 'all 0.2s',
                         }}>
                           VIEW <ArrowRight size={11} />
                         </Link>
@@ -865,22 +865,24 @@ export default function Dashboard() {
           <div style={{ padding: '3rem', textAlign: 'center' }}>
             <div style={{
               width: '60px', height: '60px', borderRadius: '12px',
-              background: 'rgba(13,148,136,0.1)', margin: '0 auto 1rem',
+              background: '#FFD400', margin: '0 auto 1rem',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
+              border: '3px solid #000000',
             }}>
-              <Search size={28} color="var(--text-muted)" style={{ opacity: 0.5 }} />
+              <Search size={28} color="#111111" style={{ opacity: 0.5 }} />
             </div>
-            <h3 style={{ color: 'var(--text-primary)', fontSize: '1rem', marginBottom: '0.4rem', fontWeight: 600 }}>No enterprise scans recorded</h3>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginBottom: '1.25rem', maxWidth: '320px', margin: '0 auto 1.25rem' }}>
+            <h3 style={{ color: '#111111', fontSize: '1rem', marginBottom: '0.4rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase' }}>No enterprise scans recorded</h3>
+            <p style={{ color: '#555555', fontSize: '0.8rem', marginBottom: '1.25rem', maxWidth: '320px', margin: '0 auto 1.25rem' }}>
               Launch your first scan to populate the operations center with real-time security intelligence.
             </p>
             <Link to="/enterprise" style={{
               display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
               padding: '0.65rem 1.25rem',
-              background: 'linear-gradient(135deg, #0d9488, #0891b2)',
-              color: '#fff', textDecoration: 'none', borderRadius: '8px',
-              fontWeight: 600, fontSize: '0.85rem',
-              boxShadow: '0 4px 15px rgba(13,148,136,0.3)',
+              background: '#FFD400',
+              color: '#111111', textDecoration: 'none', borderRadius: '8px',
+              fontWeight: 800, fontSize: '0.85rem',
+              border: '3px solid #000000',
+              boxShadow: '4px 4px 0px #000000',
               transition: 'transform 0.2s, box-shadow 0.2s',
             }}>
               <Zap size={16} /> Initialize First Scan
@@ -908,29 +910,30 @@ export default function Dashboard() {
               ...panelStyle,
               display: 'flex', alignItems: 'center', gap: '1rem',
               padding: '1rem 1.25rem', textDecoration: 'none',
-              color: 'var(--text-primary)', transition: 'all 0.3s ease',
+              color: '#111111', transition: 'all 0.2s ease',
             }}
               onMouseEnter={e => {
-                e.currentTarget.style.borderColor = `${action.color}33`;
-                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.transform = 'translate(2px, 2px)';
+                e.currentTarget.style.boxShadow = '2px 2px 0px #000000';
               }}
               onMouseLeave={e => {
-                e.currentTarget.style.borderColor = 'rgba(255,255,255,0.06)';
-                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.transform = 'translate(0, 0)';
+                e.currentTarget.style.boxShadow = '8px 8px 0px #000000';
               }}
             >
               <div style={{
                 width: '36px', height: '36px', borderRadius: '8px',
-                background: `${action.color}15`,
+                background: '#FFD400',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                border: '2px solid #000000',
               }}>
                 <action.icon size={17} color={action.color} />
               </div>
               <div>
-                <div style={{ fontSize: '0.7rem', fontFamily: 'var(--font-mono)', fontWeight: 700, letterSpacing: '0.1em', color: 'var(--text-secondary)' }}>{action.label}</div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{action.sub}</div>
+                <div style={{ fontSize: '0.7rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, letterSpacing: '0.1em', color: '#111111', textTransform: 'uppercase' }}>{action.label}</div>
+                <div style={{ fontSize: '0.72rem', color: '#555555' }}>{action.sub}</div>
               </div>
-              <ChevronRight size={14} color="var(--text-muted)" style={{ marginLeft: 'auto' }} />
+              <ChevronRight size={14} color="#111111" style={{ marginLeft: 'auto' }} />
             </Link>
           </motion.div>
         ))}
@@ -942,16 +945,17 @@ export default function Dashboard() {
 const thStyle = {
   padding: '0.65rem 1rem',
   fontSize: '0.65rem',
-  fontWeight: 600,
-  color: 'var(--text-muted)',
+  fontWeight: 900,
+  color: '#111111',
   textTransform: 'uppercase',
   letterSpacing: '0.1em',
   textAlign: 'center',
-  borderBottom: '1px solid rgba(255,255,255,0.04)',
-  fontFamily: 'var(--font-mono)',
+  borderBottom: '3px solid #000000',
+  fontFamily: "'Anton', 'Bebas Neue', sans-serif",
 };
 
 const tdStyle = {
   padding: '0.7rem 1rem',
   fontSize: '0.85rem',
+  color: '#111111',
 };

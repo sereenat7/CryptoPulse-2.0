@@ -107,12 +107,12 @@ export default function Leaderboard() {
   return (
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1100px' }}>
       {/* Header */}
-      <div className="cyber-hover" style={{ textAlign: 'center', marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '0' }}>
-        <h1 className="glow-hover" style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+      <div style={{ textAlign: 'center', marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '4px solid #000000', borderRadius: '0' }}>
+        <h1 style={{ fontSize: '2rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.5rem', color: '#111111' }}>
           India Banking Quantum Readiness Index
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-          Updated daily · {banks.length} banks tracked · <Link to="/methodology" style={{ color: 'var(--accent-cyan)', textDecoration: 'none' }}>Methodology</Link>
+          Updated daily · {banks.length} banks tracked · <Link to="/methodology" style={{ color: '#00C2FF', textDecoration: 'none', fontWeight: 700 }}>Methodology</Link>
         </p>
       </div>
 
@@ -122,17 +122,17 @@ export default function Leaderboard() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, staggerChildren: 0.1 }}
       >
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="card-hover" style={{ background: 'var(--bg-surface)', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} style={{ background: '#F5F1E8', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Industry Average Bank QMS</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgBankQms) }}>{avgBankQms}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/100</span></div>
         </motion.div>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="card-hover" style={{ background: 'var(--bg-surface)', border: '2px solid rgba(0, 255, 148, 0.2)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} style={{ background: '#F5F1E8', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Industry Average Ecosystem QMS</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgEcoQms) }}>{avgEcoQms}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/100</span></div>
         </motion.div>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="pulse-hover" style={{ background: 'var(--bg-surface)', border: '2px solid rgba(255, 107, 107, 0.2)', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} style={{ background: '#F5F1E8', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Banks Tracked</div>
-          <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent-cyan)' }}>{banks.length}</div>
+          <div style={{ fontSize: '2rem', fontWeight: 700, color: '#00C2FF' }}>{banks.length}</div>
         </motion.div>
       </motion.div>
 
@@ -141,7 +141,7 @@ export default function Leaderboard() {
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem',
           padding: '1rem 1.5rem', marginBottom: '1.5rem', borderRadius: '8px', textAlign: 'center',
-          background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)',
+          background: '#FEE2E2', border: '3px solid #000000', boxShadow: '4px 4px 0px #000000',
         }}>
           <AlertTriangle size={18} color="#ef4444" />
           <span style={{ color: '#ef4444', fontWeight: 600, fontSize: '0.95rem' }}>
@@ -155,7 +155,7 @@ export default function Leaderboard() {
         <div style={{
           display: 'flex', alignItems: 'flex-start', gap: '0.75rem',
           padding: '1rem 1.5rem', marginBottom: '1.5rem', borderRadius: '8px',
-          background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.2)',
+          background: '#FEF3C7', border: '3px solid #000000', boxShadow: '4px 4px 0px #000000',
         }}>
           <Info size={18} color="#f59e0b" style={{ marginTop: 2, flexShrink: 0 }} />
           <div>
@@ -164,7 +164,7 @@ export default function Leaderboard() {
             </span>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', display: 'block', marginTop: '4px' }}>
               The weakest link is never the bank itself — it's the third-party vendors they depend on.{' '}
-              <Link to="/methodology" style={{ color: 'var(--accent-cyan)', textDecoration: 'none' }}>What is Ecosystem QMS?</Link>
+              <Link to="/methodology" style={{ color: '#00C2FF', textDecoration: 'none', fontWeight: 700 }}>What is Ecosystem QMS?</Link>
             </span>
           </div>
         </div>
@@ -175,10 +175,10 @@ export default function Leaderboard() {
         <input
           type="text" placeholder="Search bank..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
           className="cyber-input"
-          style={{ flex: 1, minWidth: '200px', padding: '0.6rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '0.9rem' }}
+          style={{ flex: 1, minWidth: '200px', padding: '0.6rem 1rem', background: '#FFFFFF', border: '3px solid #000000', borderRadius: '8px', color: '#111111', fontSize: '0.9rem', boxShadow: '4px 4px 0px #000000' }}
         />
         <select value={filterTier} onChange={e => setFilterTier(e.target.value)}
-          style={{ padding: '0.6rem 1rem', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)', fontSize: '0.85rem' }}>
+          style={{ padding: '0.6rem 1rem', background: '#FFFFFF', border: '3px solid #000000', borderRadius: '8px', color: '#111111', fontSize: '0.85rem', boxShadow: '4px 4px 0px #000000' }}>
           <option value="all">All Tiers</option>
           <option value="migration-ready">Migration-Ready</option>
           <option value="moderate">Moderate</option>
@@ -187,16 +187,16 @@ export default function Leaderboard() {
           <option value="critical">Critical</option>
           <option value="pending">Not Scanned</option>
         </select>
-        <button onClick={handleShare} className="cyber-btn" style={{ padding: '0.6rem 1.25rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '8px', color: '#00ff94', cursor: 'pointer', fontWeight: 500, fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.3s ease' }}>
+        <button onClick={handleShare} style={{ padding: '0.6rem 1.25rem', background: '#00FF85', border: '3px solid #000000', borderRadius: '8px', color: '#111111', cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', boxShadow: '4px 4px 0px #000000' }}>
           <Share2 size={14} /> Share table
         </button>
       </div>
 
       {/* Table */}
-      <div style={{ borderRadius: '12px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
+      <div style={{ borderRadius: '12px', border: '4px solid #000000', overflow: 'hidden', background: '#F5F1E8', boxShadow: '8px 8px 0px #000000' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
-            <tr style={{ background: 'var(--bg-surface)' }}>
+            <tr style={{ background: '#FFD400' }}>
               <th style={{ ...thStyle, width: '50px' }}>Rank</th>
               <th style={{ ...thStyle, textAlign: 'left', cursor: 'pointer' }} onClick={() => handleSort('name')}>
                 Bank {sortBy === 'name' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
@@ -222,16 +222,12 @@ export default function Leaderboard() {
               const ecoTd = getTierDisplay(getTierFromQms(ecoQms));
               const trend = bank.trend || null;
               return (
-                <motion.tr key={bank.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }} style={{ borderBottom: '1px solid var(--border-color)', transition: 'all 0.2s ease' }} className="cyber-row"
+                <motion.tr key={bank.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }} style={{ borderBottom: '2px solid #000000', transition: 'all 0.2s ease' }}
                   onMouseEnter={e => {
-                    e.currentTarget.style.background = 'rgba(0, 180, 255, 0.08)';
-                    e.currentTarget.style.borderLeft = '3px solid var(--accent-cyan)';
-                    e.currentTarget.style.boxShadow = 'inset 0 0 10px rgba(0, 180, 255, 0.1), 0 0 12px rgba(0, 180, 255, 0.15)';
+                    e.currentTarget.style.background = '#FFD400';
                   }}
                   onMouseLeave={e => {
                     e.currentTarget.style.background = 'transparent';
-                    e.currentTarget.style.borderLeft = 'none';
-                    e.currentTarget.style.boxShadow = 'none';
                   }}>
                   <td style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
                     {isScanned ? `#${i + 1}` : '—'}
@@ -268,8 +264,8 @@ export default function Leaderboard() {
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center' }}>
                     <span style={{
-                      padding: '3px 10px', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 600,
-                      color: td.color, background: `${td.color}18`, border: `1px solid ${td.color}30`
+                      padding: '3px 10px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 800,
+                      color: '#111111', background: td.color, border: '3px solid #000000'
                     }}>
                       {td.icon} {td.label}
                     </span>
@@ -284,7 +280,7 @@ export default function Leaderboard() {
                     )}
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center' }}>
-                    <Link to={`/check/${bank.id}`} style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <Link to={`/check/${bank.id}`} style={{ color: '#00C2FF', textDecoration: 'none', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
                       View <ArrowRight size={12} />
                     </Link>
                   </td>
@@ -312,12 +308,12 @@ export default function Leaderboard() {
 const thStyle = {
   padding: '0.75rem 1rem',
   fontSize: '0.8rem',
-  fontWeight: 600,
-  color: 'var(--text-muted)',
+  fontWeight: 800,
+  color: '#111111',
   textTransform: 'uppercase',
   letterSpacing: '0.05em',
   textAlign: 'center',
-  borderBottom: '1px solid var(--border-color)',
+  borderBottom: '3px solid #000000',
 };
 
 const tdStyle = {

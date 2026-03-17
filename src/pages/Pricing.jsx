@@ -132,11 +132,13 @@ export default function Pricing() {
       
       {/* Header */}
       <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-        <h1 style={{ 
-          fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', 
-          fontWeight: 700, 
+        <h1 style={{
+          fontSize: 'clamp(1.75rem, 4vw, 2.5rem)',
+          fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+          fontWeight: 900,
+          textTransform: 'uppercase',
           marginBottom: '1rem',
-          color: 'var(--text-primary)'
+          color: '#111111'
         }}>
           Simple pricing. Serious security.
         </h1>
@@ -146,49 +148,45 @@ export default function Pricing() {
       </div>
 
       {/* Billing Toggle */}
-      <div className="cyber-hover highlight-hover" style={{ 
-        display: 'flex', 
-        justifyContent: 'center', 
+      <div style={{
+        display: 'flex',
+        justifyContent: 'center',
         gap: '0.5rem',
         marginBottom: '3rem',
-        background: 'var(--bg-surface)',
+        background: '#F5F1E8',
         padding: '4px',
         borderRadius: '8px',
         width: 'fit-content',
         margin: '0 auto 3rem',
-        border: '2px solid rgba(0, 180, 255, 0.2)',
-        transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+        border: '3px solid #000000',
+        boxShadow: '4px 4px 0px #000000',
       }}>
         <button
           onClick={() => setBillingPeriod('monthly')}
-          className="btn-secondary cyber-btn"
           style={{
             padding: '0.5rem 1.25rem',
-            background: billingPeriod === 'monthly' ? 'var(--accent-cyan)' : 'transparent',
-            border: billingPeriod === 'monthly' ? '2px solid var(--accent-cyan)' : '2px solid transparent',
+            background: billingPeriod === 'monthly' ? '#FFD400' : 'transparent',
+            border: billingPeriod === 'monthly' ? '2px solid #000000' : '2px solid transparent',
             borderRadius: '6px',
-            color: billingPeriod === 'monthly' ? '#000' : 'var(--text-secondary)',
+            color: '#111111',
             cursor: 'pointer',
             fontSize: '0.9rem',
-            fontWeight: 500,
-            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+            fontWeight: 700,
           }}
         >
           Monthly
         </button>
         <button
           onClick={() => setBillingPeriod('annual')}
-          className="btn-secondary cyber-btn"
           style={{
             padding: '0.5rem 1.25rem',
-            background: billingPeriod === 'annual' ? 'var(--accent-cyan)' : 'transparent',
-            border: billingPeriod === 'annual' ? '2px solid var(--accent-cyan)' : '2px solid transparent',
+            background: billingPeriod === 'annual' ? '#FFD400' : 'transparent',
+            border: billingPeriod === 'annual' ? '2px solid #000000' : '2px solid transparent',
             borderRadius: '6px',
-            color: billingPeriod === 'annual' ? '#000' : 'var(--text-secondary)',
+            color: '#111111',
             cursor: 'pointer',
             fontSize: '0.9rem',
-            fontWeight: 500,
-            transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+            fontWeight: 700,
           }}
         >
           Annual — save 30%
@@ -206,42 +204,43 @@ export default function Pricing() {
         {PLANS.map(plan => (
           <div
             key={plan.id}
-            className="card-hover cyber-hover"
             style={{
               padding: '2rem',
-              background: plan.highlight ? 'linear-gradient(135deg, rgba(0, 180, 255, 0.15), rgba(0, 255, 148, 0.08))' : 'var(--bg-surface)',
-              border: plan.highlight ? '2px solid var(--accent-cyan)' : '2px solid var(--border-color)',
-              borderRadius: '16px',
+              background: plan.highlight ? '#FFD400' : '#F5F1E8',
+              border: plan.highlight ? '5px solid #000000' : '4px solid #000000',
+              borderRadius: '12px',
               display: 'flex',
               flexDirection: 'column',
               position: 'relative',
-              transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
+              boxShadow: plan.highlight ? '10px 10px 0px #000000' : '8px 8px 0px #000000',
             }}
           >
             {plan.highlight && (
               <div style={{
                 position: 'absolute',
-                top: '-12px',
+                top: '-14px',
                 left: '50%',
                 transform: 'translateX(-50%)',
-                background: 'var(--accent-cyan)',
-                color: '#000',
-                padding: '4px 12px',
-                borderRadius: '12px',
+                background: '#8B5CF6',
+                color: '#FFFFFF',
+                padding: '4px 14px',
+                borderRadius: '8px',
                 fontSize: '0.7rem',
-                fontWeight: 600,
-                letterSpacing: '0.05em'
+                fontWeight: 800,
+                letterSpacing: '0.05em',
+                border: '3px solid #000000',
+                textTransform: 'uppercase',
               }}>
                 ★ POPULAR
               </div>
             )}
 
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+            <h3 style={{ fontSize: '1.1rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.5rem', color: '#111111' }}>
               {plan.name}
             </h3>
 
             <div style={{ marginBottom: '1.5rem' }}>
-              <span style={{ fontSize: '2.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              <span style={{ fontSize: '2.25rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, color: '#111111' }}>
                 {plan.price}
               </span>
               <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
@@ -258,7 +257,7 @@ export default function Pricing() {
                   marginBottom: '0.75rem',
                   fontSize: '0.85rem'
                 }}>
-                  <span style={{ color: '#00ff94' }}>✓</span>
+                  <span style={{ color: '#00FF85', fontWeight: 900 }}>✓</span>
                   <span style={{ color: 'var(--text-secondary)' }}>{feature}</span>
                 </div>
               ))}
@@ -278,31 +277,30 @@ export default function Pricing() {
 
             <Link
               to={plan.ctaLink}
-              className="btn-primary pulse-hover"
               style={{
                 display: 'block',
                 textAlign: 'center',
                 padding: '0.875rem 1.5rem',
-                background: plan.highlight ? 'var(--accent-cyan)' : 'rgba(0, 180, 255, 0.1)',
-                border: plan.highlight ? '1px solid var(--accent-cyan)' : '1px solid rgba(0, 180, 255, 0.3)',
+                background: plan.highlight ? '#111111' : '#111111',
+                border: '3px solid #000000',
                 borderRadius: '8px',
-                color: plan.highlight ? '#000' : 'var(--accent-cyan)',
+                color: '#FFFFFF',
                 textDecoration: 'none',
-                fontWeight: 600,
+                fontWeight: 700,
                 fontSize: '0.9rem',
-                transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
-                position: 'relative',
-                overflow: 'hidden',
+                boxShadow: '4px 4px 0px #000000',
               }}
               onMouseEnter={e => {
-                e.currentTarget.style.background = plan.highlight ? 'rgba(0, 180, 255, 0.9)' : 'rgba(0, 180, 255, 0.2)';
-                e.currentTarget.style.boxShadow = `0 0 20px rgba(0, 180, 255, 0.4), inset 0 0 10px rgba(0, 180, 255, 0.1)`;
-                e.currentTarget.style.transform = 'translateY(-3px) scale(1.02)';
+                e.currentTarget.style.background = '#FFD400';
+                e.currentTarget.style.color = '#111111';
+                e.currentTarget.style.transform = 'translate(-2px, -2px)';
+                e.currentTarget.style.boxShadow = '6px 6px 0px #000000';
               }}
               onMouseLeave={e => {
-                e.currentTarget.style.background = plan.highlight ? 'var(--accent-cyan)' : 'rgba(0, 180, 255, 0.1)';
-                e.currentTarget.style.boxShadow = 'none';
+                e.currentTarget.style.background = '#111111';
+                e.currentTarget.style.color = '#FFFFFF';
                 e.currentTarget.style.transform = 'none';
+                e.currentTarget.style.boxShadow = '4px 4px 0px #000000';
               }}
             >
               {plan.cta}
@@ -313,11 +311,13 @@ export default function Pricing() {
 
       {/* Add-ons */}
       <div style={{ maxWidth: '700px', margin: '0 auto 4rem' }}>
-        <h2 style={{ 
-          fontSize: '1.25rem', 
-          fontWeight: 600, 
+        <h2 style={{
+          fontSize: '1.25rem',
+          fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+          fontWeight: 900,
+          textTransform: 'uppercase',
           marginBottom: '1.5rem',
-          color: 'var(--text-primary)',
+          color: '#111111',
           textAlign: 'center'
         }}>
           Add-ons
@@ -327,18 +327,17 @@ export default function Pricing() {
           {ADD_ONS.map(addon => (
             <div
               key={addon.name}
-              className="highlight-hover cyber-row"
               style={{
                 padding: '1.25rem 1.5rem',
-                background: 'var(--bg-surface)',
-                border: '2px solid var(--border-color)',
+                background: '#F5F1E8',
+                border: '4px solid #000000',
                 borderRadius: '12px',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 flexWrap: 'wrap',
                 gap: '1rem',
-                transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                boxShadow: '6px 6px 0px #000000',
               }}
             >
               <div>
@@ -349,9 +348,10 @@ export default function Pricing() {
                   {addon.desc}
                 </div>
               </div>
-              <div style={{ 
-                color: 'var(--accent-cyan)', 
-                fontFamily: 'var(--font-mono)',
+              <div style={{
+                color: '#111111',
+                fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                fontWeight: 900,
                 fontSize: '0.9rem'
               }}>
                 {addon.price}
@@ -363,30 +363,33 @@ export default function Pricing() {
 
       {/* Feature Comparison */}
       <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-        <h2 style={{ 
-          fontSize: '1.25rem', 
-          fontWeight: 600, 
+        <h2 style={{
+          fontSize: '1.25rem',
+          fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+          fontWeight: 900,
+          textTransform: 'uppercase',
           marginBottom: '1.5rem',
-          color: 'var(--text-primary)',
+          color: '#111111',
           textAlign: 'center'
         }}>
           Feature comparison
         </h2>
 
         <div style={{
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-color)',
+          background: '#F5F1E8',
+          border: '4px solid #000000',
           borderRadius: '12px',
-          overflow: 'hidden'
+          overflow: 'hidden',
+          boxShadow: '8px 8px 0px #000000'
         }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
-                <th style={{ padding: '1rem', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Feature</th>
-                <th style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Free</th>
-                <th style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Premium</th>
-                <th style={{ padding: '1rem', textAlign: 'center', color: 'var(--accent-cyan)', fontSize: '0.8rem' }}>Pro</th>
-                <th style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Enterprise</th>
+              <tr style={{ borderBottom: '3px solid #000000', background: '#FFD400' }}>
+                <th style={{ padding: '1rem', textAlign: 'left', color: '#111111', fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase' }}>Feature</th>
+                <th style={{ padding: '1rem', textAlign: 'center', color: '#111111', fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase' }}>Free</th>
+                <th style={{ padding: '1rem', textAlign: 'center', color: '#111111', fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase' }}>Premium</th>
+                <th style={{ padding: '1rem', textAlign: 'center', color: '#111111', fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase' }}>Pro</th>
+                <th style={{ padding: '1rem', textAlign: 'center', color: '#111111', fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase' }}>Enterprise</th>
               </tr>
             </thead>
             <tbody>
@@ -403,14 +406,15 @@ export default function Pricing() {
                 ['SIEM integration', '—', '—', '—', '✓'],
                 ['Board presentation', '—', '—', '—', '✓'],
               ].map(([feature, ...values], i) => (
-                <tr key={i} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                  <td style={{ padding: '0.875rem 1rem', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{feature}</td>
+                <tr key={i} style={{ borderBottom: '2px solid #000000' }}>
+                  <td style={{ padding: '0.875rem 1rem', color: '#111111', fontSize: '0.85rem', fontWeight: 600 }}>{feature}</td>
                   {values.map((val, j) => (
-                    <td key={j} style={{ 
-                      padding: '0.875rem 1rem', 
+                    <td key={j} style={{
+                      padding: '0.875rem 1rem',
                       textAlign: 'center',
-                      color: val === '✓' ? '#00ff94' : 'var(--text-muted)',
-                      fontSize: '0.9rem'
+                      color: val === '✓' ? '#00FF85' : '#666666',
+                      fontSize: '0.9rem',
+                      fontWeight: val === '✓' ? 900 : 400
                     }}>
                       {val}
                     </td>
@@ -427,13 +431,14 @@ export default function Pricing() {
         marginTop: '4rem',
         textAlign: 'center',
         padding: '2rem',
-        background: 'var(--bg-surface)',
-        border: '1px solid var(--border-color)',
-        borderRadius: '16px',
+        background: '#F5F1E8',
+        border: '4px solid #000000',
+        borderRadius: '12px',
         maxWidth: '600px',
-        margin: '4rem auto 0'
+        margin: '4rem auto 0',
+        boxShadow: '8px 8px 0px #000000'
       }}>
-        <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.75rem', color: 'var(--text-primary)' }}>
+        <h3 style={{ fontSize: '1.1rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.75rem', color: '#111111' }}>
           Questions?
         </h3>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
@@ -444,11 +449,13 @@ export default function Pricing() {
           style={{
             display: 'inline-block',
             padding: '0.875rem 2rem',
-            background: 'var(--accent-cyan)',
-            color: '#000',
+            background: '#111111',
+            color: '#FFFFFF',
             textDecoration: 'none',
             borderRadius: '8px',
-            fontWeight: 600
+            fontWeight: 700,
+            border: '3px solid #000000',
+            boxShadow: '4px 4px 0px #000000',
           }}
         >
           Contact Sales
