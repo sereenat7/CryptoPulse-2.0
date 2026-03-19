@@ -12,7 +12,12 @@ import random
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
-from zoneinfo import ZoneInfo
+try:
+    from zoneinfo import ZoneInfo
+    IST = ZoneInfo("Asia/Kolkata")
+except Exception:
+    # Fallback for Windows without tzdata package
+    IST = timezone(timedelta(hours=5, minutes=30))
 from typing import Optional, Dict, Any
 
 import socket
@@ -346,7 +351,7 @@ async def _scan_bank_background(bank: dict):
                 "tlsVersion": tls_result.get("tls_version"),
                 "cipherSuite": tls_result.get("cipher_suite"),
                 "keyInfo": tls_result.get("key_info"),
-                "scanDate": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
+                "scanDate": datetime.now(IST).isoformat(),
                 "source": "startup_scan",
                 "domain": domain,
                 "scanned_host": used_subdomain,
@@ -768,15 +773,17 @@ async def get_all_banks():
     for bank in BANK_DATA:
         cached = BANK_SCAN_CACHE.get(bank["domain"])
         if cached:
+            bank_qms = cached.get("bankQms")
+            eco_qms = cached.get("ecosystemQms")
             banks_with_scores.append({
                 **bank,
-                "bankQms": cached.get("bankQms") or 0,
-                "ecosystemQms": cached.get("ecosystemQms") or 0,
-                "tier": get_tier(cached.get("bankQms") or 0),
-                "ecosystemTier": get_tier(cached.get("ecosystemQms") or 0),
+                "bankQms": bank_qms,
+                "ecosystemQms": eco_qms,
+                "tier": get_tier(bank_qms) if bank_qms is not None else "pending",
+                "ecosystemTier": get_tier(eco_qms) if eco_qms is not None else "pending",
                 "lastScan": cached.get("scanDate"),
                 "trend": "stable",
-                "scanned": True,
+                "scanned": bank_qms is not None,
             })
         else:
             banks_with_scores.append({

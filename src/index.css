@@ -531,7 +531,8 @@ button,
   color: var(--accent-primary);
   font-weight: 900;
   background: none;
-  -webkit-background-clip: unset;
+  background-clip: text;
+  -webkit-background-clip: text;
   -webkit-text-fill-color: unset;
 }
 

@@ -233,7 +233,7 @@ export default function Leaderboard() {
                     {isScanned ? `#${i + 1}` : '—'}
                   </td>
                   <td style={tdStyle}>
-                    <Link to={`/check/${bank.id}`} style={{ color: 'var(--text-primary)', textDecoration: 'none', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <Link to={`/check/${bank.id}`} style={{ color: '#111111', textDecoration: 'none', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                       {getBankLogoPath(bank.name) && (
                         <img
                           src={getBankLogoPath(bank.name)}
@@ -244,7 +244,7 @@ export default function Leaderboard() {
                       )}
                       <div>
                         {bank.name}
-                        {bank.domain && <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', fontFamily: 'var(--font-mono)' }}>{bank.domain}</div>}
+                        {bank.domain && <div style={{ color: '#666666', fontSize: '0.75rem', fontFamily: 'var(--font-mono)' }}>{bank.domain}</div>}
                       </div>
                     </Link>
                   </td>

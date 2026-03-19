@@ -61,7 +61,7 @@ export default function CitizenHome() {
 
         <h1 className="glow-hover" style={{ fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 900, marginBottom: '1.5rem', lineHeight: 1.2, color: 'var(--text-primary)', fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase' }}>
           Is your bank protecting your money from{' '}
-          <span style={{ color: '#FFD400' }}>tomorrow's threats?</span>
+          <span style={{ color: '#00FF85', fontFamily: "'Bebas Neue', 'Anton', sans-serif", fontStyle: 'italic', textShadow: '2px 2px 0px #000000' }}>tomorrow's threats?</span>
         </h1>
 
         <p style={{ fontSize: '1.1rem', color: 'var(--text-secondary)', maxWidth: '560px', margin: '0 auto 2.5rem', lineHeight: 1.7 }}>
@@ -70,7 +70,7 @@ export default function CitizenHome() {
           We scan real TLS handshakes and tell you exactly how prepared your bank is.
         </p>
 
-        <div style={{ position: 'relative', maxWidth: '480px', margin: '0 auto 1.5rem' }}>
+        <div style={{ maxWidth: '480px', margin: '0 auto 1.5rem' }}>
           <div className="cyber-input" onClick={() => setIsDropdownOpen(!isDropdownOpen)} style={{
             padding: '1rem 1.5rem', background: '#FFFFFF', border: '3px solid #000000',
             borderRadius: '8px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between',
@@ -82,24 +82,25 @@ export default function CitizenHome() {
           </div>
           {isDropdownOpen && (
             <div style={{
-              position: 'absolute', top: '100%', left: 0, right: 0, marginTop: '4px',
+              marginTop: '4px',
               background: '#FFFFFF', border: '3px solid #000000', borderRadius: '8px',
-              maxHeight: '300px', overflowY: 'auto', zIndex: 100,
+              maxHeight: '300px', overflowY: 'auto',
               boxShadow: '8px 8px 0px #000000'
             }}>
-              {banks.map(bank => {
+              {banks.map((bank, index) => {
                 const tier = bank.tier && bank.tier !== 'pending' ? bank.tier : getTierFromQms(bank.bankQms);
                 const tierCfg = getTierDisplay(tier);
                 return (
                   <div key={bank.id} onClick={() => handleBankSelect(bank.id)} style={{
                     padding: '1rem 1.5rem', cursor: 'pointer', display: 'flex',
                     justifyContent: 'space-between', alignItems: 'center',
-                    borderBottom: '2px solid #000000', transition: 'background 0.15s',
+                    borderBottom: index < banks.length - 1 ? '1px solid #E0E0E0' : 'none',
+                    transition: 'background 0.15s', background: '#FFFFFF',
                   }}
                   onMouseEnter={e => e.currentTarget.style.background = '#FFD400'}
-                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                  onMouseLeave={e => e.currentTarget.style.background = '#FFFFFF'}
                   >
-                    <span style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                    <span style={{ color: '#111111', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                       {getBankLogoPath(bank.name) ? (
                         <img
                           src={getBankLogoPath(bank.name)}
@@ -136,7 +137,7 @@ export default function CitizenHome() {
         </div>
       </div>
 
-      <div style={{ width: '100%', maxWidth: '720px', margin: '0 auto 3rem', position: 'relative' }}>
+      <div style={{ width: '100%', maxWidth: '720px', margin: '0 auto 3rem' }}>
         <div style={{ width: '100%', height: '3px', background: '#000000' }}></div>
       </div>
 
