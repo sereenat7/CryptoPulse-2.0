@@ -32,7 +32,7 @@ import ThreatIntelligence from './pages/ThreatIntelligence';
 function NotFound() {
   return (
     <div style={{ textAlign: 'center', padding: '6rem 2rem' }}>
-      <div style={{ fontSize: '4rem', fontWeight: 900, color: '#FFD400', fontFamily: "'Anton', 'Bebas Neue', sans-serif" }}>404</div>
+      <div style={{ fontSize: '4rem', fontWeight: 900, color: '#FFD400', fontFamily: "'Roboto Slab', serif" }}>404</div>
       <h2 style={{ color: 'var(--text-primary)', marginBottom: '1rem' }}>PAGE NOT FOUND</h2>
       <p style={{ color: 'var(--text-muted)', marginBottom: '2rem' }}>The page you're looking for doesn't exist.</p>
       <a href="/" style={{

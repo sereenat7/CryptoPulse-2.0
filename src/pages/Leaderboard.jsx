@@ -6,6 +6,8 @@ import { AlertTriangle, Trophy, Share2, ArrowRight, HelpCircle, Info } from 'luc
 import { getBankLogoPath } from '../lib/bankLogos';
 import { API_BASE } from '../config';
 
+const DARK_GREEN = '#146c43';
+
 export default function Leaderboard() {
   const [banks, setBanks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -108,7 +110,7 @@ export default function Leaderboard() {
     <div className="container" style={{ padding: '2rem 24px 4rem', maxWidth: '1100px' }}>
       {/* Header */}
       <div style={{ textAlign: 'center', marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '4px solid #000000', borderRadius: '0' }}>
-        <h1 style={{ fontSize: '2rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.5rem', color: '#111111' }}>
+        <h1 style={{ fontSize: '2rem', fontFamily: "'Roboto Slab', serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.5rem', color: '#111111' }}>
           India Banking Quantum Readiness Index
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
@@ -122,15 +124,15 @@ export default function Leaderboard() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, staggerChildren: 0.1 }}
       >
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} style={{ background: '#F5F1E8', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} style={{ background: '#ffffff', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Industry Average Bank QMS</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgBankQms) }}>{avgBankQms}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/100</span></div>
         </motion.div>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} style={{ background: '#F5F1E8', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} style={{ background: '#ffffff', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Industry Average Ecosystem QMS</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: getTierColor(avgEcoQms) }}>{avgEcoQms}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/100</span></div>
         </motion.div>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} style={{ background: '#F5F1E8', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} style={{ background: '#ffffff', border: '4px solid #000000', borderRadius: '12px', padding: '1.25rem', textAlign: 'center', boxShadow: '6px 6px 0px #000000' }}>
           <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Banks Tracked</div>
           <div style={{ fontSize: '2rem', fontWeight: 700, color: '#00C2FF' }}>{banks.length}</div>
         </motion.div>
@@ -187,13 +189,13 @@ export default function Leaderboard() {
           <option value="critical">Critical</option>
           <option value="pending">Not Scanned</option>
         </select>
-        <button onClick={handleShare} style={{ padding: '0.6rem 1.25rem', background: '#00FF85', border: '3px solid #000000', borderRadius: '8px', color: '#111111', cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', boxShadow: '4px 4px 0px #000000' }}>
+        <button onClick={handleShare} style={{ padding: '0.6rem 1.25rem', background: DARK_GREEN, border: '3px solid #000000', borderRadius: '8px', color: '#ffffff', cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', boxShadow: '4px 4px 0px #000000' }}>
           <Share2 size={14} /> Share table
         </button>
       </div>
 
       {/* Table */}
-      <div style={{ borderRadius: '12px', border: '4px solid #000000', overflow: 'hidden', background: '#F5F1E8', boxShadow: '8px 8px 0px #000000' }}>
+      <div style={{ borderRadius: '12px', border: '4px solid #000000', overflow: 'hidden', background: '#ffffff', boxShadow: '8px 8px 0px #000000' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: '#FFD400' }}>
@@ -271,11 +273,11 @@ export default function Leaderboard() {
                     </span>
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '0.85rem' }}>
-                    {trend ? (
-                      <span style={{ color: trend > 0 ? '#00ff94' : trend < 0 ? '#ef4444' : 'var(--text-muted)' }}>
-                        {trend > 0 ? `↑+${trend}` : trend < 0 ? `↓${trend}` : '→'}
-                      </span>
-                    ) : (
+                     {trend ? (
+                       <span style={{ color: trend > 0 ? DARK_GREEN : trend < 0 ? '#ef4444' : 'var(--text-muted)' }}>
+                         {trend > 0 ? `↑+${trend}` : trend < 0 ? `↓${trend}` : '→'}
+                       </span>
+                     ) : (
                       <span style={{ color: 'var(--text-muted)' }}>→</span>
                     )}
                   </td>

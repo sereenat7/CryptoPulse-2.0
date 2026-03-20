@@ -63,7 +63,7 @@ export default function Header() {
     return (
         <header style={{
             padding: '0',
-            background: '#F5F1E8',
+            background: '#fae3af',
             position: 'sticky',
             top: 0,
             zIndex: 100,
@@ -99,7 +99,7 @@ export default function Header() {
                                     letterSpacing: '-0.02em',
                                     lineHeight: 1.1,
                                     color: '#111111',
-                                    fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                                    fontFamily: "'Roboto Slab', serif",
                                 }}>
                                     CryptoPulse
                                 </span>
@@ -121,7 +121,7 @@ export default function Header() {
                             alignItems: 'center',
                             gap: '0.35rem',
                             padding: '3px 10px',
-                            background: '#00FF85',
+                            background: '#48ba34',
                             border: '3px solid #000000',
                             borderRadius: '999px',
                             marginLeft: '0.25rem',
@@ -200,7 +200,7 @@ export default function Header() {
             <div style={{
                 borderTop: '3px solid #000000',
                 padding: '0.4rem 0',
-                background: '#111111',
+                background: '#fae3af',
             }}>
                 <div className="container" style={{
                     display: 'flex',
@@ -213,19 +213,19 @@ export default function Header() {
                         alignItems: 'center',
                         fontSize: '0.68rem',
                         fontFamily: 'var(--font-mono)',
-                        color: 'var(--text-muted)',
+                        color: '#555555',
                         letterSpacing: '0.02em',
                     }}>
                         <span>20 Banks Tracked</span>
                         <span style={{ opacity: 0.3 }}>|</span>
-                        <span>Last Scan: <span style={{ color: '#00FF85' }}>{lastScanMinutes}m ago</span></span>
+                        <span>Last Scan: <span style={{ color: '#00AA55', fontWeight: 700 }}>{lastScanMinutes}m ago</span></span>
                         <span style={{ opacity: 0.3 }}>|</span>
-                        <span>System: <span style={{ color: '#00FF85', fontWeight: 600 }}>OPERATIONAL</span></span>
+                        <span>System: <span style={{ color: '#00AA55', fontWeight: 700 }}>OPERATIONAL</span></span>
                     </div>
                     <div style={{
                         fontSize: '0.6rem',
                         fontFamily: 'var(--font-mono)',
-                        color: '#888888',
+                        color: '#666666',
                         letterSpacing: '0.05em',
                         display: 'flex',
                         alignItems: 'center',
@@ -238,7 +238,7 @@ export default function Header() {
                             background: '#8B5CF6',
                             borderRadius: '50%',
                         }} />
-                        PNB Cybersecurity Hackathon 2025-26
+                        JPMC EXPO
                     </div>
                 </div>
             </div>

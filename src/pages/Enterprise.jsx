@@ -98,13 +98,17 @@ export default function Enterprise() {
       if (response.ok) {
         const data = await response.json();
         navigate(`/scan/${data.scanId}?domain=${encodeURIComponent(cleanDomain)}`);
+      } else if (response.status === 429) {
+        setError('Rate limit exceeded. Please wait a few minutes before scanning again (max 3 scans per hour).');
+        setIsValidating(false);
       } else {
-        const scanId = `CP-2026-${Date.now().toString(36).toUpperCase()}`;
-        navigate(`/scan/${scanId}?domain=${encodeURIComponent(cleanDomain)}`);
+        const errorData = await response.json().catch(() => ({}));
+        setError(errorData.detail || `Scan failed (status ${response.status}). Please try again.`);
+        setIsValidating(false);
       }
     } catch {
-      const scanId = `CP-2026-${Date.now().toString(36).toUpperCase()}`;
-      navigate(`/scan/${scanId}?domain=${encodeURIComponent(cleanDomain)}`);
+      setError('Could not connect to the backend server. Please ensure it is running.');
+      setIsValidating(false);
     }
   };
 
@@ -167,7 +171,7 @@ export default function Enterprise() {
           alignItems: 'center',
           gap: '0.5rem',
           padding: '0.4rem 1.25rem',
-          background: '#00FF85',
+          background: '#48ba34',
           border: '3px solid #000000',
           borderRadius: '999px',
           marginBottom: '2rem',
@@ -190,13 +194,13 @@ export default function Enterprise() {
           lineHeight: 1.15,
           letterSpacing: '-0.02em',
           color: 'var(--text-primary)',
-          fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+          fontFamily: "'Roboto Slab', serif",
           textTransform: 'uppercase',
           animation: 'fadeInUp 0.7s ease-out'
         }}>
           Your bank's quantum migration<br/>complexity score.{' '}
           <span style={{
-            color: '#00FF85',
+            color: '#48ba34',
           }}>
             65 seconds.
           </span>
@@ -273,7 +277,7 @@ export default function Enterprise() {
                 transition: 'all 0.2s ease'
               }}>
                 {domainValid ? (
-                  <CheckCircle2 size={18} color="#00FF85" style={{ animation: 'checkPop 0.3s ease-out' }} />
+                  <CheckCircle2 size={18} color="#48ba34" style={{ animation: 'checkPop 0.3s ease-out' }} />
                 ) : (
                   <AlertTriangle size={18} color="#FF4D4D" />
                 )}
@@ -322,7 +326,7 @@ export default function Enterprise() {
               transform: 'translateX(-50%)',
               maxWidth: '640px',
               width: '100%',
-              background: '#F5F1E8',
+              background: '#fceecc',
               border: '3px solid #000000',
               borderTop: 'none',
               borderRadius: '0 0 12px 12px',
@@ -412,7 +416,7 @@ export default function Enterprise() {
           <button
             onClick={() => { setBulkMode(!bulkMode); setBulkError(''); setBulkResult(null); }}
             style={{
-              background: bulkMode ? '#FFD400' : '#F5F1E8',
+              background: bulkMode ? '#FFD400' : '#fceecc',
               border: '3px solid #000000',
               borderRadius: '8px',
               padding: '0.5rem 1.25rem',
@@ -490,7 +494,7 @@ export default function Enterprise() {
               <div style={{
                 marginTop: '1rem',
                 padding: '1.25rem',
-                background: '#F5F1E8',
+                background: '#fceecc',
                 border: '4px solid #000000',
                 borderRadius: '12px',
                 boxShadow: '8px 8px 0px #000000',
@@ -526,7 +530,7 @@ export default function Enterprise() {
         maxWidth: '860px',
         margin: '0 auto 4rem',
         padding: '2.5rem',
-        background: '#F5F1E8',
+        background: '#fceecc',
         border: '4px solid #000000',
         borderRadius: '12px',
         position: 'relative',
@@ -541,7 +545,7 @@ export default function Enterprise() {
             fontWeight: 900,
             color: '#111111',
             letterSpacing: '-0.01em',
-            fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+            fontFamily: "'Roboto Slab', serif",
             textTransform: 'uppercase'
           }}>
             What it finds that SSL Labs doesn't
@@ -632,7 +636,7 @@ export default function Enterprise() {
             className="pulse-hover"
             style={{
               padding: '1.25rem',
-              background: '#F5F1E8',
+              background: '#fceecc',
               border: '4px solid #000000',
               borderRadius: '12px',
               boxShadow: '8px 8px 0px #000000',
@@ -659,7 +663,7 @@ export default function Enterprise() {
             color: 'var(--text-primary)',
             letterSpacing: '-0.01em',
             marginBottom: '0.5rem',
-            fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+            fontFamily: "'Roboto Slab', serif",
             textTransform: 'uppercase'
           }}>
             How the scan works
@@ -716,7 +720,7 @@ export default function Enterprise() {
                 className="card-hover"
                 style={{
                   padding: '1.5rem 1.25rem',
-                  background: activeStep === i ? '#FFD400' : '#F5F1E8',
+                  background: activeStep === i ? '#FFD400' : '#fceecc',
                   border: '3px solid #000000',
                   borderRadius: '12px',
                   position: 'relative',
@@ -736,7 +740,7 @@ export default function Enterprise() {
                   width: '22px',
                   height: '22px',
                   borderRadius: '50%',
-                  background: activeStep === i ? '#00FF85' : '#FFFFFF',
+                  background: activeStep === i ? '#48ba34' : '#FFFFFF',
                   color: '#111111',
                   fontSize: '0.65rem',
                   fontWeight: 800,
@@ -815,7 +819,7 @@ export default function Enterprise() {
         maxWidth: '900px',
         margin: '0 auto 4rem',
         padding: '2rem',
-        background: '#F5F1E8',
+        background: '#fceecc',
         border: '4px solid #000000',
         borderRadius: '12px',
         boxShadow: '8px 8px 0px #000000',
@@ -826,7 +830,7 @@ export default function Enterprise() {
           fontWeight: 900,
           marginBottom: '1.5rem',
           color: '#111111',
-          fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+          fontFamily: "'Roboto Slab', serif",
           textTransform: 'uppercase'
         }}>
           Sample scan output
@@ -930,7 +934,7 @@ export default function Enterprise() {
                 width: '56px',
                 height: '56px',
                 borderRadius: '12px',
-                background: '#F5F1E8',
+                background: '#fceecc',
                 border: '3px solid #000000',
                 display: 'flex',
                 alignItems: 'center',
@@ -968,7 +972,7 @@ export default function Enterprise() {
               <div style={{
                 fontSize: '1.5rem',
                 fontWeight: 900,
-                color: '#00FF85',
+                color: '#48ba34',
                 fontFamily: 'var(--font-mono)'
               }}>
                 {stat.value}
@@ -986,7 +990,7 @@ export default function Enterprise() {
         maxWidth: '700px',
         margin: '0 auto 4rem',
         padding: '2rem 2.5rem',
-        background: '#F5F1E8',
+        background: '#fceecc',
         border: '4px solid #000000',
         borderRadius: '12px',
         display: 'flex',
@@ -1003,7 +1007,7 @@ export default function Enterprise() {
             fontWeight: 900,
             color: '#111111',
             marginBottom: '0.4rem',
-            fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+            fontFamily: "'Roboto Slab', serif",
             textTransform: 'uppercase'
           }}>
             See CryptoPulse in action
@@ -1061,7 +1065,7 @@ export default function Enterprise() {
           style={{
             display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
-            background: '#F5F1E8',
+            background: '#fceecc',
             border: '3px solid #000000',
             borderRadius: '8px',
             color: '#111111',
@@ -1088,7 +1092,7 @@ export default function Enterprise() {
           style={{
             display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
-            background: '#F5F1E8',
+            background: '#fceecc',
             border: '3px solid #000000',
             borderRadius: '8px',
             color: '#111111',
@@ -1115,7 +1119,7 @@ export default function Enterprise() {
           style={{
             display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
             padding: '0.875rem 1.5rem',
-            background: '#F5F1E8',
+            background: '#fceecc',
             border: '3px solid #000000',
             borderRadius: '8px',
             color: '#111111',

@@ -134,7 +134,7 @@ export default function Pricing() {
       <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
         <h1 style={{
           fontSize: 'clamp(1.75rem, 4vw, 2.5rem)',
-          fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+          fontFamily: "'Roboto Slab', serif",
           fontWeight: 900,
           textTransform: 'uppercase',
           marginBottom: '1rem',
@@ -153,7 +153,7 @@ export default function Pricing() {
         justifyContent: 'center',
         gap: '0.5rem',
         marginBottom: '3rem',
-        background: '#F5F1E8',
+        background: '#fceecc',
         padding: '4px',
         borderRadius: '8px',
         width: 'fit-content',
@@ -206,7 +206,7 @@ export default function Pricing() {
             key={plan.id}
             style={{
               padding: '2rem',
-              background: plan.highlight ? '#FFD400' : '#F5F1E8',
+              background: plan.highlight ? '#FFD400' : '#fceecc',
               border: plan.highlight ? '5px solid #000000' : '4px solid #000000',
               borderRadius: '12px',
               display: 'flex',
@@ -235,12 +235,12 @@ export default function Pricing() {
               </div>
             )}
 
-            <h3 style={{ fontSize: '1.1rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.5rem', color: '#111111' }}>
+            <h3 style={{ fontSize: '1.1rem', fontFamily: "'Roboto Slab', serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.5rem', color: '#111111' }}>
               {plan.name}
             </h3>
 
             <div style={{ marginBottom: '1.5rem' }}>
-              <span style={{ fontSize: '2.25rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, color: '#111111' }}>
+              <span style={{ fontSize: '2.25rem', fontFamily: "'Roboto Slab', serif", fontWeight: 900, color: '#111111' }}>
                 {plan.price}
               </span>
               <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
@@ -257,7 +257,7 @@ export default function Pricing() {
                   marginBottom: '0.75rem',
                   fontSize: '0.85rem'
                 }}>
-                  <span style={{ color: '#00FF85', fontWeight: 900 }}>✓</span>
+                  <span style={{ color: '#48ba34', fontWeight: 900 }}>✓</span>
                   <span style={{ color: 'var(--text-secondary)' }}>{feature}</span>
                 </div>
               ))}
@@ -313,7 +313,7 @@ export default function Pricing() {
       <div style={{ maxWidth: '700px', margin: '0 auto 4rem' }}>
         <h2 style={{
           fontSize: '1.25rem',
-          fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+          fontFamily: "'Roboto Slab', serif",
           fontWeight: 900,
           textTransform: 'uppercase',
           marginBottom: '1.5rem',
@@ -329,7 +329,7 @@ export default function Pricing() {
               key={addon.name}
               style={{
                 padding: '1.25rem 1.5rem',
-                background: '#F5F1E8',
+                background: '#fceecc',
                 border: '4px solid #000000',
                 borderRadius: '12px',
                 display: 'flex',
@@ -350,7 +350,7 @@ export default function Pricing() {
               </div>
               <div style={{
                 color: '#111111',
-                fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                fontFamily: "'Roboto Slab', serif",
                 fontWeight: 900,
                 fontSize: '0.9rem'
               }}>
@@ -365,7 +365,7 @@ export default function Pricing() {
       <div style={{ maxWidth: '900px', margin: '0 auto' }}>
         <h2 style={{
           fontSize: '1.25rem',
-          fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+          fontFamily: "'Roboto Slab', serif",
           fontWeight: 900,
           textTransform: 'uppercase',
           marginBottom: '1.5rem',
@@ -376,7 +376,7 @@ export default function Pricing() {
         </h2>
 
         <div style={{
-          background: '#F5F1E8',
+          background: '#fceecc',
           border: '4px solid #000000',
           borderRadius: '12px',
           overflow: 'hidden',
@@ -412,7 +412,7 @@ export default function Pricing() {
                     <td key={j} style={{
                       padding: '0.875rem 1rem',
                       textAlign: 'center',
-                      color: val === '✓' ? '#00FF85' : '#666666',
+                      color: val === '✓' ? '#48ba34' : '#666666',
                       fontSize: '0.9rem',
                       fontWeight: val === '✓' ? 900 : 400
                     }}>
@@ -431,14 +431,14 @@ export default function Pricing() {
         marginTop: '4rem',
         textAlign: 'center',
         padding: '2rem',
-        background: '#F5F1E8',
+        background: '#fceecc',
         border: '4px solid #000000',
         borderRadius: '12px',
         maxWidth: '600px',
         margin: '4rem auto 0',
         boxShadow: '8px 8px 0px #000000'
       }}>
-        <h3 style={{ fontSize: '1.1rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.75rem', color: '#111111' }}>
+        <h3 style={{ fontSize: '1.1rem', fontFamily: "'Roboto Slab', serif", fontWeight: 900, textTransform: 'uppercase', marginBottom: '0.75rem', color: '#111111' }}>
           Questions?
         </h3>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.9rem' }}>

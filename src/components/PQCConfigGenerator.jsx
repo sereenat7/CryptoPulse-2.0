@@ -289,7 +289,7 @@ Options = ServerPreference,PrioritizeChaCha
 /* ------------------------------------------------------------------ */
 
 function highlightLine(line, lang) {
-  const C = { comment: '#6b7280', keyword: '#38bdf8', value: '#a78bfa', string: '#34d399', directive: '#f59e0b', section: '#f472b6' };
+  const C = { comment: '#1e3a8a', keyword: '#38bdf8', value: '#a78bfa', string: '#34d399', directive: '#f59e0b', section: '#f472b6' };
 
   // Comment lines
   if (/^\s*#/.test(line)) return <span style={{ color: C.comment }}>{line}</span>;
@@ -349,36 +349,36 @@ function highlightLine(line, lang) {
 
 const S = {
   wrap: {
-    background: 'rgba(18,18,18,0.95)',
+    background: '#FFFFFF',
     borderRadius: '12px',
     border: '1px solid rgba(8,145,178,0.15)',
     overflow: 'hidden',
   },
   header: {
     display: 'flex', alignItems: 'center', gap: '0.5rem',
-    color: '#525252', fontSize: '0.7rem', fontFamily: 'JetBrains Mono, monospace',
+    color: '#111111', fontSize: '0.7rem', fontFamily: 'JetBrains Mono, monospace',
     letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: '1rem',
   },
   tabBar: {
-    display: 'flex', gap: 0, borderBottom: '1px solid rgba(255,255,255,0.06)',
+    display: 'flex', gap: 0, borderBottom: '1px solid rgba(0,0,0,0.10)',
     overflowX: 'auto', scrollbarWidth: 'none',
   },
   tab: (active) => ({
     padding: '0.6rem 1.1rem', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
     background: active ? 'rgba(8,145,178,0.10)' : 'transparent',
-    color: active ? '#0891b2' : '#525252',
+    color: active ? '#0891b2' : '#666666',
     border: 'none', borderBottom: active ? '2px solid #0891b2' : '2px solid transparent',
     transition: 'all 0.2s', letterSpacing: '0.03em', whiteSpace: 'nowrap',
     display: 'flex', alignItems: 'center', gap: '0.4rem', fontFamily: 'JetBrains Mono, monospace',
   }),
   codeWrap: {
-    background: '#0a0a0a', borderRadius: '8px', margin: '0.75rem',
-    border: '1px solid rgba(255,255,255,0.06)', overflow: 'hidden',
+    background: '#FFFFFF', borderRadius: '8px', margin: '0.75rem',
+    border: '1px solid rgba(0,0,0,0.10)', overflow: 'hidden',
   },
   codeHeader: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '0.5rem 0.75rem', borderBottom: '1px solid rgba(255,255,255,0.06)',
-    background: 'rgba(255,255,255,0.02)',
+    padding: '0.5rem 0.75rem', borderBottom: '1px solid rgba(0,0,0,0.10)',
+    background: 'rgba(0,0,0,0.02)',
   },
   codeLang: {
     fontSize: '0.65rem', color: '#0891b2', fontFamily: 'JetBrains Mono, monospace',
@@ -386,12 +386,12 @@ const S = {
   },
   codeBody: {
     padding: '0.75rem', overflowX: 'auto', fontFamily: 'JetBrains Mono, monospace',
-    fontSize: '0.72rem', lineHeight: 1.7, color: '#e5e5e5', margin: 0,
+    fontSize: '0.72rem', lineHeight: 1.7, color: '#111111', margin: 0,
     whiteSpace: 'pre', counterReset: 'line',
   },
   lineNo: {
     display: 'inline-block', width: '2.2rem', textAlign: 'right',
-    color: '#333', marginRight: '0.75rem', userSelect: 'none',
+    color: '#888888', marginRight: '0.75rem', userSelect: 'none',
   },
   btn: (variant) => ({
     display: 'inline-flex', alignItems: 'center', gap: '0.35rem',
@@ -400,10 +400,10 @@ const S = {
     fontFamily: 'JetBrains Mono, monospace', transition: 'all 0.2s',
     ...(variant === 'primary'
       ? { background: 'rgba(8,145,178,0.15)', color: '#0891b2' }
-      : { background: 'rgba(255,255,255,0.04)', color: '#737373' }),
+      : { background: 'rgba(0,0,0,0.06)', color: '#111111' }),
   }),
   sectionTitle: {
-    fontSize: '0.72rem', fontWeight: 600, color: '#e5e5e5',
+    fontSize: '0.72rem', fontWeight: 600, color: '#111111',
     fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.03em',
     marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem',
   },
@@ -417,7 +417,7 @@ const S = {
     background: variant === 'before' ? 'rgba(239,68,68,0.05)' : 'rgba(34,197,94,0.05)',
     border: `1px solid ${variant === 'before' ? 'rgba(239,68,68,0.15)' : 'rgba(34,197,94,0.15)'}`,
     fontFamily: 'JetBrains Mono, monospace', fontSize: '0.68rem',
-    lineHeight: 1.7, color: '#a3a3a3', whiteSpace: 'pre-wrap',
+    lineHeight: 1.7, color: '#333333', whiteSpace: 'pre-wrap',
   }),
   detectedBanner: {
     display: 'flex', alignItems: 'center', gap: '0.5rem',

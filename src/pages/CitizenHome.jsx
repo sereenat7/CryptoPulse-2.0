@@ -49,19 +49,19 @@ export default function CitizenHome() {
 
   return (
     <div className="container" style={{ padding: '3rem 24px', minHeight: 'calc(100vh - 160px)' }}>
-      <div className="cyber-hover" style={{ textAlign: 'center', maxWidth: '720px', margin: '0 auto 4rem', paddingBottom: '2rem', borderBottom: '4px solid #000000', borderRadius: '0' }}>
+      <div style={{ textAlign: 'center', maxWidth: '720px', margin: '0 auto 4rem', paddingBottom: '2rem', borderBottom: '4px solid #000000', borderRadius: '0' }}>
         <div style={{
           display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '2rem',
-          padding: '6px 16px', background: '#00FF85', border: '3px solid #000000',
+          padding: '6px 16px', background: '#48ba34', border: '3px solid #000000',
           borderRadius: '999px', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: '#111111',
         }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#111111' }}></span>
           {loading ? 'Connecting to scanner...' : `${totalScanned} banks scanned · ${banks.length} tracked · Live data from real TLS handshakes`}
         </div>
 
-        <h1 className="glow-hover" style={{ fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 900, marginBottom: '1.5rem', lineHeight: 1.2, color: 'var(--text-primary)', fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase' }}>
+        <h1 style={{ fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 900, marginBottom: '1.5rem', lineHeight: 1.2, color: 'var(--text-primary)', fontFamily: "'Roboto Slab', serif", textTransform: 'uppercase' }}>
           Is your bank protecting your money from{' '}
-          <span style={{ color: '#00FF85', fontFamily: "'Bebas Neue', 'Anton', sans-serif", fontStyle: 'italic', textShadow: '2px 2px 0px #000000' }}>tomorrow's threats?</span>
+          <span style={{ color: '#48ba34', fontFamily: "'Roboto Slab', serif", fontStyle: 'italic', textShadow: '2px 2px 0px #000000' }}>tomorrow's threats?</span>
         </h1>
 
         <p style={{ fontSize: '1.1rem', color: 'var(--text-secondary)', maxWidth: '560px', margin: '0 auto 2.5rem', lineHeight: 1.7 }}>
@@ -127,7 +127,7 @@ export default function CitizenHome() {
           <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginRight: '0.5rem' }}>Popular:</span>
           {popularBanks.map(bank => (
             <button key={bank.id} onClick={() => handleBankSelect(bank.id)} style={{
-              padding: '6px 14px', background: '#F5F1E8', border: '3px solid #000000',
+              padding: '6px 14px', background: '#fceecc', border: '3px solid #000000',
               borderRadius: '999px', cursor: 'pointer', color: '#111111', fontSize: '0.85rem',
               boxShadow: '3px 3px 0px #000000',
             }}>
@@ -142,10 +142,10 @@ export default function CitizenHome() {
       </div>
 
       <div style={{ maxWidth: '720px', margin: '0 auto 4rem' }}>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 900, marginBottom: '1.5rem', color: 'var(--text-primary)', fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase' }}>
+        <h2 style={{ fontSize: '1.5rem', fontWeight: 900, marginBottom: '1.5rem', color: 'var(--text-primary)', fontFamily: "'Roboto Slab', serif", textTransform: 'uppercase' }}>
           How India's banks rank
         </h2>
-        <motion.div style={{ background: '#F5F1E8', border: '4px solid #000000', borderRadius: '12px', overflow: 'hidden', boxShadow: '8px 8px 0px #000000' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, staggerChildren: 0.05 }}>
+        <motion.div style={{ background: '#fceecc', border: '4px solid #000000', borderRadius: '12px', overflow: 'hidden', boxShadow: '8px 8px 0px #000000' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, staggerChildren: 0.05 }}>
           {leaderboardBanks.length > 0 ? leaderboardBanks.map((bank, index) => {
             const tier = bank.tier && bank.tier !== 'pending' ? bank.tier : getTierFromQms(bank.bankQms);
             const tierCfg = getTierDisplay(tier);
@@ -216,10 +216,10 @@ export default function CitizenHome() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1.5rem', maxWidth: '900px', margin: '0 auto 4rem' }}>
         {[
           { Icon: ShieldAlert, color: '#FF4D4D', title: 'The Quantum Threat', desc: 'Quantum computers will break banking encryption by 2030-2034. Most Indian banks are not yet prepared for this transition.' },
-          { Icon: BarChart3, color: '#00FF85', title: 'Migration Complexity Score', desc: 'We measure how difficult the migration will be for each bank — not just whether they are vulnerable. That is the gap no one else fills.' },
+          { Icon: BarChart3, color: '#48ba34', title: 'Migration Complexity Score', desc: 'We measure how difficult the migration will be for each bank — not just whether they are vulnerable. That is the gap no one else fills.' },
           { Icon: Zap, color: '#FFD400', title: 'Harvest Now, Decrypt Later', desc: 'Your encrypted data can be captured today and decrypted later once quantum computers mature. This is an active and ongoing risk.' },
         ].map(card => (
-          <div key={card.title} style={{ padding: '2rem 1.5rem', background: '#F5F1E8', border: '4px solid #000000', borderRadius: '12px', textAlign: 'center', boxShadow: '8px 8px 0px #000000' }}>
+          <div key={card.title} style={{ padding: '2rem 1.5rem', background: '#fceecc', border: '4px solid #000000', borderRadius: '12px', textAlign: 'center', boxShadow: '8px 8px 0px #000000' }}>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1.25rem' }}>
               <div style={{ width: 48, height: 48, borderRadius: '8px', background: card.color, border: '3px solid #000000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <card.Icon size={24} color="#111111" />

@@ -559,12 +559,12 @@ export default function EcosystemGraph() {
 
       {/* ═══════ NEURAL NETWORK GRAPH VIEW ═══════ */}
       {viewMode === 'graph' && layout ? (
-        <div style={{ position: 'relative', background: 'linear-gradient(135deg, #030508, #0a0e17, #030508)', border: '1px solid var(--border-color)', borderRadius: '12px', overflow: 'hidden', marginBottom: '2rem' }}>
+        <div style={{ position: 'relative', background: '#ffffff', border: '3px solid #000000', borderRadius: '12px', overflow: 'hidden', marginBottom: '2rem', boxShadow: '6px 6px 0 #000000' }}>
           <svg ref={svgRef} width="100%" viewBox="0 0 1200 600" style={{ display: 'block' }}>
             <defs>
               {/* Dot grid pattern */}
               <pattern id="neuralGrid" x="0" y="0" width="30" height="30" patternUnits="userSpaceOnUse">
-                <circle cx="15" cy="15" r="0.7" fill="rgba(0, 180, 255, 0.1)" />
+                <circle cx="15" cy="15" r="0.7" fill="#e5e7eb" />
               </pattern>
 
               {/* Center bank glow */}
@@ -629,7 +629,8 @@ export default function EcosystemGraph() {
             </defs>
 
             {/* ── Background Grid ── */}
-            <rect width="1200" height="600" fill="url(#neuralGrid)" opacity="0.6" />
+            <rect width="1200" height="600" fill="#ffffff" />
+            <rect width="1200" height="600" fill="url(#neuralGrid)" opacity="0.5" />
 
             {/* ── Layer Separators ── */}
             {layout.labelPositions.slice(1).map((xPos, i) => (
@@ -639,8 +640,8 @@ export default function EcosystemGraph() {
 
             {/* ── Layer Labels ── */}
             {layout.labelPositions.map((xPos, i) => (
-              <text key={`lbl-${i}`} x={xPos} y={28} textAnchor="middle"
-                fill="rgba(0, 180, 255, 0.25)" fontSize="8" fontFamily="var(--font-mono)" letterSpacing="0.15em">
+              <text key={`lbl-${i}`} x={xPos} y={30} textAnchor="middle"
+                fill="#000000" fontSize="12" fontWeight="800" fontFamily="var(--font-mono)" letterSpacing="0.08em">
                 {layout.activeLabels[i] || ''}
               </text>
             ))}
@@ -750,12 +751,12 @@ export default function EcosystemGraph() {
                     r="1.5" fill="#00b4ff" opacity="0.35" />
                 );
               })}
-              <text x={layout.bankNode.x} y={layout.bankNode.y + 4} textAnchor="middle"
-                fill="#00b4ff" fontSize="10" fontWeight="700" fontFamily="var(--font-mono)">
-                {domain.length > 14 ? domain.slice(0, 12) + '..' : domain}
+              <text x={layout.bankNode.x} y={layout.bankNode.y + 6} textAnchor="middle"
+                fill="#000000" fontSize="14" fontWeight="800" fontFamily="var(--font-mono)">
+                {domain.length > 18 ? domain.slice(0, 16) + '..' : domain}
               </text>
-              <text x={layout.bankNode.x} y={layout.bankNode.y + 18} textAnchor="middle"
-                fill="rgba(0, 180, 255, 0.4)" fontSize="7" fontFamily="var(--font-mono)" letterSpacing="0.15em">
+              <text x={layout.bankNode.x} y={layout.bankNode.y + 22} textAnchor="middle"
+                fill="#000000" fontSize="10" fontWeight="700" fontFamily="var(--font-mono)" letterSpacing="0.12em">
                 ORIGIN
               </text>
             </g>
@@ -769,7 +770,7 @@ export default function EcosystemGraph() {
               const isAtRisk = node.qms != null && node.qms < 50;
               const isCritical = node.qms != null && node.qms < 20;
               const qmsNorm = Math.max(0, Math.min(1, (node.qms || 0) / 100));
-              const nodeR = isSelected ? 26 : 20;
+               const nodeR = isSelected ? 30 : 24;
               const shared = sharedCounts[node.originalIndex] || 1;
               const isSystemic = shared > 1;
 
@@ -827,10 +828,9 @@ export default function EcosystemGraph() {
 
                   {/* Main node circle */}
                   <circle cx={node.x} cy={node.y} r={nodeR}
-                    fill={`${color}${Math.round(15 + qmsNorm * 30).toString(16).padStart(2, '0')}`}
+                    fill={`${color}33`}
                     stroke={color}
-                    strokeWidth={isSelected ? 2.5 : (isHovered ? 2 : 1.2)}
-                    strokeOpacity={selectedNode === null || isSelected || isHovered ? 1 : 0.4}
+                    strokeWidth={isSelected ? 3 : (isHovered ? 2.5 : 2)}
                     filter={`url(#glow-${role})`}
                     style={{
                       animation: `${pulseAnim} ${pulseSpeed}s ease-in-out infinite`,
@@ -848,23 +848,23 @@ export default function EcosystemGraph() {
                   )}
 
                   {/* Node label */}
-                  <text x={node.x} y={node.y + nodeR + 14} textAnchor="middle"
-                    fill={color} fontSize="8" fontWeight="600" fontFamily="var(--font-mono)">
-                    {(node.name || node.domain || 'Unknown').length > 14
-                      ? (node.name || node.domain || 'Unknown').slice(0, 12) + '..'
+                   <text x={node.x} y={node.y + nodeR + 18} textAnchor="middle"
+                    fill="#000000" fontSize="14" fontWeight="800" fontFamily="var(--font-mono)">
+                    {(node.name || node.domain || 'Unknown').length > 18
+                      ? (node.name || node.domain || 'Unknown').slice(0, 16) + '..'
                       : node.name || node.domain || 'Unknown'}
                   </text>
 
                   {/* QMS badge */}
                   {node.qms != null && (
                     <g>
-                      <rect x={node.x + nodeR - 2} y={node.y - nodeR - 5}
-                        width="22" height="13" rx="3"
-                        fill={`${getTierColor(node.qms)}18`}
-                        stroke={getTierColor(node.qms)} strokeWidth="0.5" />
-                      <text x={node.x + nodeR + 9} y={node.y - nodeR + 5}
-                        textAnchor="middle" fill={getTierColor(node.qms)}
-                        fontSize="8" fontWeight="700" fontFamily="var(--font-mono)">
+                      <rect x={node.x + nodeR - 4} y={node.y - nodeR - 8}
+                        width="30" height="18" rx="4"
+                        fill="#ffffff"
+                        stroke="#000000" strokeWidth="1" />
+                      <text x={node.x + nodeR + 11} y={node.y - nodeR + 6}
+                        textAnchor="middle" fill="#000000"
+                        fontSize="11" fontWeight="900" fontFamily="var(--font-mono)">
                         {node.qms}
                       </text>
                     </g>
@@ -912,40 +912,40 @@ export default function EcosystemGraph() {
           </svg>
 
           {/* ═══════ COMBINED LEGEND (Role + QMS Tier + Threat Path) ═══════ */}
-          <div style={{ borderTop: '1px solid var(--border-color)', background: 'rgba(3, 5, 8, 0.7)' }}>
+          <div style={{ borderTop: '2px solid #000000', background: '#ffffff' }}>
             {/* Role Legend Row */}
             <div style={{ padding: '0.6rem 1.5rem', display: 'flex', gap: '1.25rem', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.1em', marginRight: '0.25rem' }}>ROLES</span>
+              <span style={{ fontSize: '0.75rem', color: '#111111', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.1em', marginRight: '0.25rem' }}>ROLES</span>
               {Object.entries(ROLE_COLORS).filter(([r]) => vendors.some(v => normalizeRole(v.role) === r)).map(([role, color]) => (
-                <span key={role} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.7rem', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
+                <span key={role} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#111111', fontFamily: 'var(--font-mono)' }}>
                   <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: color, display: 'inline-block', boxShadow: `0 0 6px ${color}60` }} />
                   {role.charAt(0).toUpperCase() + role.slice(1)}
                 </span>
               ))}
               {layout.threatNodes.length > 0 && (
-                <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.7rem', color: '#ef4444', fontFamily: 'var(--font-mono)' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#ef4444', fontFamily: 'var(--font-mono)' }}>
                   <span style={{ width: '8px', height: '8px', background: '#ef4444', display: 'inline-block', transform: 'rotate(45deg)', boxShadow: '0 0 6px rgba(239, 68, 68, 0.6)' }} />
                   Threat Actor
                 </span>
               )}
-              <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.7rem', color: '#f97316', fontFamily: 'var(--font-mono)' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#f97316', fontFamily: 'var(--font-mono)' }}>
                 <span style={{ width: '10px', height: '10px', borderRadius: '50%', border: '1px dashed #f97316', display: 'inline-block' }} />
                 Systemic
               </span>
             </div>
 
             {/* QMS Tier Legend Row */}
-            <div style={{ padding: '0.5rem 1.5rem', borderTop: '1px solid rgba(255,255,255,0.04)', display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.1em', marginRight: '0.25rem' }}>QMS TIERS</span>
+            <div style={{ padding: '0.5rem 1.5rem', borderTop: '1px solid #00000022', display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.75rem', color: '#111111', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.1em', marginRight: '0.25rem' }}>QMS TIERS</span>
               {QMS_TIERS.map(tier => (
-                <span key={tier.label} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.65rem', fontFamily: 'var(--font-mono)' }}>
+                <span key={tier.label} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: '#111111' }}>
                   <span style={{
                     width: '28px', height: '6px', borderRadius: '3px',
                     background: `linear-gradient(90deg, ${tier.color}40, ${tier.color})`,
                     display: 'inline-block',
                   }} />
                   <span style={{ color: tier.color }}>{tier.min}-{tier.max}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>{tier.label}</span>
+                  <span style={{ color: '#111111' }}>{tier.label}</span>
                 </span>
               ))}
             </div>

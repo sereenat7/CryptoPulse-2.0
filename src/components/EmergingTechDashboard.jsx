@@ -8,15 +8,15 @@ import {
 
 // ── Theme ────────────────────────────────────────────────────────────────────
 const T = {
-  bgMain:      '#0a0a0a',
-  bgSurface:   'rgba(18,18,18,0.95)',
-  bgCard:      'rgba(24,24,24,0.92)',
+  bgMain:      '#ffffff',
+  bgSurface:   '#ffffff',
+  bgCard:      '#fceecc',
   cyan:        '#0891b2',
   cyanGlow:    'rgba(8,145,178,0.25)',
   cyanDim:     'rgba(8,145,178,0.12)',
-  textPrimary: '#e5e5e5',
-  textMuted:   '#737373',
-  textDim:     '#525252',
+  textPrimary: '#111111',
+  textMuted:   '#374151',
+  textDim:     '#4b5563',
   ready:       '#22c55e',
   readyGlow:   'rgba(34,197,94,0.15)',
   warning:     '#f59e0b',
@@ -61,7 +61,7 @@ function ScoreMeter({ score, size = 110, label, sublabel }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
       <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={7} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e5e7eb" strokeWidth={7} />
         <circle
           cx={size / 2} cy={size / 2} r={r} fill="none"
           stroke={color} strokeWidth={7} strokeLinecap="round"
@@ -108,7 +108,7 @@ function StatusDot({ status }) {
 function ProgressBar({ value, max = 100, color = T.cyan, height = 6 }) {
   const pct = Math.min(100, (value / max) * 100);
   return (
-    <div style={{ width: '100%', height, borderRadius: height, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
+    <div style={{ width: '100%', height, borderRadius: height, background: '#ffe9a0', overflow: 'hidden' }}>
       <div style={{
         width: `${pct}%`, height: '100%', borderRadius: height,
         background: `linear-gradient(90deg, ${color}, ${color}cc)`,
@@ -191,7 +191,7 @@ function QKDSection({ infra }) {
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
       {/* Left: Assessment */}
       <div>
-        <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '1px solid rgba(255,255,255,0.06)', marginBottom: 16 }}>
+        <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '3px solid #000000', marginBottom: 16, boxShadow: '4px 4px 0px #000000' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
             <Radio size={16} color={T.cyan} />
             <span style={{ color: T.cyan, fontFamily: T.mono, fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>INFRASTRUCTURE READINESS</span>
@@ -213,15 +213,15 @@ function QKDSection({ infra }) {
         </div>
 
         {/* Timeline */}
-        <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '1px solid rgba(255,255,255,0.06)' }}>
+        <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
           <span style={{ color: T.textPrimary, fontFamily: T.mono, fontSize: 12, fontWeight: 700, marginBottom: 12, display: 'block' }}>
             DEPLOYMENT TIMELINE
           </span>
           {qkd.timeline.map((t, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: i < qkd.timeline.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: i < qkd.timeline.length - 1 ? '1px solid #e5e7eb' : 'none' }}>
               <div style={{
                 width: 10, height: 10, borderRadius: '50%',
-                background: t.status === 'active' ? T.cyan : 'rgba(255,255,255,0.1)',
+                background: t.status === 'active' ? T.cyan : '#ffe9a0',
                 boxShadow: t.status === 'active' ? `0 0 8px ${T.cyan}` : 'none',
                 animation: t.status === 'active' ? 'etPulse 2s ease infinite' : 'none',
               }} />
@@ -236,7 +236,7 @@ function QKDSection({ infra }) {
       </div>
 
       {/* Right: QKD Network Map */}
-      <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <span style={{ color: T.cyan, fontFamily: T.mono, fontSize: 12, fontWeight: 700, letterSpacing: 1 }}>
             QKD NETWORK TOPOLOGY — INDIA
@@ -289,13 +289,13 @@ function QKDSection({ infra }) {
 
           {/* Legend */}
           <g transform="translate(300,20)">
-            <rect x={0} y={0} width={90} height={60} rx={4} fill="rgba(0,0,0,0.5)" stroke="rgba(255,255,255,0.06)" />
+            <rect x={0} y={0} width={90} height={60} rx={4} fill="#ffffff" stroke="#000000" strokeWidth={1} />
             <line x1={8} y1={14} x2={28} y2={14} stroke={T.cyan} strokeWidth={2} />
-            <text x={33} y={18} fill={T.textMuted} fontSize={8} fontFamily={T.mono}>QKD Link</text>
+            <text x={33} y={18} fill={T.textPrimary} fontSize={8} fontFamily={T.mono}>QKD Link</text>
             <line x1={8} y1={30} x2={28} y2={30} stroke="rgba(8,145,178,0.25)" strokeWidth={1} strokeDasharray="4 4" />
-            <text x={33} y={34} fill={T.textMuted} fontSize={8} fontFamily={T.mono}>Planned</text>
+            <text x={33} y={34} fill={T.textPrimary} fontSize={8} fontFamily={T.mono}>Planned</text>
             <circle cx={14} cy={48} r={4} fill={T.cyan} />
-            <text x={33} y={52} fill={T.textMuted} fontSize={8} fontFamily={T.mono}>Hub Node</text>
+            <text x={33} y={52} fill={T.textPrimary} fontSize={8} fontFamily={T.mono}>Hub Node</text>
           </g>
         </svg>
       </div>
@@ -346,7 +346,7 @@ function AgilitySection({ infra }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: 20 }}>
       {/* Left: Overall Score */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20, borderRadius: 10, background: T.bgCard, border: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20, borderRadius: 10, background: T.bgCard, border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
         <ScoreMeter score={ag.total} size={130} />
         <span style={{ color: riskColor(ag.total), fontFamily: T.mono, fontSize: 14, fontWeight: 700, marginTop: 8 }}>
           {riskLabel(ag.total)}
@@ -360,8 +360,9 @@ function AgilitySection({ infra }) {
           {ag.dimensions.map((d, i) => (
             <div key={i} style={{
               padding: 14, borderRadius: 8, background: T.bgCard,
-              border: '1px solid rgba(255,255,255,0.06)',
+              border: '2px solid #000000',
               animation: `etFadeIn 0.4s ease ${i * 0.1}s both`,
+              boxShadow: '3px 3px 0px #000000'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ color: T.textPrimary, fontFamily: T.mono, fontSize: 11, fontWeight: 600 }}>{d.name}</span>
@@ -464,7 +465,7 @@ function DigitalTwinSection({ infra }) {
   twin.nodes.forEach(n => { nodeMap[n.id] = n; });
 
   return (
-    <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '1px solid rgba(255,255,255,0.06)' }}>
+    <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Eye size={14} color={T.purple} />
@@ -484,7 +485,7 @@ function DigitalTwinSection({ infra }) {
         {/* Grid pattern */}
         <defs>
           <pattern id="etGrid" width="30" height="30" patternUnits="userSpaceOnUse">
-            <path d="M 30 0 L 0 0 0 30" fill="none" stroke="rgba(255,255,255,0.02)" strokeWidth={0.5} />
+            <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#e5e7eb" strokeWidth={0.5} />
           </pattern>
         </defs>
         <rect width="600" height="470" fill="url(#etGrid)" />
@@ -501,8 +502,8 @@ function DigitalTwinSection({ infra }) {
               <line x1={a.x} y1={a.y} x2={b.x} y2={b.y}
                 stroke="rgba(8,145,178,0.2)" strokeWidth={1.5} strokeDasharray="6 4" />
               <rect x={mx - 22} y={my - 8} width={44} height={16} rx={4}
-                fill="rgba(0,0,0,0.7)" stroke="rgba(8,145,178,0.15)" strokeWidth={0.5} />
-              <text x={mx} y={my + 3} textAnchor="middle" fill={T.textMuted}
+                fill="#ffffff" stroke="#00000080" strokeWidth={0.8} />
+              <text x={mx} y={my + 3} textAnchor="middle" fill={T.textPrimary}
                 fontSize={7} fontFamily={T.mono}>{l.label}</text>
             </g>
           );
@@ -529,7 +530,7 @@ function DigitalTwinSection({ infra }) {
                 fontSize={10} fontFamily={T.mono} fontWeight={600}>{n.label}</text>
               {/* Badge */}
               <rect x={n.x - 28} y={n.y + 42} width={56} height={14} rx={3}
-                fill="rgba(0,0,0,0.6)" stroke={`${fill}40`} strokeWidth={0.5} />
+                fill="#ffffff" stroke="#000000" strokeWidth={0.8} />
               <text x={n.x} y={n.y + 52} textAnchor="middle" fill={fill}
                 fontSize={7} fontFamily={T.mono} fontWeight={600}>{n.badge}</text>
             </g>
@@ -613,7 +614,7 @@ function HESection({ infra }) {
         {/* Readiness */}
         <div style={{
           padding: 16, borderRadius: 10, background: T.bgCard,
-          border: '1px solid rgba(255,255,255,0.06)', marginBottom: 16,
+          border: '3px solid #000000', marginBottom: 16, boxShadow: '4px 4px 0px #000000',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -623,7 +624,7 @@ function HESection({ infra }) {
             <ScoreMeter score={he.readiness} size={60} />
           </div>
           {he.factors.map((f, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: i < he.factors.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: i < he.factors.length - 1 ? '1px solid #e5e7eb' : 'none' }}>
               {f.ok ? <CheckCircle size={13} color={T.ready} /> : <XCircle size={13} color={T.critical} />}
               <div>
                 <div style={{ color: T.textPrimary, fontSize: 12, fontFamily: T.mono, fontWeight: 600 }}>{f.name}</div>
@@ -634,19 +635,19 @@ function HESection({ infra }) {
         </div>
 
         {/* Performance overhead */}
-        <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '1px solid rgba(255,255,255,0.06)' }}>
+        <div style={{ padding: 16, borderRadius: 10, background: T.bgCard, border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
           <span style={{ color: T.textPrimary, fontFamily: T.mono, fontSize: 11, fontWeight: 700, marginBottom: 10, display: 'block' }}>PERFORMANCE OVERHEAD</span>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: T.mono, fontSize: 10 }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+              <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
                 {['Operation', 'Plain', 'HE', 'Overhead'].map(h => (
                   <th key={h} style={{ padding: '6px 4px', color: T.textMuted, fontWeight: 600, textAlign: 'left', fontSize: 9, letterSpacing: 0.5 }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {he.perfMatrix.map((p, i) => (
-                <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                {he.perfMatrix.map((p, i) => (
+                  <tr key={i} style={{ borderBottom: '1px solid #e5e7eb' }}>
                   <td style={{ padding: '5px 4px', color: T.textPrimary }}>{p.operation}</td>
                   <td style={{ padding: '5px 4px', color: T.ready }}>{p.plainMs}ms</td>
                   <td style={{ padding: '5px 4px', color: T.warning }}>{p.heMs}ms</td>
@@ -666,7 +667,7 @@ function HESection({ infra }) {
           return (
             <div key={i} style={{
               padding: 14, borderRadius: 8, background: T.bgCard,
-              border: '1px solid rgba(255,255,255,0.06)',
+              border: '2px solid #000000',
               animation: `etFadeIn 0.4s ease ${i * 0.12}s both`,
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
@@ -694,12 +695,22 @@ function HESection({ infra }) {
 // ── 5. Zero-Trust Architecture Alignment ─────────────────────────────────────
 
 function computeZeroTrust(infra) {
-  const hasTls13 = (infra.tls.tls13 || 0) > 50;
-  const hasHSTS = !!(infra.headers?.strictTransportSecurity || infra.headers?.hsts);
-  const hasMTLS = infra.endpoints?.some(e => e.clientCert || e.mtls) || false;
-  const hasModernAuth = (infra.keys.ecdsa || infra.keys.ecdsaP256 || infra.keys.ed25519 || 0) > 0;
-  const noDeprecated = infra.deprecated.length === 0;
-  const hasVPN = !!infra.vpn;
+  const safe = infra || {};
+  const tls = safe.tls || {};
+  const headers = safe.headers || {};
+  const keys = safe.keys || {};
+  const deprecated = Array.isArray(safe.deprecated) ? safe.deprecated : [];
+  const endpointsRaw = safe.endpoints;
+  const endpoints = Array.isArray(endpointsRaw)
+    ? endpointsRaw
+    : (endpointsRaw && typeof endpointsRaw === 'object' ? Object.values(endpointsRaw) : []);
+
+  const hasTls13 = (tls.tls13 || 0) > 50;
+  const hasHSTS = !!(headers.strictTransportSecurity || headers.hsts);
+  const hasMTLS = endpoints.some(e => e?.clientCert || e?.mtls);
+  const hasModernAuth = (keys.ecdsa || keys.ecdsaP256 || keys.ed25519 || 0) > 0;
+  const noDeprecated = deprecated.length === 0;
+  const hasVPN = !!safe.vpn;
 
   const dimensions = [
     {
@@ -760,7 +771,7 @@ function ZeroTrustSection({ infra }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: 20 }}>
       {/* Left: Overall */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20, borderRadius: 10, background: T.bgCard, border: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20, borderRadius: 10, background: T.bgCard, border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
         <ScoreMeter score={zt.overall} size={120} />
         <span style={{ color: riskColor(zt.overall), fontFamily: T.mono, fontSize: 13, fontWeight: 700, marginTop: 8 }}>
           {riskLabel(zt.overall)}
@@ -770,7 +781,7 @@ function ZeroTrustSection({ infra }) {
         {/* Radar-style mini chart */}
         <svg viewBox="0 0 140 140" style={{ width: 130, height: 130, marginTop: 12 }}>
           {[20, 40, 60, 80, 100].map(ring => (
-            <circle key={ring} cx={70} cy={70} r={ring * 0.55} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth={0.5} />
+            <circle key={ring} cx={70} cy={70} r={ring * 0.55} fill="none" stroke="#e5e7eb" strokeWidth={0.5} />
           ))}
           {(() => {
             const pts = zt.dimensions.map((d, i) => {
@@ -794,7 +805,7 @@ function ZeroTrustSection({ infra }) {
             const lx = 70 + 62 * Math.cos(angle);
             const ly = 70 + 62 * Math.sin(angle);
             return (
-              <line key={i} x1={70} y1={70} x2={lx} y2={ly} stroke="rgba(255,255,255,0.06)" strokeWidth={0.5} />
+              <line key={i} x1={70} y1={70} x2={lx} y2={ly} stroke="#e5e7eb" strokeWidth={0.5} />
             );
           })}
         </svg>
@@ -809,8 +820,9 @@ function ZeroTrustSection({ infra }) {
           return (
             <div key={i} style={{
               borderRadius: 8, background: T.bgCard,
-              border: `1px solid ${isOpen ? color + '30' : 'rgba(255,255,255,0.06)'}`,
+              border: `2px solid ${isOpen ? color : '#000000'}`,
               transition: 'border-color 0.3s ease',
+              boxShadow: '3px 3px 0px #000000'
             }}>
               <div
                 onClick={() => setExpanded(isOpen ? null : i)}
@@ -874,7 +886,7 @@ export default function EmergingTechDashboard({ scanData }) {
     return (
       <div style={{
         padding: 40, textAlign: 'center', background: T.bgSurface,
-        borderRadius: 14, border: '1px solid rgba(255,255,255,0.06)',
+        borderRadius: 14, border: '3px solid #000000', boxShadow: '4px 4px 0px #000000',
       }}>
         <Cpu size={40} color={T.textMuted} style={{ margin: '0 auto 12px' }} />
         <p style={{ color: T.textMuted, fontFamily: T.mono, fontSize: 13 }}>
@@ -888,8 +900,9 @@ export default function EmergingTechDashboard({ scanData }) {
     <div style={{
       background: T.bgSurface,
       borderRadius: 14,
-      border: '1px solid rgba(255,255,255,0.06)',
+      border: '3px solid #000000',
       overflow: 'hidden',
+      boxShadow: '6px 6px 0px #000000'
     }}>
       {/* Header */}
       <div style={{
@@ -922,7 +935,7 @@ export default function EmergingTechDashboard({ scanData }) {
         {/* Tab bar */}
         <div style={{
           display: 'flex', gap: 0, marginTop: 16,
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '2px solid #000000',
         }}>
           {SECTIONS.map(s => {
             const Icon = s.icon;
@@ -962,7 +975,7 @@ export default function EmergingTechDashboard({ scanData }) {
 
       {/* Footer watermark */}
       <div style={{
-        padding: '10px 24px', borderTop: '1px solid rgba(255,255,255,0.04)',
+        padding: '10px 24px', borderTop: '1px solid #e5e7eb',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
       }}>
         <span style={{ color: T.textDim, fontFamily: T.mono, fontSize: 9, letterSpacing: 0.5 }}>

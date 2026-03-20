@@ -59,7 +59,7 @@ export default function EnterpriseLayout() {
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     padding: '0.6rem 1.5rem',
-                    background: '#111111',
+                    background: '#fae3af',
                     borderBottom: '4px solid #000000',
                     position: 'sticky',
                     top: 0,
@@ -68,11 +68,11 @@ export default function EnterpriseLayout() {
                     {/* Left: Page title */}
                     <h1 style={{
                         fontSize: '1rem',
-                        fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                        fontFamily: "'Roboto Slab', serif",
                         fontWeight: 900,
                         textTransform: 'uppercase',
                         letterSpacing: '0.02em',
-                        color: '#F8F8F2',
+                        color: '#111111',
                         margin: 0,
                     }}>
                         {pageTitle}
@@ -85,17 +85,17 @@ export default function EnterpriseLayout() {
                         gap: '1.25rem',
                         fontSize: '0.7rem',
                         fontFamily: 'var(--font-mono)',
-                        color: '#888888',
+                        color: '#555555',
                     }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                             <span style={{
                                 width: 7, height: 7, borderRadius: '50%',
-                                background: '#00FF85', display: 'inline-block',
+                                background: '#48ba34', display: 'inline-block',
                             }} />
-                            <span style={{ color: '#00FF85', fontWeight: 700 }}>LIVE</span>
+                            <span style={{ color: '#00AA55', fontWeight: 700 }}>LIVE</span>
                         </span>
                         <span>20 Banks Tracked</span>
-                        <span>Last Scan: <span style={{ color: '#00FF85' }}>{lastScanMinutes}m ago</span></span>
+                        <span>Last Scan: <span style={{ color: '#48ba34' }}>{lastScanMinutes}m ago</span></span>
                     </div>
 
                     {/* Right: Actions */}
@@ -105,12 +105,12 @@ export default function EnterpriseLayout() {
                             <div style={{
                                 display: 'flex', alignItems: 'center', gap: '0.5rem',
                                 padding: '0.3rem 0.7rem',
-                                background: '#1A1A1A',
-                                border: '2px solid #333333',
+                                background: '#FFFFFF',
+                                border: '2px solid #000000',
                                 borderRadius: '6px',
                                 fontSize: '0.7rem',
                                 fontFamily: 'var(--font-mono)',
-                                color: '#BDBDBD',
+                                color: '#111111',
                             }}>
                                 <div style={{
                                     width: 24, height: 24, borderRadius: '6px',
@@ -146,7 +146,7 @@ export default function EnterpriseLayout() {
                         style={{
                             position: 'fixed',
                             bottom: '2rem',
-                            right: '2rem',
+                            right: '110px',
                             width: 48,
                             height: 48,
                             borderRadius: '8px',

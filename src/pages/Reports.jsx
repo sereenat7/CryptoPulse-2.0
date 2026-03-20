@@ -18,24 +18,60 @@ export default function Reports() {
 
   useEffect(() => {
     const fetchData = async () => {
+      // Helper to get cached results from localStorage
+      const getCachedResults = () => {
+        try {
+          const cached = localStorage.getItem(`cryptopulse_result_${scanId}`);
+          if (cached) return JSON.parse(cached);
+        } catch { /* ignore */ }
+        return null;
+      };
+
+      // Helper to cache results in localStorage
+      const cacheResults = (result) => {
+        try {
+          localStorage.setItem(`cryptopulse_result_${scanId}`, JSON.stringify(result));
+        } catch { /* ignore storage errors */ }
+      };
+
       try {
         const [resResults, resCbom] = await Promise.all([
           fetch(`${API_BASE}/api/results/${scanId}`),
           fetch(`${API_BASE}/api/cbom/${scanId}`),
         ]);
+
+        let resultsData = null;
+        let cbomData = null;
+
         if (resResults.ok) {
-          const r = await resResults.json();
-          setResults(r);
+          resultsData = await resResults.json();
+          setResults(resultsData);
+          cacheResults(resultsData);
+        } else {
+          // Try localStorage cache
+          const cached = getCachedResults();
+          if (cached) {
+            resultsData = cached;
+            setResults(cached);
+          }
         }
+
         if (resCbom.ok) {
-          const c = await resCbom.json();
-          setCbom(c);
+          cbomData = await resCbom.json();
+          setCbom(cbomData);
         }
-        if (!resResults.ok && !resCbom.ok) {
-          setError('Scan data not found');
+
+        if (!resultsData && !cbomData) {
+          setError('Scan data not found. The scan may have expired.');
         }
       } catch {
-        setError('Could not connect to backend server.');
+        // Try localStorage cache on network error
+        const cached = getCachedResults();
+        if (cached) {
+          setResults(cached);
+        } else {
+          setError('Could not connect to backend server.');
+        }
       } finally {
         setLoading(false);
       }
@@ -181,9 +217,9 @@ export default function Reports() {
       </Link>
 
       {/* Header */}
-      <div className="cyber-hover" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem', paddingBottom: '1.5rem', borderBottom: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem', paddingBottom: '1.5rem', borderBottom: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '0' }}>
         <div>
-          <h1 className="glow-hover" style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <FileText size={22} color="var(--accent-cyan)" /> Scan Report — {domain}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
@@ -191,17 +227,17 @@ export default function Reports() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button className="btn-secondary cyber-btn pulse-hover" onClick={handleDownloadPdf} disabled={pdfLoading}
-            style={{ padding: '0.5rem 1rem', background: 'rgba(139, 92, 246, 0.15)', border: '2px solid rgba(139, 92, 246, 0.4)', borderRadius: '6px', color: '#c4b5fd', cursor: 'pointer', fontSize: '0.85rem', opacity: pdfLoading ? 0.5 : 1, fontWeight: 600, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+          <button onClick={handleDownloadPdf} disabled={pdfLoading}
+            style={{ padding: '0.5rem 1rem', background: '#4b0082', border: '3px solid #000000', borderRadius: '6px', color: '#ffffff', cursor: 'pointer', fontSize: '0.85rem', opacity: pdfLoading ? 0.6 : 1, fontWeight: 700, boxShadow: '4px 4px 0px #000000', transition: 'none' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>{pdfLoading ? <><Loader size={14} /> Generating...</> : <><Download size={14} /> PDF Report</>}</span>
           </button>
-          <button className="btn-primary cyber-btn pulse-hover" onClick={handleDownloadReport}
-            style={{ padding: '0.5rem 1rem', background: 'rgba(0, 180, 255, 0.15)', border: '2px solid rgba(0, 180, 255, 0.4)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 600, transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+          <button onClick={handleDownloadReport}
+            style={{ padding: '0.5rem 1rem', background: '#00b4ff', border: '3px solid #000000', borderRadius: '6px', color: '#111111', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700, boxShadow: '4px 4px 0px #000000', transition: 'none' }}>
             <Download size={14} /> Download Report
           </button>
           {cbom && (
             <button onClick={handleDownloadCbom}
-              style={{ padding: '0.5rem 1rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '6px', color: '#00ff94', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              style={{ padding: '0.5rem 1rem', background: '#48ba34', border: '3px solid #000000', borderRadius: '6px', color: '#111111', cursor: 'pointer', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700, boxShadow: '4px 4px 0px #000000', transition: 'none' }}>
               <Download size={14} /> Download CBOM
             </button>
           )}
@@ -240,11 +276,11 @@ export default function Reports() {
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Ecosystem QMS</div>
             </div>
             <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', textAlign: 'center' }}>
-              <div style={{ fontSize: '2.5rem', fontWeight: 700, color: hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', display: 'flex', justifyContent: 'center' }}>
+              <div style={{ fontSize: '2.5rem', fontWeight: 700, color: hndlStatus === 'OPEN' ? '#ef4444' : '#48ba34', display: 'flex', justifyContent: 'center' }}>
                 {hndlStatus === 'OPEN' ? <ShieldAlert size={36} /> : <ShieldCheck size={36} />}
               </div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>HNDL Status</div>
-              <div style={{ color: hndlStatus === 'OPEN' ? '#ef4444' : '#00ff94', fontSize: '0.85rem', fontWeight: 600, marginTop: '0.25rem' }}>
+              <div style={{ color: hndlStatus === 'OPEN' ? '#ef4444' : '#48ba34', fontSize: '0.85rem', fontWeight: 600, marginTop: '0.25rem' }}>
                 {hndlStatus}
               </div>
             </div>
@@ -277,7 +313,7 @@ export default function Reports() {
               {typeof horizon === 'object' && horizon.year && (
                 <p>
                   The <strong>Confidentiality Horizon</strong> is estimated at {' '}
-                  <strong style={{ color: horizon.status === 'SAFE' ? '#00ff94' : '#f59e0b' }}>{horizon.year}</strong>,
+                  <strong style={{ color: horizon.status === 'SAFE' ? '#48ba34' : '#f59e0b' }}>{horizon.year}</strong>,
                   meaning data encrypted today should remain secure until that year under current threat models.
                 </p>
               )}
@@ -381,12 +417,12 @@ export default function Reports() {
             </h2>
             <div style={{ display: 'flex', gap: '0.5rem' }}>
               <button onClick={() => handleCopy(JSON.stringify(cbom || {}, null, 2))}
-                style={{ padding: '0.4rem 1rem', background: 'rgba(0, 180, 255, 0.1)', border: '1px solid rgba(0, 180, 255, 0.3)', borderRadius: '6px', color: 'var(--accent-cyan)', cursor: 'pointer', fontSize: '0.8rem' }}>
+                style={{ padding: '0.4rem 1rem', background: '#ffffff', border: '2px solid #000000', borderRadius: '6px', color: '#111111', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}>
                 {copyLabel}
               </button>
               {cbom && (
                 <button onClick={handleDownloadCbom}
-                  style={{ padding: '0.4rem 1rem', background: 'rgba(0, 255, 148, 0.1)', border: '1px solid rgba(0, 255, 148, 0.3)', borderRadius: '6px', color: '#00ff94', cursor: 'pointer', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                  style={{ padding: '0.4rem 1rem', background: '#fceecc', border: '2px solid #000000', borderRadius: '6px', color: '#111111', cursor: 'pointer', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontWeight: 600 }}>
                   <Download size={13} /> Download
                 </button>
               )}
@@ -394,9 +430,9 @@ export default function Reports() {
           </div>
           {cbom ? (
             <pre style={{
-              background: '#0d1117', border: '1px solid var(--border-color)', borderRadius: '12px',
+              background: '#ffffff', border: '2px solid #000000', borderRadius: '12px',
               padding: '1.5rem', overflow: 'auto', maxHeight: '600px', fontSize: '0.8rem',
-              fontFamily: 'var(--font-mono)', color: '#e6edf3', lineHeight: 1.6,
+              fontFamily: 'var(--font-mono)', color: '#111111', lineHeight: 1.6,
             }}>
               {JSON.stringify(cbom, null, 2)}
             </pre>
@@ -457,7 +493,7 @@ export default function Reports() {
 
 function Finding({ good, critical, label, value, desc }) {
   const Icon = critical ? ShieldAlert : good ? CheckCircle2 : AlertTriangle;
-  const color = critical ? '#ef4444' : good ? '#00ff94' : '#f59e0b';
+  const color = critical ? '#ef4444' : good ? '#48ba34' : '#f59e0b';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderRadius: '8px', background: 'rgba(0, 180, 255, 0.03)' }}>
       <Icon size={20} color={color} style={{ flexShrink: 0 }} />
@@ -479,7 +515,7 @@ function InfoBlock({ label, value }) {
 }
 
 function RegBlock({ title, status, desc }) {
-  const statusColors = { 'on-track': '#00ff94', 'partial': '#f59e0b', 'non-compliant': '#ef4444', 'monitoring': '#6b7280' };
+  const statusColors = { 'on-track': '#48ba34', 'partial': '#f59e0b', 'non-compliant': '#ef4444', 'monitoring': '#6b7280' };
   const statusLabels = { 'on-track': 'On Track', 'partial': 'Partial', 'non-compliant': 'Non-Compliant', 'monitoring': 'Monitoring' };
   return (
     <div style={{ padding: '1rem', background: 'rgba(0, 180, 255, 0.04)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>

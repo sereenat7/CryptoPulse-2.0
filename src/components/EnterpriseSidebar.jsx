@@ -113,7 +113,7 @@ export default function EnterpriseSidebar() {
             height: '100vh',
             position: 'sticky',
             top: 0,
-            background: '#F5F1E8',
+            background: '#fae3af',
             borderRight: '4px solid #000000',
             display: 'flex',
             flexDirection: 'column',
@@ -154,7 +154,7 @@ export default function EnterpriseSidebar() {
                         <span style={{
                             fontSize: '1.15rem',
                             fontWeight: 900,
-                            fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                            fontFamily: "'Roboto Slab', serif",
                             lineHeight: 1.1,
                             color: '#111111',
                         }}>
@@ -250,7 +250,7 @@ export default function EnterpriseSidebar() {
                 }}>
                     <div style={{
                         width: 8, height: 8, borderRadius: '50%',
-                        background: '#00FF85', border: '2px solid #000000',
+                        background: '#48ba34', border: '2px solid #000000',
                         flexShrink: 0,
                     }} />
                     {!collapsed && (
@@ -316,7 +316,7 @@ export default function EnterpriseSidebar() {
                         gap: collapsed ? 0 : '0.65rem',
                         padding: collapsed ? '0.55rem' : '0.55rem 0.85rem',
                         background: '#111111',
-                        color: '#F5F1E8',
+                        color: '#fceecc',
                         border: '3px solid #000000',
                         borderRadius: '8px',
                         cursor: 'pointer',

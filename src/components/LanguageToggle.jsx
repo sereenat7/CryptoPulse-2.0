@@ -7,11 +7,11 @@ export default function LanguageToggle() {
     <button
       onClick={toggle}
       style={{
-        background: 'rgba(139,92,246,0.15)',
-        border: '1px solid rgba(139,92,246,0.3)',
+        background: 'rgba(139,92,246,0.35)',
+        border: '2px solid rgba(139,92,246,0.6)',
         borderRadius: 8,
         padding: '6px 14px',
-        color: '#c4b5fd',
+        color: '#FFFFFF',
         cursor: 'pointer',
         fontSize: '0.85rem',
         fontWeight: 600,
@@ -20,8 +20,8 @@ export default function LanguageToggle() {
         gap: 6,
         transition: 'all 0.2s',
       }}
-      onMouseEnter={e => { e.target.style.background = 'rgba(139,92,246,0.3)'; }}
-      onMouseLeave={e => { e.target.style.background = 'rgba(139,92,246,0.15)'; }}
+      onMouseEnter={e => { e.target.style.background = 'rgba(139,92,246,0.5)'; }}
+      onMouseLeave={e => { e.target.style.background = 'rgba(139,92,246,0.35)'; }}
       title={lang === 'en' ? 'हिंदी में बदलें' : 'Switch to English'}
     >
       <span style={{ fontSize: '1rem' }}>🌐</span>

@@ -79,13 +79,7 @@ button, .btn, input[type="button"], input[type="submit"] {
   border: 3px solid #000;
   box-shadow: 4px 4px 0px #000;
   border-radius: 4px;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
   cursor: pointer;
-}
-
-button:hover, .btn:hover, input[type="button"]:hover, input[type="submit"]:hover {
-  transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0px #000;
 }
 
 button:active, .btn:active, input[type="button"]:active, input[type="submit"]:active {

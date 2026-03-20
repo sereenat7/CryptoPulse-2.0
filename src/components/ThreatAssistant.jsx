@@ -2,6 +2,34 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { MessageSquare, Send, X, Zap, Shield, FileText, Scale, ChevronDown, Terminal, AlertTriangle } from 'lucide-react';
 import { API_BASE } from '../config';
 
+// Simple markdown to HTML converter
+function markdownToHtml(markdown) {
+  if (!markdown) return '';
+
+  let html = markdown
+    // Code blocks
+    .replace(/```([\s\S]*?)```/g, '<pre style="background:#f5f5f5;padding:10px;border-radius:4px;overflow-x:auto;font-size:0.75rem;margin:8px 0"><code>$1</code></pre>')
+    // Inline code
+    .replace(/`([^`]+)`/g, '<code style="background:#f0f0f0;padding:2px 6px;border-radius:3px;font-family:monospace;font-size:0.85em">$1</code>')
+    // Headers
+    .replace(/^### (.*?)$/gm, '<h4 style="margin:8px 0 4px;font-weight:700;font-size:0.95em">$1</h4>')
+    .replace(/^## (.*?)$/gm, '<h3 style="margin:10px 0 6px;font-weight:700;font-size:1.05em">$1</h3>')
+    .replace(/^# (.*?)$/gm, '<h2 style="margin:12px 0 8px;font-weight:700;font-size:1.15em">$1</h2>')
+    // Bold
+    .replace(/\*\*(.*?)\*\*/g, '<strong style="font-weight:700;color:#000">$1</strong>')
+    // Italic
+    .replace(/\*(.*?)\*/g, '<em style="font-style:italic">$1</em>')
+    // Links
+    .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" style="color:#0066ff;text-decoration:underline;cursor:pointer" target="_blank" rel="noopener">$1</a>')
+    // Lists - unordered
+    .replace(/^\* (.*?)$/gm, '<li style="margin-left:20px;margin-bottom:4px">$1</li>')
+    .replace(/(<li.*?<\/li>)/s, '<ul style="list-style:none;padding:0;margin:8px 0">$1</ul>')
+    // Line breaks within text
+    .replace(/\n/g, '<br/>');
+
+  return html;
+}
+
 export default function ThreatAssistant({ scanId, scanData }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -97,18 +125,18 @@ export default function ThreatAssistant({ scanId, scanData }) {
         <div style={{
           position: 'fixed', bottom: '90px', right: '24px', zIndex: 999,
           width: '420px', maxHeight: '600px',
-          background: 'var(--bg-main, #0a0a1a)',
-          border: '1px solid rgba(0,180,255,0.3)',
+          background: '#FFFFFF',
+          border: '1px solid rgba(0,0,0,0.15)',
           borderRadius: '16px',
           display: 'flex', flexDirection: 'column',
-          boxShadow: '0 8px 40px rgba(0,0,0,0.5)',
+          boxShadow: '0 8px 40px rgba(0,0,0,0.1)',
           overflow: 'hidden',
         }}>
           {/* Header */}
           <div style={{
             padding: '14px 16px',
-            background: 'linear-gradient(135deg, rgba(0,180,255,0.15), rgba(0,102,255,0.1))',
-            borderBottom: '1px solid rgba(0,180,255,0.2)',
+            background: '#f5f5f5',
+            borderBottom: '1px solid rgba(0,0,0,0.15)',
             display: 'flex', alignItems: 'center', gap: '10px',
           }}>
             <div style={{
@@ -119,16 +147,16 @@ export default function ThreatAssistant({ scanId, scanData }) {
               <Zap size={16} color="white" />
             </div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary, #fff)' }}>
+              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#111111' }}>
                 Quantum Threat Assistant
               </div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted, #888)', fontFamily: 'var(--font-mono)' }}>
+              <div style={{ fontSize: '0.7rem', color: '#666666', fontFamily: 'var(--font-mono)' }}>
                 AI Security Analyst
               </div>
             </div>
             <button onClick={() => setIsOpen(false)}
               style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-              <ChevronDown size={18} color="var(--text-muted, #888)" />
+              <ChevronDown size={18} color="#888888" />
             </button>
           </div>
 
@@ -138,7 +166,7 @@ export default function ThreatAssistant({ scanId, scanData }) {
             maxHeight: '380px', minHeight: '200px',
           }}>
             {messages.length === 0 && (
-              <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted, #666)' }}>
+              <div style={{ textAlign: 'center', padding: '2rem 1rem', color: '#888888' }}>
                 <Zap size={32} style={{ opacity: 0.4, marginBottom: '8px' }} />
                 <div style={{ fontSize: '0.85rem' }}>Ask me about your scan results, quantum threats, or regulatory compliance.</div>
               </div>
@@ -155,14 +183,17 @@ export default function ThreatAssistant({ scanId, scanData }) {
                   borderRadius: msg.role === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
                   background: msg.role === 'user'
                     ? 'linear-gradient(135deg, #0066ff, #00b4ff)'
-                    : 'rgba(255,255,255,0.06)',
-                  border: msg.role === 'user' ? 'none' : '1px solid rgba(255,255,255,0.08)',
-                  color: 'var(--text-primary, #eee)',
+                    : '#fffef0',
+                  border: msg.role === 'user' ? 'none' : '1px solid rgba(255,200,0,0.2)',
+                  color: msg.role === 'user' ? '#ffffff' : '#111111',
                   fontSize: '0.82rem',
-                  lineHeight: 1.5,
-                  whiteSpace: 'pre-wrap',
+                  lineHeight: 1.6,
                 }}>
-                  {msg.content}
+                  {msg.role === 'user' ? (
+                    msg.content
+                  ) : (
+                    <div dangerouslySetInnerHTML={{ __html: markdownToHtml(msg.content) }} />
+                  )}
                 </div>
               </div>
             ))}
@@ -183,7 +214,7 @@ export default function ThreatAssistant({ scanId, scanData }) {
           {/* Quick actions */}
           <div style={{
             padding: '8px 14px',
-            borderTop: '1px solid rgba(255,255,255,0.06)',
+            borderTop: '1px solid rgba(0,0,0,0.1)',
             display: 'flex', gap: '6px', flexWrap: 'wrap',
           }}>
             {quickActions.map((action, i) => (
@@ -193,14 +224,14 @@ export default function ThreatAssistant({ scanId, scanData }) {
                 style={{
                   display: 'flex', alignItems: 'center', gap: '4px',
                   padding: '5px 10px', fontSize: '0.7rem',
-                  background: 'rgba(0,180,255,0.08)',
-                  border: '1px solid rgba(0,180,255,0.2)',
+                  background: '#fffef0',
+                  border: '1px solid rgba(255,200,0,0.2)',
                   borderRadius: '20px', cursor: 'pointer',
-                  color: 'var(--accent-cyan, #00b4ff)',
+                  color: '#b8860b',
                   transition: 'all 0.2s',
                 }}
-                onMouseOver={e => { e.currentTarget.style.background = 'rgba(0,180,255,0.15)'; }}
-                onMouseOut={e => { e.currentTarget.style.background = 'rgba(0,180,255,0.08)'; }}
+                onMouseOver={e => { e.currentTarget.style.background = '#fffdf5'; }}
+                onMouseOut={e => { e.currentTarget.style.background = '#fffef0'; }}
               >
                 {action.icon} {action.label}
               </button>
@@ -210,7 +241,7 @@ export default function ThreatAssistant({ scanId, scanData }) {
           {/* Input */}
           <div style={{
             padding: '10px 14px',
-            borderTop: '1px solid rgba(255,255,255,0.08)',
+            borderTop: '1px solid rgba(0,0,0,0.1)',
             display: 'flex', gap: '8px',
           }}>
             <input
@@ -221,20 +252,20 @@ export default function ThreatAssistant({ scanId, scanData }) {
               disabled={loading}
               style={{
                 flex: 1, padding: '10px 14px',
-                background: 'rgba(255,255,255,0.05)',
-                border: '1px solid rgba(255,255,255,0.1)',
+                background: '#f5f5f5',
+                border: '1px solid rgba(0,0,0,0.15)',
                 borderRadius: '10px', fontSize: '0.85rem',
-                color: 'var(--text-primary, #eee)', outline: 'none',
+                color: '#111111', outline: 'none',
               }}
             />
             <button onClick={handleSend} disabled={loading || !input.trim()}
               style={{
                 width: '40px', height: '40px', borderRadius: '10px',
-                background: input.trim() ? 'linear-gradient(135deg, #00b4ff, #0066ff)' : 'rgba(255,255,255,0.05)',
+                background: input.trim() ? 'linear-gradient(135deg, #00b4ff, #0066ff)' : '#f0f0f0',
                 border: 'none', cursor: input.trim() ? 'pointer' : 'default',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}>
-              <Send size={16} color={input.trim() ? 'white' : '#555'} />
+              <Send size={16} color={input.trim() ? 'white' : '#888888'} />
             </button>
           </div>
         </div>

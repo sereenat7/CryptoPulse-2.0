@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../config';
 
+const DARK_GREEN = '#146c43';
+
 /**
  * Risk timelines are now derived from the bank's real confidentialityHorizon
  * data returned by the backend. This mapper converts backend horizon format
@@ -145,9 +147,9 @@ export default function BankVerdict() {
 
   // Determine quantum-safe verdict
   const isQuantumSafe = isScanned && qms >= 80 && (tier === 'migration-ready');
-  const verdictColor = isQuantumSafe ? '#00ff94' : '#ef4444';
-  const verdictBg = isQuantumSafe ? 'rgba(0, 255, 148, 0.06)' : 'rgba(239, 68, 68, 0.06)';
-  const verdictBorder = isQuantumSafe ? 'rgba(0, 255, 148, 0.3)' : 'rgba(239, 68, 68, 0.3)';
+  const verdictColor = isQuantumSafe ? DARK_GREEN : '#ef4444';
+  const verdictBg = isQuantumSafe ? 'rgba(20, 108, 67, 0.08)' : 'rgba(239, 68, 68, 0.06)';
+  const verdictBorder = isQuantumSafe ? 'rgba(20, 108, 67, 0.3)' : 'rgba(239, 68, 68, 0.3)';
 
   // Leaderboard position
   const scannedBanks = allBanks.filter(b => b.bankQms !== null && b.bankQms !== undefined);
@@ -200,7 +202,7 @@ export default function BankVerdict() {
       {/* Source Badge */}
       {bank.source && (
         <div style={{ marginBottom: '1.5rem', textAlign: 'center' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', padding: '4px 12px', borderRadius: '12px', background: 'rgba(0, 255, 148, 0.1)', color: '#00ff94', border: '1px solid rgba(0, 255, 148, 0.25)' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', fontFamily: 'var(--font-mono)', padding: '4px 12px', borderRadius: '12px', background: 'rgba(20, 108, 67, 0.08)', color: DARK_GREEN, border: '1px solid rgba(20, 108, 67, 0.25)' }}>
             <ShieldCheck size={14} />
             Source: {bank.source === 'quick_scan' ? 'Live TLS Handshake' : bank.source === 'real_scan' ? 'Full Scan' : String(bank.source || 'Unknown')}
           </span>
@@ -237,13 +239,13 @@ export default function BankVerdict() {
             {/* Shield Icon */}
             <div style={{
               width: '80px', height: '80px', borderRadius: '50%',
-              background: isQuantumSafe ? 'rgba(0, 255, 148, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-              border: `2px solid ${isQuantumSafe ? 'rgba(0, 255, 148, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
+              background: isQuantumSafe ? 'rgba(20, 108, 67, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+              border: `2px solid ${isQuantumSafe ? 'rgba(20, 108, 67, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               margin: '0 auto 1.25rem',
             }}>
               {isQuantumSafe
-                ? <ShieldCheck size={40} color="#00ff94" />
+                ? <ShieldCheck size={40} color={DARK_GREEN} />
                 : <ShieldOff size={40} color="#ef4444" />
               }
             </div>
@@ -376,7 +378,7 @@ export default function BankVerdict() {
               }}>
                 <div style={{
                   minWidth: '8px', height: '8px', borderRadius: '50%', marginTop: '6px',
-                  background: item.severity === 'high' ? '#ef4444' : item.severity === 'medium' ? '#f59e0b' : '#00ff94',
+                background: item.severity === 'high' ? '#ef4444' : item.severity === 'medium' ? '#f59e0b' : DARK_GREEN,
                 }} />
                 <span style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.5 }}>
                   {item.text}
@@ -400,23 +402,14 @@ export default function BankVerdict() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
-          className="card-hover cyber-hover"
           style={{
-            background: 'var(--bg-surface)',
-            border: '2px solid var(--border-color)',
+            background: '#ffffff',
+            border: '3px solid #000000',
             borderRadius: '16px',
             padding: '1.75rem',
             marginBottom: '2rem',
-            boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
-            transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
-          }}
-          onMouseEnter={e => {
-            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
-            e.currentTarget.style.boxShadow = '0 8px 32px rgba(0, 180, 255, 0.2), inset 0 0 10px rgba(0, 180, 255, 0.05)';
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.borderColor = 'var(--border-color)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.2)';
+            boxShadow: '6px 6px 0px #000000',
+            transition: 'all 0.2s ease',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
@@ -432,9 +425,9 @@ export default function BankVerdict() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             {dataAtRisk.map((item, idx) => {
               const IconComp = item.icon;
-              const statusColor = item.status === 'safe' ? '#00ff94' : item.status === 'warning' ? '#f59e0b' : item.status === 'danger' ? '#ef4444' : '#6b7280';
+              const statusColor = item.status === 'safe' ? DARK_GREEN : item.status === 'warning' ? '#f59e0b' : item.status === 'danger' ? '#ef4444' : '#6b7280';
               const statusLabel = item.status === 'safe' ? 'Protected' : item.status === 'warning' ? 'At Risk' : item.status === 'danger' ? 'Vulnerable' : 'Unknown';
-              const statusBg = item.status === 'safe' ? 'rgba(0, 255, 148, 0.08)' : item.status === 'warning' ? 'rgba(245, 158, 11, 0.08)' : item.status === 'danger' ? 'rgba(239, 68, 68, 0.08)' : 'rgba(107, 114, 128, 0.08)';
+              const statusBg = item.status === 'safe' ? 'rgba(20, 108, 67, 0.08)' : item.status === 'warning' ? 'rgba(245, 158, 11, 0.08)' : item.status === 'danger' ? 'rgba(239, 68, 68, 0.08)' : 'rgba(107, 114, 128, 0.08)';
 
               return (
                 <motion.div
@@ -502,7 +495,7 @@ export default function BankVerdict() {
                     border: `1px solid ${statusColor}30`,
                     flexShrink: 0,
                   }}>
-                    {item.status === 'safe' && <CheckCircle2 size={14} color="#00ff94" />}
+                    {item.status === 'safe' && <CheckCircle2 size={14} color={DARK_GREEN} />}
                     {item.status === 'warning' && <AlertTriangle size={14} color="#f59e0b" />}
                     {item.status === 'danger' && <XCircle size={14} color="#ef4444" />}
                     {item.status === 'unknown' && <HelpCircle size={14} color="#6b7280" />}
@@ -522,52 +515,13 @@ export default function BankVerdict() {
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem',
           padding: '1.25rem 1.5rem', marginBottom: '2.5rem', borderRadius: '12px',
-          background: (hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'rgba(239, 68, 68, 0.1)' : 'rgba(0, 255, 148, 0.1)',
-          border: `1px solid ${(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'rgba(239, 68, 68, 0.3)' : 'rgba(0, 255, 148, 0.3)'}`
+          background: (hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'rgba(239, 68, 68, 0.1)' : 'rgba(20, 108, 67, 0.1)',
+          border: `1px solid ${(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'rgba(239, 68, 68, 0.3)' : 'rgba(20, 108, 67, 0.3)'}`
         }}>
-          {(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? <AlertTriangle size={20} color="#ef4444" /> : <CheckCircle2 size={20} color="#00ff94" />}
-          <span style={{ color: (hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? '#ef4444' : '#00ff94', fontWeight: 600, fontSize: '0.95rem' }}>
+          {(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? <AlertTriangle size={20} color="#ef4444" /> : <CheckCircle2 size={20} color={DARK_GREEN} />}
+          <span style={{ color: (hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? '#ef4444' : DARK_GREEN, fontWeight: 600, fontSize: '0.95rem' }}>
             Harvest Now, Decrypt Later: {(hndlStatus === 'OPEN' || hndlStatus === 'CRITICAL') ? 'WINDOW OPEN \u2014 Data natively harvestable' : 'Securely Monitored'}
           </span>
-        </div>
-      )}
-
-      {/* WHY THIS YEAR? */}
-      {isScanned && risks.loanDocs.year && (
-        <div style={{ background: 'rgba(245, 158, 11, 0.05)', border: '1px solid rgba(245, 158, 11, 0.2)', borderRadius: '16px', padding: '1.75rem', marginBottom: '2.5rem', transition: 'all 0.3s ease' }}
-          onMouseEnter={e => {
-            e.currentTarget.style.borderColor = 'rgba(245, 158, 11, 0.4)';
-            e.currentTarget.style.background = 'rgba(245, 158, 11, 0.08)';
-            e.currentTarget.style.boxShadow = '0 0 20px rgba(245, 158, 11, 0.15), inset 0 0 10px rgba(245, 158, 11, 0.05)';
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.borderColor = 'rgba(245, 158, 11, 0.2)';
-            e.currentTarget.style.background = 'rgba(245, 158, 11, 0.05)';
-            e.currentTarget.style.boxShadow = 'none';
-          }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
-            <Info size={20} style={{ color: '#f59e0b' }} />
-            <h2 style={{ fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-              Understanding the Timeline ({risks.loanDocs.year})
-            </h2>
-          </div>
-          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, fontSize: '0.95rem', marginBottom: '1.25rem' }}>
-            {bank.name} handles critical long-term documentation such as home loan agreements.
-            Currently, these documents are protected using encryption standards that quantum computers will eventually break.
-            Regulatory bodies mandate the retention of these records for extended periods (typically 20 years).
-          </p>
-          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, fontSize: '0.95rem', marginBottom: '1.25rem' }}>
-            Advances in quantum computing by {risks.loanDocs.year + 3} could permit adversarial systems to digitally forge these signatures —
-            rendering historic agreements legally questionable.
-          </p>
-          <div style={{ background: 'var(--bg-main)', padding: '1rem', borderRadius: '8px', borderLeft: `4px solid ${tierConfig.color}` }}>
-            <span style={{ color: 'var(--text-primary)', fontWeight: 500, fontSize: '0.95rem' }}>
-              Conclusion:
-            </span>
-            <span style={{ color: 'var(--text-secondary)', marginLeft: '0.5rem', fontSize: '0.95rem' }}>
-              Based on the detected TLS configuration ({bank.tlsVersion || 'unknown'}), this institution is {tier !== 'critical' && tier !== 'at-risk' && tier !== 'challenging' ? 'progressing well proactively' : 'currently trailing behind recommended post-quantum targets'}.
-            </span>
-          </div>
         </div>
       )}
 
@@ -578,20 +532,12 @@ export default function BankVerdict() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.35 }}
           style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-color)',
+            background: '#ffffff',
+            border: '3px solid #000000',
             borderRadius: '16px',
             padding: '1.75rem',
             marginBottom: '2.5rem',
             transition: 'all 0.3s ease',
-          }}
-          onMouseEnter={e => {
-            e.currentTarget.style.borderColor = 'rgba(0, 180, 255, 0.3)';
-            e.currentTarget.style.boxShadow = '0 0 20px rgba(0, 180, 255, 0.12)';
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.borderColor = 'var(--border-color)';
-            e.currentTarget.style.boxShadow = 'none';
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem' }}>
@@ -610,7 +556,7 @@ export default function BankVerdict() {
             }}>
               <span style={{
                 fontSize: '2rem', fontWeight: 700,
-                color: leaderboardPosition <= 3 ? '#00ff94' : leaderboardPosition <= Math.ceil(totalBanks / 2) ? '#f59e0b' : '#ef4444',
+                color: leaderboardPosition <= 3 ? DARK_GREEN : leaderboardPosition <= Math.ceil(totalBanks / 2) ? '#f59e0b' : '#ef4444',
               }}>
                 #{leaderboardPosition}
               </span>
@@ -684,7 +630,7 @@ export default function BankVerdict() {
               border: `1px solid ${qms >= industryAvgQms ? 'rgba(0, 255, 148, 0.15)' : 'rgba(239, 68, 68, 0.15)'}`,
             }}>
               <span style={{
-                color: qms >= industryAvgQms ? '#00ff94' : '#ef4444',
+                color: qms >= industryAvgQms ? DARK_GREEN : '#ef4444',
                 fontSize: '0.85rem', fontWeight: 600,
               }}>
                 {qms >= industryAvgQms
@@ -864,15 +810,15 @@ export default function BankVerdict() {
               onClick={handleCopyLink}
               style={{
                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
-                padding: '1rem 0.5rem', background: copied ? 'rgba(0, 255, 148, 0.1)' : 'rgba(139, 92, 246, 0.06)',
-                border: `1px solid ${copied ? 'rgba(0, 255, 148, 0.3)' : 'rgba(139, 92, 246, 0.2)'}`,
+                padding: '1rem 0.5rem', background: copied ? 'rgba(20, 108, 67, 0.1)' : 'rgba(139, 92, 246, 0.06)',
+                border: `1px solid ${copied ? 'rgba(20, 108, 67, 0.3)' : 'rgba(139, 92, 246, 0.2)'}`,
                 borderRadius: '10px', cursor: 'pointer', color: 'var(--text-primary)', transition: 'all 0.2s ease',
               }}
               onMouseOver={e => { if (!copied) { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.12)'; e.currentTarget.style.transform = 'translateY(-2px)'; } }}
               onMouseOut={e => { if (!copied) { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.06)'; e.currentTarget.style.transform = 'translateY(0)'; } }}
             >
-              {copied ? <CheckCircle2 size={18} color="#00ff94" /> : <Copy size={18} color="#8b5cf6" />}
-              <span style={{ fontSize: '0.72rem', color: copied ? '#00ff94' : 'var(--text-muted)' }}>
+              {copied ? <CheckCircle2 size={18} color={DARK_GREEN} /> : <Copy size={18} color="#8b5cf6" />}
+              <span style={{ fontSize: '0.72rem', color: copied ? DARK_GREEN : 'var(--text-muted)' }}>
                 {copied ? 'Copied!' : 'Copy Link'}
               </span>
             </button>
@@ -909,7 +855,7 @@ export default function BankVerdict() {
             </button>
           </form>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '1.25rem', background: 'rgba(0, 255, 148, 0.1)', borderRadius: '8px', color: '#00ff94', border: '1px solid rgba(0, 255, 148, 0.2)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '1.25rem', background: 'rgba(20, 108, 67, 0.08)', borderRadius: '8px', color: DARK_GREEN, border: '1px solid rgba(20, 108, 67, 0.2)' }}>
             <CheckCircle2 size={20} /> Alert configuration saved. You will be notified of any updates.
           </div>
         )}

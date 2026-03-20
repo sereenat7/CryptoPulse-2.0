@@ -314,16 +314,7 @@ export default function Landing() {
                                 fontFamily: 'var(--font-mono)',
                                 fontSize: '0.76rem',
                                 fontWeight: i === 0 ? 600 : 400,
-                                transition: 'all 0.3s ease',
                                 textShadow: i === 0 ? '0 0 8px rgba(94,234,212,0.3)' : 'none',
-                            }}
-                            onMouseEnter={e => {
-                                e.target.style.color = 'var(--accent-cyan)';
-                                e.target.style.textShadow = '0 0 10px rgba(0, 180, 255, 0.6)';
-                            }}
-                            onMouseLeave={e => {
-                                e.target.style.color = i === 0 ? '#5eead4' : 'var(--text-secondary)';
-                                e.target.style.textShadow = i === 0 ? '0 0 8px rgba(94,234,212,0.3)' : 'none';
                             }}
                         >
                             {i === 0 ? `★ ${t}` : t}

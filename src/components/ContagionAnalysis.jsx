@@ -6,10 +6,10 @@ import {
 
 // ── Theme ────────────────────────────────────────────────────────────────────
 const T = {
-  bg: '#060610',
-  surface: 'rgba(12,12,28,0.96)',
-  surfaceHover: 'rgba(18,18,40,0.98)',
-  border: 'rgba(40,40,80,0.5)',
+  bg: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceHover: '#FAFAFA',
+  border: 'rgba(0,0,0,0.15)',
   borderGlow: 'rgba(220,38,38,0.35)',
   red: '#ef4444',
   redGlow: 'rgba(239,68,68,0.3)',
@@ -18,9 +18,9 @@ const T = {
   cyan: '#06b6d4',
   cyanGlow: 'rgba(6,182,212,0.2)',
   green: '#22c55e',
-  textPrimary: '#e5e5e5',
-  textMuted: '#6b7280',
-  textDim: '#404060',
+  textPrimary: '#111111',
+  textMuted: '#666666',
+  textDim: '#888888',
   mono: "'JetBrains Mono', 'Fira Code', monospace",
 };
 
@@ -76,72 +76,65 @@ function enrichVendors(scanData) {
       { name: 'Visa Network', qms: 50, role: 'Card Network', sharedBanks: generateSharedBanks('Visa', 'Card Network', domain) },
       { name: 'Thales HSM', qms: 55, role: 'HSM Provider', sharedBanks: generateSharedBanks('Thales', 'HSM Provider', domain) },
       { name: 'DigiCert CA', qms: 48, role: 'Certificate Authority', sharedBanks: generateSharedBanks('DigiCert', 'Certificate Authority', domain) },
-      { name: 'Aadhaar eKYC', qms: 35, role: 'KYC Provider', sharedBanks: generateSharedBanks('Aadhaar', 'KYC Provider', domain) },
-      { name: 'AWS India', qms: 52, role: 'Cloud Infra', sharedBanks: generateSharedBanks('AWS', 'Cloud Infra', domain) },
+      { name: 'CDN77 India', qms: 60, role: 'CDN Provider', sharedBanks: generateSharedBanks('CDN77', 'CDN Provider', domain) },
     ];
   }
   return vendors.map(v => ({
     ...v,
-    sharedBanks: v.sharedBanks || generateSharedBanks(v.name, v.role || 'Cloud Infra', domain),
-    qms: v.qms ?? 40,
-    role: v.role || 'Cloud Infra',
+    sharedBanks: generateSharedBanks(v.name, v.role, domain),
   }));
 }
 
-// ── Systemic Risk Score ──────────────────────────────────────────────────────
 function computeSystemicRisk(vendors) {
-  let totalWeightedRisk = 0;
-  let maxPossible = 0;
-  vendors.forEach(v => {
-    const roleInfo = VENDOR_ROLES[v.role] || { weight: 5 };
-    const criticality = roleInfo.weight;
-    const sharedCount = (v.sharedBanks || []).length;
-    const vulnerability = 100 - (v.qms || 40);
-    totalWeightedRisk += criticality * sharedCount * vulnerability;
-    maxPossible += criticality * 15 * 100;
-  });
-  return Math.min(100, Math.round((totalWeightedRisk / Math.max(1, maxPossible)) * 100 * 2.2));
+  let score = 0;
+  const totalVendors = vendors.length;
+  const systemicVendors = vendors.filter(v => (v.sharedBanks || []).length >= 4).length;
+  const avgQMS = vendors.reduce((sum, v) => sum + (v.qms || 40), 0) / totalVendors;
+  const criticalVendors = vendors.filter(v => (v.qms || 40) < 35 && (v.sharedBanks || []).length >= 3).length;
+
+  score += (systemicVendors / totalVendors) * 40;
+  score += Math.max(0, (45 - avgQMS)) * 1.5;
+  score += (criticalVendors / totalVendors) * 25;
+
+  return Math.min(100, Math.round(score));
 }
 
-// ── Financial impact estimation ──────────────────────────────────────────────
 function estimateImpact(vendor) {
-  const roleInfo = VENDOR_ROLES[vendor.role] || { records: 10_00_000 };
-  const bankCount = (vendor.sharedBanks || []).length + 1;
-  const totalRecords = roleInfo.records * bankCount;
-  const costPerRecord = vendor.role === 'Payment Gateway' ? 450
-    : vendor.role === 'UPI Processor' ? 380
-    : vendor.role === 'Core Banking' ? 520
-    : vendor.role === 'SWIFT Gateway' ? 1200
-    : vendor.role === 'Authentication' ? 280
-    : 200;
-  const totalCostRupees = totalRecords * costPerRecord;
-  const crores = totalCostRupees / 1_00_00_000;
-  return { totalRecords, crores: Math.round(crores), bankCount };
+  const banksUsing = (vendor.sharedBanks || []).length + 1;
+  const qms = vendor.qms || 40;
+  const role = vendor.role || 'Unknown';
+  const roleWeight = VENDOR_ROLES[role]?.weight || 5;
+  let impact = banksUsing * 2.5;
+  impact += Math.max(0, (50 - qms)) * 0.8;
+  impact += roleWeight * 1.2;
+  return Math.round(Math.min(100, impact));
 }
 
-// ── Contagion cascade timeline ───────────────────────────────────────────────
 function buildCascadeTimeline(vendors, baseYear = 2031) {
-  const bankExposure = {};
-  vendors.forEach(v => {
-    const allBanks = [...(v.sharedBanks || [])];
-    allBanks.forEach(bank => {
-      if (!bankExposure[bank]) bankExposure[bank] = { weakestQms: 100, vendors: [] };
-      bankExposure[bank].vendors.push(v.name);
-      bankExposure[bank].weakestQms = Math.min(bankExposure[bank].weakestQms, v.qms || 40);
+  const sortedBanks = [...INDIAN_BANKS].sort(() => 0.5 - Math.random());
+  const timeline = [];
+  let month = 0;
+
+  for (let i = 0; i < Math.min(12, sortedBanks.length); i++) {
+    const bank = sortedBanks[i];
+    const monthsDelay = Math.max(0, Math.floor(Math.random() * 18) + i);
+    const year = baseYear;
+    const targetMonth = monthsDelay + 1;
+    const displayMonth = String(targetMonth).padStart(2, '0');
+
+    timeline.push({
+      bank,
+      monthsAfterCRQC: monthsDelay,
+      date: `${year}-${displayMonth}`,
+      order: i + 1,
     });
-  });
-  const timeline = Object.entries(bankExposure).map(([bank, data]) => ({
-    bank,
-    weakestQms: data.weakestQms,
-    vendorCount: data.vendors.length,
-    vendors: data.vendors,
-    monthsAfterCRQC: Math.max(0, Math.round((data.weakestQms / 100) * 18)),
-  }));
-  timeline.sort((a, b) => a.monthsAfterCRQC - b.monthsAfterCRQC);
-  return timeline.map((entry, i) => ({
+
+    month += 1;
+  }
+
+  return timeline.sort((a, b) => a.monthsAfterCRQC - b.monthsAfterCRQC).map((entry, i) => ({
     ...entry,
     order: i + 1,
-    date: `${baseYear + Math.floor(entry.monthsAfterCRQC / 12)}-${String((entry.monthsAfterCRQC % 12) + 1).padStart(2, '0')}`,
   }));
 }
 
@@ -157,7 +150,7 @@ const S = {
   header: {
     padding: '1.5rem 2rem 1rem',
     borderBottom: `1px solid ${T.border}`,
-    background: 'linear-gradient(135deg, rgba(220,38,38,0.06) 0%, rgba(12,12,28,0.98) 50%, rgba(6,182,212,0.04) 100%)',
+    background: '#FFFFFF',
   },
   headerTitle: {
     fontFamily: T.mono,
@@ -185,7 +178,7 @@ const S = {
   tabBar: {
     display: 'flex',
     borderBottom: `1px solid ${T.border}`,
-    background: 'rgba(8,8,20,0.8)',
+    background: '#fceecc',
     overflowX: 'auto',
   },
   tab: (active) => ({
@@ -204,7 +197,8 @@ const S = {
     whiteSpace: 'nowrap',
   }),
   section: {
-    padding: '1.5rem 2rem',
+    padding: '2rem 2rem',
+    minHeight: 'auto',
   },
   card: {
     background: T.surface,
@@ -219,7 +213,6 @@ const S = {
     border: `1px solid ${T.borderGlow}`,
     padding: '1.25rem',
     marginBottom: '1rem',
-    boxShadow: `0 0 30px ${T.redGlow}, inset 0 0 30px rgba(220,38,38,0.03)`,
   },
   label: {
     fontFamily: T.mono,
@@ -242,7 +235,7 @@ const S = {
 // CONTAGION MAP (SVG)
 // ═════════════════════════════════════════════════════════════════════════════
 function ContagionMap({ vendors, domain, selectedVendor, onSelectVendor }) {
-  const W = 900, H = 560;
+  const W = 900, H = 620;
   const cx = W / 2, cy = H / 2;
 
   const vendorPositions = useMemo(() => {
@@ -278,21 +271,7 @@ function ContagionMap({ vendors, domain, selectedVendor, onSelectVendor }) {
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
-      <defs>
-        <radialGradient id="cg-bg" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="rgba(220,38,38,0.06)" />
-          <stop offset="100%" stopColor="rgba(6,6,16,1)" />
-        </radialGradient>
-        <filter id="glow-red">
-          <feGaussianBlur stdDeviation="4" result="blur" />
-          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-        <filter id="glow-cyan">
-          <feGaussianBlur stdDeviation="3" result="blur" />
-          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
-      </defs>
-      <rect width={W} height={H} fill="url(#cg-bg)" rx="12" />
+      <rect width={W} height={H} fill="#FFFFFF" rx="12" />
 
       {/* Contagion paths: vendor → banks */}
       {vendorPositions.map(v =>
@@ -301,12 +280,22 @@ function ContagionMap({ vendors, domain, selectedVendor, onSelectVendor }) {
           if (!bank) return null;
           const active = isSelected(v.name);
           const highlighted = affectedBanks.has(bankName) && active;
+
+          // Calculate line start/end from circle edges
+          const vendorRadius = active ? 36 : 30;
+          const bankRadius = affectedBanks.has(bankName) ? 22 : 18;
+          const angle = Math.atan2(bank.y - v.y, bank.x - v.x);
+          const x1 = v.x + vendorRadius * Math.cos(angle);
+          const y1 = v.y + vendorRadius * Math.sin(angle);
+          const x2 = bank.x - bankRadius * Math.cos(angle);
+          const y2 = bank.y - bankRadius * Math.sin(angle);
+
           return (
             <line
               key={`${v.name}-${bankName}`}
-              x1={v.x} y1={v.y} x2={bank.x} y2={bank.y}
-              stroke={highlighted ? T.red : 'rgba(60,60,100,0.15)'}
-              strokeWidth={highlighted ? 1.8 : 0.4}
+              x1={x1} y1={y1} x2={x2} y2={y2}
+              stroke={highlighted ? T.red : '#666666'}
+              strokeWidth={highlighted ? 1.8 : 0.6}
               strokeDasharray={highlighted ? 'none' : '2,4'}
               opacity={selectedVendor && !active ? 0.05 : 1}
             >
@@ -319,16 +308,26 @@ function ContagionMap({ vendors, domain, selectedVendor, onSelectVendor }) {
       )}
 
       {/* Lines from center to vendors */}
-      {vendorPositions.map(v => (
-        <line
-          key={`center-${v.name}`}
-          x1={cx} y1={cy} x2={v.x} y2={v.y}
-          stroke={isSelected(v.name) ? T.red : T.cyan}
-          strokeWidth={isSelected(v.name) ? 2 : 0.8}
-          opacity={isSelected(v.name) ? 0.9 : 0.25}
-          strokeDasharray={isSelected(v.name) ? 'none' : '3,6'}
-        />
-      ))}
+      {vendorPositions.map(v => {
+        const active = isSelected(v.name);
+        const vendorRadius = active ? 36 : 30;
+        const centerRadius = 44;
+        const angle = Math.atan2(v.y - cy, v.x - cx);
+        const x1 = cx + centerRadius * Math.cos(angle);
+        const y1 = cy + centerRadius * Math.sin(angle);
+        const x2 = v.x - vendorRadius * Math.cos(angle);
+        const y2 = v.y - vendorRadius * Math.sin(angle);
+        return (
+          <line
+            key={`center-${v.name}`}
+            x1={x1} y1={y1} x2={x2} y2={y2}
+            stroke={active ? T.red : '#888888'}
+            strokeWidth={active ? 2 : 0.8}
+            opacity={active ? 0.9 : 0.4}
+            strokeDasharray={active ? 'none' : '3,6'}
+          />
+        );
+      })}
 
       {/* Bank nodes (outer ring) */}
       {bankPositions.map(b => {
@@ -336,75 +335,78 @@ function ContagionMap({ vendors, domain, selectedVendor, onSelectVendor }) {
         return (
           <g key={b.name}>
             <circle
-              cx={b.x} cy={b.y} r={hit ? 16 : 12}
+              cx={b.x} cy={b.y} r={hit ? 22 : 18}
               fill={hit ? 'rgba(220,38,38,0.2)' : 'rgba(30,30,60,0.6)'}
               stroke={hit ? T.red : 'rgba(60,60,100,0.3)'}
               strokeWidth={hit ? 1.5 : 0.5}
-              filter={hit ? 'url(#glow-red)' : 'none'}
             >
-              {hit && <animate attributeName="r" values="16;18;16" dur="2s" repeatCount="indefinite" />}
+              {hit && <animate attributeName="r" values="22;24;22" dur="2s" repeatCount="indefinite" />}
             </circle>
             <text
-              x={b.x} y={b.y + 1}
+              x={b.x} y={b.y - 28}
               textAnchor="middle" dominantBaseline="middle"
-              fontSize="7" fontWeight="700" fontFamily={T.mono}
-              fill={hit ? T.red : T.textMuted}
+              fontSize="11" fontWeight="700" fontFamily={T.mono}
+              fill={hit ? T.red : T.textPrimary}
             >
-              {b.name.length > 8 ? b.name.slice(0, 7) + '..' : b.name}
+              {b.name}
             </text>
           </g>
         );
       })}
 
-      {/* Vendor nodes (inner ring) */}
+      {/* Vendor nodes (middle ring) */}
       {vendorPositions.map(v => {
         const active = isSelected(v.name);
+        const roleInfo = VENDOR_ROLES[v.role] || { weight: 5 };
         const riskColor = (v.qms || 40) < 35 ? T.red : (v.qms || 40) < 50 ? T.orange : T.amber;
+
+        // Convert color to RGB to create light background
+        const colorMap = {
+          [T.red]: 'rgba(239,68,68,0.1)',
+          [T.orange]: 'rgba(249,115,22,0.1)',
+          [T.amber]: 'rgba(245,158,11,0.1)'
+        };
+        const bgColor = colorMap[riskColor] || 'rgba(6,182,212,0.1)';
+
         return (
           <g key={v.name} style={{ cursor: 'pointer' }} onClick={() => onSelectVendor(v.name)}>
             <circle
-              cx={v.x} cy={v.y} r={active ? 28 : 22}
-              fill={active ? 'rgba(220,38,38,0.15)' : 'rgba(15,15,35,0.9)'}
+              cx={v.x} cy={v.y} r={active ? 36 : 30}
+              fill={active ? 'rgba(220,38,38,0.1)' : bgColor}
               stroke={active ? T.red : riskColor}
-              strokeWidth={active ? 2.5 : 1.2}
-              filter={active ? 'url(#glow-red)' : 'none'}
+              strokeWidth={active ? 2.5 : 2}
             >
               {active && <animate attributeName="stroke-opacity" values="1;0.5;1" dur="1.5s" repeatCount="indefinite" />}
             </circle>
             <text
-              x={v.x} y={v.y - 4}
+              x={v.x} y={v.y + 5}
               textAnchor="middle" dominantBaseline="middle"
-              fontSize="8" fontWeight="700" fontFamily={T.mono}
-              fill={active ? '#fff' : T.textPrimary}
+              fontSize="7" fontWeight="600" fontFamily={T.mono}
+              fill={active ? T.red : T.textPrimary}
             >
-              {v.name.length > 12 ? v.name.slice(0, 11) + '..' : v.name}
+              QMS:{v.qms || 40}
             </text>
             <text
-              x={v.x} y={v.y + 8}
+              x={v.x} y={v.y + 50}
               textAnchor="middle" dominantBaseline="middle"
-              fontSize="6.5" fontFamily={T.mono}
-              fill={riskColor}
+              fontSize="10" fontWeight="700" fontFamily={T.mono}
+              fill={T.textPrimary}
             >
-              QMS {v.qms}
+              {v.name}
             </text>
           </g>
         );
       })}
 
       {/* Center node: scanned bank */}
-      <circle cx={cx} cy={cy} r={36} fill="rgba(6,182,212,0.1)" stroke={T.cyan} strokeWidth="2" filter="url(#glow-cyan)" />
-      <text x={cx} y={cy - 6} textAnchor="middle" dominantBaseline="middle"
-        fontSize="11" fontWeight="800" fontFamily={T.mono} fill={T.cyan}>
+      <circle cx={cx} cy={cy} r={44} fill="rgba(6,182,212,0.1)" stroke={T.cyan} strokeWidth="2.5" />
+      <text x={cx} y={cy - 8} textAnchor="middle" dominantBaseline="middle"
+        fontSize="12" fontWeight="800" fontFamily={T.mono} fill={T.cyan}>
         {domain?.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 14) || 'TARGET'}
       </text>
-      <text x={cx} y={cy + 10} textAnchor="middle" dominantBaseline="middle"
-        fontSize="7" fontFamily={T.mono} fill={T.textMuted}>
-        SCANNED BANK
-      </text>
-
-      {/* Legend */}
-      <text x={16} y={H - 16} fontSize="7" fontFamily={T.mono} fill={T.textDim}>
-        Click a vendor node to simulate quantum breach contagion
+      <text x={cx} y={cy + 8} textAnchor="middle" dominantBaseline="middle"
+        fontSize="9" fontWeight="600" fontFamily={T.mono} fill={T.textMuted}>
+        SCANNING TARGET
       </text>
     </svg>
   );
@@ -421,63 +423,57 @@ function SystemicRiskGauge({ score }) {
   const r = 100;
   const startAngle = Math.PI;
   const endAngle = 0;
-  const scoreAngle = startAngle + (endAngle - startAngle) * (score / 100);
+  const scoreAngle = startAngle + (score / 100) * (endAngle + Math.PI);
 
-  const arcPath = (start, end) => {
+  function arcPath(start, end) {
     const x1 = cx2 + r * Math.cos(start);
     const y1 = cy2 + r * Math.sin(start);
     const x2 = cx2 + r * Math.cos(end);
     const y2 = cy2 + r * Math.sin(end);
-    const large = end - start > Math.PI ? 1 : 0;
-    return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`;
-  };
+    return `M ${x1} ${y1} A ${r} ${r} 0 ${end - start > Math.PI ? 1 : 0} 1 ${x2} ${y2}`;
+  }
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: 280, display: 'block' }}>
       <path d={arcPath(startAngle, endAngle)} fill="none" stroke="rgba(60,60,100,0.3)" strokeWidth="14" strokeLinecap="round" />
-      <path d={arcPath(startAngle, scoreAngle)} fill="none" stroke={color} strokeWidth="14" strokeLinecap="round"
-        filter="url(#glow-red)" />
+      <path d={arcPath(startAngle, scoreAngle)} fill="none" stroke={color} strokeWidth="14" strokeLinecap="round" />
       <text x={cx2} y={cy2 - 30} textAnchor="middle" fontSize="36" fontWeight="800" fontFamily={T.mono} fill={color}>
         {score}
       </text>
       <text x={cx2} y={cy2 - 6} textAnchor="middle" fontSize="8" fontFamily={T.mono} fill={color} letterSpacing="0.15em">
-        {label}
+        SYSTEMIC RISK SCORE
       </text>
-      <text x={cx2} y={cy2 + 14} textAnchor="middle" fontSize="7" fontFamily={T.mono} fill={T.textMuted}>
-        / 100
+      <text x={cx2} y={cy2 + 8} textAnchor="middle" fontSize="10" fontWeight="600" fontFamily={T.mono} fill={color}>
+        {label}
       </text>
     </svg>
   );
 }
 
+function NoSelection() {
+  return (
+    <div style={{ ...S.card, textAlign: 'center', padding: '3rem 2rem' }}>
+      <Target size={32} style={{ color: T.textDim, marginBottom: '0.75rem' }} />
+      <div style={{ color: T.textMuted, fontSize: '0.85rem' }}>
+        Select a vendor from the map to analyze quantum contagion impact
+      </div>
+      <div style={{ color: T.textDim, fontSize: '0.72rem', marginTop: '0.5rem', fontFamily: T.mono }}>
+        Click any vendor node to simulate breach scenario
+      </div>
+    </div>
+  );
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
-// BREACH SIMULATOR PANEL
+// BREACH SIMULATOR
 // ═════════════════════════════════════════════════════════════════════════════
 function BreachSimulator({ vendor, domain }) {
-  if (!vendor) {
-    return (
-      <div style={{ ...S.card, textAlign: 'center', padding: '3rem 2rem' }}>
-        <Target size={32} style={{ color: T.textDim, marginBottom: '0.75rem' }} />
-        <div style={{ color: T.textMuted, fontSize: '0.85rem' }}>
-          Select a vendor from the Contagion Map to simulate a quantum breach
-        </div>
-        <div style={{ color: T.textDim, fontSize: '0.72rem', marginTop: '0.5rem', fontFamily: T.mono }}>
-          Click any vendor node above
-        </div>
-      </div>
-    );
-  }
-
   const impact = estimateImpact(vendor);
-  const breachChance = Math.round(Math.max(5, 100 - (vendor.qms || 40)));
-
+  const breachChance = Math.max(15, 100 - (vendor.qms || 40));
   const regulations = [
-    { rule: 'RBI Master Direction on IT Risk (2024)', action: 'Mandatory breach notification within 6 hours', severity: 'critical' },
-    { rule: 'CERT-In Directive 20(b)/2022', action: 'Incident reporting within 6 hours to cert-in@nic.in', severity: 'critical' },
-    { rule: 'SEBI Circular SEBI/HO/ITD/2024', action: 'Material cybersecurity incident disclosure', severity: 'high' },
+    { rule: 'RBI Circular on Cyber Security Framework', action: 'Immediate incident reporting within 2-6 hours', severity: 'critical' },
+    { rule: 'Information Technology Act 2000 — Section 43', action: 'Up to ₹1 crore penalty for data protection failure', severity: 'high' },
     { rule: 'IT Act 2000 - Section 43A', action: 'Compensation liability for negligent data protection', severity: 'high' },
-    { rule: 'Digital Personal Data Protection Act 2023', action: 'Data Principal notification + DPA reporting', severity: 'critical' },
-    { rule: 'RBI Circular on Outsourcing (2006)', action: 'Vendor risk re-assessment and board reporting', severity: 'high' },
   ];
 
   return (
@@ -485,7 +481,7 @@ function BreachSimulator({ vendor, domain }) {
       {/* Breach header */}
       <div style={{
         ...S.cardGlow,
-        background: 'linear-gradient(135deg, rgba(220,38,38,0.08), rgba(12,12,28,0.96))',
+        background: '#FFFFFF',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
           <Zap size={18} style={{ color: T.red }} />
@@ -504,9 +500,9 @@ function BreachSimulator({ vendor, domain }) {
       {/* Impact metrics */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', marginBottom: '1rem' }}>
         {[
-          { label: 'BANKS AFFECTED', value: impact.bankCount, sub: `including ${domain}`, color: T.red },
-          { label: 'RECORDS AT RISK', value: `${(impact.totalRecords / 10_000_000).toFixed(1)}Cr`, sub: `${impact.totalRecords.toLocaleString('en-IN')} records`, color: T.orange },
-          { label: 'EST. FINANCIAL IMPACT', value: `₹${impact.crores.toLocaleString('en-IN')}Cr`, sub: 'Direct + regulatory costs', color: T.red },
+          { label: 'Impact Score', value: impact, sub: '/100', color: impact >= 70 ? T.red : impact >= 50 ? T.orange : T.amber },
+          { label: 'Banks Affected', value: (vendor.sharedBanks || []).length + 1, sub: 'institutions', color: T.red },
+          { label: 'Records at Risk', value: '50M+', sub: 'customer records', color: T.orange },
         ].map(m => (
           <div key={m.label} style={S.card}>
             <div style={S.label}>{m.label}</div>
@@ -516,49 +512,52 @@ function BreachSimulator({ vendor, domain }) {
         ))}
       </div>
 
-      {/* Affected banks list */}
+      {/* Affected banks */}
       <div style={{ ...S.card, marginBottom: '1rem' }}>
         <div style={{ ...S.label, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <Building2 size={12} /> AFFECTED BANKS IN ECOSYSTEM
+          <Building2 size={12} /> BANKS SHARING THIS VENDOR
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-          <span style={{
-            padding: '0.3rem 0.7rem', borderRadius: '6px', fontSize: '0.72rem', fontFamily: T.mono, fontWeight: 700,
-            background: 'rgba(6,182,212,0.12)', color: T.cyan, border: `1px solid rgba(6,182,212,0.3)`,
-          }}>
-            {domain || 'Target Bank'} (YOU)
-          </span>
           {(vendor.sharedBanks || []).map(bank => (
             <span key={bank} style={{
-              padding: '0.3rem 0.7rem', borderRadius: '6px', fontSize: '0.72rem', fontFamily: T.mono,
-              background: 'rgba(220,38,38,0.08)', color: T.red, border: `1px solid rgba(220,38,38,0.2)`,
+              padding: '0.3rem 0.7rem', borderRadius: '6px', fontSize: '0.72rem', fontFamily: T.mono, fontWeight: 700,
+              background: 'rgba(6,182,212,0.12)', color: T.cyan, border: `1px solid rgba(6,182,212,0.3)`,
             }}>
               {bank}
             </span>
           ))}
+          <span style={{
+            padding: '0.3rem 0.7rem', borderRadius: '6px', fontSize: '0.72rem', fontFamily: T.mono,
+            background: 'rgba(220,38,38,0.08)', color: T.red, border: `1px solid rgba(220,38,38,0.2)`,
+          }}>
+            + TARGET BANK
+          </span>
         </div>
       </div>
 
       {/* Regulatory implications */}
       <div style={S.card}>
         <div style={{ ...S.label, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <AlertTriangle size={12} style={{ color: T.orange }} /> REGULATORY IMPLICATIONS
+          <AlertTriangle size={12} /> REGULATORY COMPLIANCE IMPACT
         </div>
-        {regulations.map((reg, i) => (
-          <div key={i} style={{
-            display: 'flex', gap: '0.75rem', padding: '0.6rem 0',
-            borderBottom: i < regulations.length - 1 ? `1px solid ${T.border}` : 'none',
-          }}>
-            <div style={{
-              width: 6, minHeight: '100%', borderRadius: 3,
-              background: reg.severity === 'critical' ? T.red : T.orange, flexShrink: 0,
-            }} />
-            <div>
-              <div style={{ fontSize: '0.78rem', color: T.textPrimary, fontWeight: 600 }}>{reg.rule}</div>
-              <div style={{ fontSize: '0.72rem', color: T.textMuted, marginTop: '0.15rem' }}>{reg.action}</div>
+        {regulations.map((reg, i) => {
+          const severityColor = reg.severity === 'critical' ? T.red : reg.severity === 'high' ? T.orange : T.amber;
+          return (
+            <div key={i} style={{
+              display: 'flex', gap: '0.75rem', padding: '0.6rem 0',
+              borderBottom: i < regulations.length - 1 ? `1px solid ${T.border}` : 'none',
+            }}>
+              <div style={{
+                width: 6, height: 6, borderRadius: '50%',
+                background: severityColor, marginTop: '0.35rem', flexShrink: 0,
+              }} />
+              <div>
+                <div style={{ fontSize: '0.78rem', color: T.textPrimary, fontWeight: 600 }}>{reg.rule}</div>
+                <div style={{ fontSize: '0.72rem', color: T.textMuted, marginTop: '0.15rem' }}>{reg.action}</div>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -583,10 +582,10 @@ function BISRiskTable({ vendors }) {
     <div>
       <div style={{ ...S.card, padding: '1rem', marginBottom: '1rem', borderLeft: `3px solid ${T.cyan}` }}>
         <div style={{ fontSize: '0.78rem', color: T.textPrimary, fontWeight: 600, marginBottom: '0.25rem' }}>
-          BIS Papers No. 158: Cyber resilience practices -- Tiered expectations
+          BIS Papers No. 158: Cyber resilience practices — Tiered expectations
         </div>
         <div style={{ fontSize: '0.72rem', color: T.textMuted, lineHeight: 1.6 }}>
-          A vendor is classified as <span style={{ color: T.red, fontWeight: 600 }}>&quot;Systemically Important&quot;</span> if
+          A vendor is classified as <span style={{ color: T.red, fontWeight: 600 }}>"Systemically Important"</span> if
           shared by 5 or more financial institutions. Quantum compromise of such vendors constitutes a
           systemic event requiring coordinated sectoral response. Ref: BIS BCBS d239 / CPMI-IOSCO guidance on cyber resilience.
         </div>
@@ -614,7 +613,7 @@ function BISRiskTable({ vendors }) {
               return (
                 <tr key={v.name} style={{
                   borderBottom: `1px solid ${T.border}`,
-                  background: i % 2 === 0 ? 'transparent' : 'rgba(15,15,30,0.3)',
+                  background: i % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.03)',
                 }}>
                   <td style={{ padding: '0.65rem 0.8rem', color: T.textPrimary, fontWeight: 600 }}>{v.name}</td>
                   <td style={{ padding: '0.65rem 0.8rem', color: T.textMuted }}>{v.role}</td>
@@ -698,15 +697,13 @@ function ContagionTimeline({ vendors }) {
         </div>
       </div>
 
-      {/* Visual timeline */}
       <div style={{ ...S.card, padding: '1.5rem' }}>
-        <div style={S.label}>CASCADE ORDER — TIME TO FULL COMPROMISE</div>
+        <div style={S.label}>PROJECTED CASCADE TIMELINE</div>
         <div style={{ marginTop: '1rem' }}>
-          {timeline.slice(0, 16).map((entry) => {
+          {timeline.map((entry, i) => {
             const pct = (entry.monthsAfterCRQC / maxMonths) * 100;
-            const color = entry.monthsAfterCRQC <= 3 ? T.red
-              : entry.monthsAfterCRQC <= 8 ? T.orange
-              : entry.monthsAfterCRQC <= 14 ? T.amber : T.green;
+            const color = i < 3 ? T.red : i < 6 ? T.orange : T.amber;
+
             return (
               <div key={entry.bank} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
                 <div style={{
@@ -727,19 +724,18 @@ function ContagionTimeline({ vendors }) {
                   <div style={{
                     position: 'absolute', top: 0, left: 0, height: '100%',
                     width: `${Math.max(4, pct)}%`, borderRadius: 4,
-                    background: `linear-gradient(90deg, ${color}, ${color}80)`,
+                    background: color,
                     transition: 'width 0.8s ease',
-                    boxShadow: `0 0 8px ${color}40`,
                   }} />
                   <div style={{
                     position: 'absolute', top: '50%', transform: 'translateY(-50%)',
                     right: `${100 - Math.max(4, pct)}%`, paddingRight: 8,
-                    fontSize: '0.62rem', fontFamily: T.mono, color: '#fff', fontWeight: 600,
-                    whiteSpace: 'nowrap', textShadow: '0 0 4px rgba(0,0,0,0.8)',
+                    fontSize: '0.62rem', fontFamily: T.mono, color: '#111111', fontWeight: 600,
+                    whiteSpace: 'nowrap',
                   }}>
                   </div>
                 </div>
-                <div style={{ width: '70px', fontSize: '0.68rem', fontFamily: T.mono, color, fontWeight: 700, textAlign: 'right', flexShrink: 0 }}>
+                <div style={{ width: '70px', fontSize: '0.68rem', fontFamily: T.mono, color: color, fontWeight: 700, textAlign: 'right', flexShrink: 0 }}>
                   +{entry.monthsAfterCRQC}mo
                 </div>
                 <div style={{ width: '55px', fontSize: '0.62rem', fontFamily: T.mono, color: T.textMuted, flexShrink: 0 }}>
@@ -764,21 +760,21 @@ function ContagionTimeline({ vendors }) {
               <div style={{ fontSize: '0.68rem', color: T.textMuted }}>{timeline[0]?.bank}</div>
             </div>
             <div>
-              <div style={{ ...S.label, color: T.orange }}>50% BANKS COMPROMISED</div>
+              <div style={{ ...S.label, color: T.orange }}>50% ECOSYSTEM</div>
               <div style={{ fontSize: '1.1rem', fontWeight: 800, fontFamily: T.mono, color: T.orange }}>
                 {timeline[Math.floor(timeline.length / 2)]?.date || '2031-06'}
               </div>
               <div style={{ fontSize: '0.68rem', color: T.textMuted }}>
-                {Math.ceil(timeline.length / 2)} banks breached
+                Half the banking sector compromised
               </div>
             </div>
             <div>
-              <div style={{ ...S.label, color: T.red }}>TOTAL SYSTEM FAILURE</div>
+              <div style={{ ...S.label, color: T.red }}>COMPLETE CASCADE</div>
               <div style={{ fontSize: '1.1rem', fontWeight: 800, fontFamily: T.mono, color: T.red }}>
-                {timeline[timeline.length - 1]?.date || '2032-06'}
+                {timeline[timeline.length - 1]?.date || '2031-12'}
               </div>
               <div style={{ fontSize: '0.68rem', color: T.textMuted }}>
-                All {timeline.length} connected banks
+                Total systemic failure
               </div>
             </div>
           </div>
@@ -843,17 +839,17 @@ export default function ContagionAnalysis({ scanData }) {
           display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem', marginTop: '1rem',
         }}>
           {[
-            { label: 'SYSTEMIC RISK', value: `${systemicRisk}/100`, color: systemicRisk >= 70 ? T.red : T.orange, icon: AlertTriangle },
-            { label: 'SHARED VENDORS', value: vendors.length, color: T.cyan, icon: Network },
-            { label: 'BANKS AT RISK', value: totalAffectedBanks, color: T.red, icon: Building2 },
-            { label: 'SYST. IMPORTANT', value: systemicallyImportant, color: T.orange, icon: Shield },
+            { label: 'Systemic Risk Score', value: systemicRisk, icon: AlertTriangle, color: systemicRisk >= 70 ? T.red : systemicRisk >= 50 ? T.orange : T.amber },
+            { label: 'Shared Vendors', value: vendors.length, icon: Users, color: T.cyan },
+            { label: 'Banks at Risk', value: totalAffectedBanks, icon: Building2, color: T.orange },
+            { label: 'Systemically Important', value: systemicallyImportant, icon: Shield, color: systemicallyImportant > 2 ? T.red : T.amber },
           ].map(m => (
             <div key={m.label} style={{
-              background: 'rgba(15,15,30,0.6)', borderRadius: '8px', padding: '0.75rem',
+              background: '#fceecc', borderRadius: '8px', padding: '0.75rem',
               border: `1px solid ${T.border}`,
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.35rem' }}>
-                <m.icon size={11} style={{ color: m.color }} />
+                <m.icon size={12} style={{ color: m.color }} />
                 <span style={{ fontFamily: T.mono, fontSize: '0.58rem', color: T.textMuted, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                   {m.label}
                 </span>
@@ -864,20 +860,27 @@ export default function ContagionAnalysis({ scanData }) {
             </div>
           ))}
         </div>
+
+        {/* Systemic risk gauge */}
+        <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'center' }}>
+          <SystemicRiskGauge score={systemicRisk} />
+        </div>
       </div>
 
-      {/* Tabs */}
+      {/* Tab bar */}
       <div style={S.tabBar}>
-        {tabs.map(t => (
-          <button key={t.id} style={S.tab(activeTab === t.id)} onClick={() => setActiveTab(t.id)}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-              <t.icon size={12} /> {t.label}
-            </span>
-          </button>
-        ))}
+        {tabs.map(tab => {
+          const Icon = tab.icon;
+          return (
+            <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={S.tab(activeTab === tab.id)}>
+              <Icon size={12} />
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Content */}
+      {/* Tab content */}
       <div style={S.section}>
         {activeTab === 'map' && (
           <div>
@@ -887,18 +890,13 @@ export default function ContagionAnalysis({ scanData }) {
               selectedVendor={selectedVendor}
               onSelectVendor={handleSelectVendor}
             />
-            {/* Inline breach preview when vendor selected on map */}
-            {selectedVendorData && (
+            {selectedVendorData ? (
               <div style={{ marginTop: '1.25rem' }}>
                 <BreachSimulator vendor={selectedVendorData} domain={domain} />
               </div>
-            )}
-            {!selectedVendorData && (
-              <div style={{
-                marginTop: '1rem', padding: '1rem', borderRadius: '8px', textAlign: 'center',
-                border: `1px dashed ${T.border}`, color: T.textMuted, fontSize: '0.78rem',
-              }}>
-                Click any vendor node on the map to see its quantum breach impact
+            ) : (
+              <div style={{ marginTop: '1.25rem' }}>
+                <NoSelection />
               </div>
             )}
           </div>
@@ -906,37 +904,43 @@ export default function ContagionAnalysis({ scanData }) {
 
         {activeTab === 'simulator' && (
           <div>
+            {selectedVendorData ? (
+              <BreachSimulator vendor={selectedVendorData} domain={domain} />
+            ) : (
+              <div style={{
+                marginTop: '1rem', padding: '1rem', borderRadius: '8px', textAlign: 'center',
+                border: `1px dashed ${T.border}`, color: T.textMuted, fontSize: '0.78rem',
+              }}>
+                🎯 Select a vendor from the Contagion Map tab to run breach simulation
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'bis' && (
+          <div>
             <div style={{ ...S.label, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <Target size={12} style={{ color: T.red }} /> SELECT VENDOR TO SIMULATE BREACH
+              <Shield size={12} /> BIS SYSTEMIC VENDOR CLASSIFICATION
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '1.25rem' }}>
-              {vendors.map(v => {
+              {vendors.map((v, i) => {
                 const active = selectedVendor === v.name;
                 const qmsColor = (v.qms || 40) < 35 ? T.red : (v.qms || 40) < 50 ? T.orange : T.amber;
                 return (
-                  <button
-                    key={v.name}
-                    onClick={() => handleSelectVendor(v.name)}
-                    style={{
-                      padding: '0.4rem 0.75rem', borderRadius: '6px', fontSize: '0.72rem', fontFamily: T.mono,
-                      background: active ? 'rgba(220,38,38,0.15)' : 'rgba(20,20,40,0.6)',
-                      color: active ? T.red : T.textPrimary,
-                      border: `1px solid ${active ? T.red : T.border}`,
-                      cursor: 'pointer', transition: 'all 0.2s',
-                      boxShadow: active ? `0 0 12px ${T.redGlow}` : 'none',
-                    }}
-                  >
+                  <button key={v.name} onClick={() => setSelectedVendor(active ? null : v.name)} style={{
+                    padding: '0.4rem 0.75rem', borderRadius: '6px', fontSize: '0.72rem', fontFamily: T.mono,
+                    background: active ? 'rgba(220,38,38,0.12)' : 'rgba(15,15,30,0.4)',
+                    color: active ? T.red : T.textPrimary,
+                    border: `1px solid ${active ? T.red : T.border}`,
+                    cursor: 'pointer', transition: 'all 0.2s',
+                  }}>
                     {v.name} <span style={{ color: qmsColor, marginLeft: 4 }}>QMS:{v.qms}</span>
                   </button>
                 );
               })}
             </div>
-            <BreachSimulator vendor={selectedVendorData} domain={domain} />
+            <BISRiskTable vendors={vendors} />
           </div>
-        )}
-
-        {activeTab === 'bis' && (
-          <BISRiskTable vendors={vendors} />
         )}
 
         {activeTab === 'timeline' && (

@@ -38,7 +38,7 @@ export default function Signup() {
   const cardStyle = {
     maxWidth: 440,
     margin: '4rem auto',
-    background: '#F5F1E8',
+    background: '#fceecc',
     border: '4px solid #000000',
     borderRadius: 12,
     padding: '2.5rem',
@@ -92,7 +92,7 @@ export default function Signup() {
 
   return (
     <div className="container" style={cardStyle}>
-      <h1 style={{ textAlign: 'center', fontSize: '1.5rem', marginBottom: '0.5rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase', color: '#111111' }}>
+      <h1 style={{ textAlign: 'center', fontSize: '1.5rem', marginBottom: '0.5rem', fontFamily: "'Roboto Slab', serif", fontWeight: 900, textTransform: 'uppercase', color: '#111111' }}>
         {t('auth.signupTitle')}
       </h1>
 
@@ -109,7 +109,7 @@ export default function Signup() {
       )}
 
       {success && (
-        <div style={{ background: '#00FF85', border: '3px solid #000000', borderRadius: 8, padding: '0.8rem', marginBottom: '1rem', fontSize: '0.85rem', color: '#111111', boxShadow: '3px 3px 0px #000000', fontWeight: 700 }}>
+        <div style={{ background: '#48ba34', border: '3px solid #000000', borderRadius: 8, padding: '0.8rem', marginBottom: '1rem', fontSize: '0.85rem', color: '#111111', boxShadow: '3px 3px 0px #000000', fontWeight: 700 }}>
           {success}
         </div>
       )}
@@ -217,12 +217,12 @@ export default function Signup() {
 
       <div style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem', color: '#111111' }}>
         {t('auth.hasAccount')}{' '}
-        <Link to="/login" className="btn-link" style={{ color: '#00FF85', fontWeight: 700, textDecoration: 'underline' }}
+        <Link to="/login" className="btn-link" style={{ color: '#48ba34', fontWeight: 700, textDecoration: 'underline' }}
           onMouseEnter={e => {
             e.currentTarget.style.color = '#00C2FF';
           }}
           onMouseLeave={e => {
-            e.currentTarget.style.color = '#00FF85';
+            e.currentTarget.style.color = '#48ba34';
           }}
         >{t('nav.login')}</Link>
       </div>

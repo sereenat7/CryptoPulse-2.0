@@ -19,6 +19,7 @@ except Exception:
     # Fallback for Windows without tzdata package
     IST = timezone(timedelta(hours=5, minutes=30))
 from typing import Optional, Dict, Any
+from pathlib import Path
 
 import socket
 import httpx
@@ -119,6 +120,50 @@ WATCHERS_STORE: Dict[str, int] = {}
 ATTESTATION_STORE: Dict[str, Dict[str, Any]] = {}
 ALERT_SIGNUPS: list = []
 
+# File-based persistence for scan results (fallback when Supabase is not configured)
+SCAN_CACHE_DIR = Path(__file__).parent / ".scan_cache"
+SCAN_CACHE_DIR.mkdir(exist_ok=True)
+
+
+def _save_scan_to_file(scan_id: str, data: dict):
+    """Persist scan results to file."""
+    try:
+        cache_file = SCAN_CACHE_DIR / f"{scan_id}.json"
+        with open(cache_file, "w") as f:
+            json.dump(data, f)
+    except Exception as e:
+        logger.warning(f"Failed to persist scan {scan_id} to file: {e}")
+
+
+def _load_scan_from_file(scan_id: str) -> Optional[dict]:
+    """Load scan results from file."""
+    try:
+        cache_file = SCAN_CACHE_DIR / f"{scan_id}.json"
+        if cache_file.exists():
+            with open(cache_file, "r") as f:
+                return json.load(f)
+    except Exception as e:
+        logger.warning(f"Failed to load scan {scan_id} from file: {e}")
+    return None
+
+
+def _load_all_cached_scans():
+    """Load all cached scans into memory on startup."""
+    try:
+        for cache_file in SCAN_CACHE_DIR.glob("CP-*.json"):
+            scan_id = cache_file.stem
+            if scan_id not in SCAN_STORE:
+                data = _load_scan_from_file(scan_id)
+                if data:
+                    SCAN_STORE[scan_id] = data
+                    logger.info(f"Loaded cached scan: {scan_id}")
+    except Exception as e:
+        logger.warning(f"Failed to load cached scans: {e}")
+
+
+# Load cached scans on module import
+_load_all_cached_scans()
+
 # Pre-seeded bank data for citizen leaderboard
 # These are display-only defaults; enterprise scans produce real data
 BANK_DATA = [
@@ -203,7 +248,7 @@ def generate_scan_id(domain: str) -> str:
 def build_merkle_tree(items: list) -> dict:
     """Build a simple Merkle tree from a list of items."""
     if not items:
-        return {"root": hashlib.sha256(b"empty").hexdigest(), "leaves": [], "depth": 0}
+        return {"root": hashlib.sha256(b"empty").hexdigest(), "leaves": [], "branches": [], "depth": 0}
 
     leaves = [hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest() for item in items]
     tree = [leaves]
@@ -219,9 +264,15 @@ def build_merkle_tree(items: list) -> dict:
         tree.append(next_level)
         current_level = next_level
 
+    # Extract branches (intermediate nodes - all levels except leaves and root)
+    branches = []
+    for level in tree[1:-1]:
+        branches.extend(level)
+
     return {
         "root": current_level[0],
         "leaves": leaves,
+        "branches": branches if branches else tree[1] if len(tree) > 1 else [],
         "depth": len(tree),
         "tree": tree
     }
@@ -1533,6 +1584,9 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     SCAN_STORE[scan_id]["cbom"] = cbom
     SCAN_STORE[scan_id]["completedTime"] = datetime.now(timezone.utc).isoformat()
 
+    # Persist to file for recovery after server restart
+    _save_scan_to_file(scan_id, SCAN_STORE[scan_id])
+
     # Persist to Supabase if configured
     if db_configured():
         await db_save_scan(scan_id, SCAN_STORE[scan_id])
@@ -1588,7 +1642,12 @@ async def scan_stream(domain: str, scan_id: Optional[str] = None):
 def get_scan_status(scan_id: str):
     """Get current scan status."""
     if scan_id not in SCAN_STORE:
-        raise HTTPException(status_code=404, detail="Scan not found")
+        # Try to load from file cache
+        file_data = _load_scan_from_file(scan_id)
+        if file_data:
+            SCAN_STORE[scan_id] = file_data
+        else:
+            raise HTTPException(status_code=404, detail="Scan not found")
     # Return without the full results to keep it lightweight
     scan = SCAN_STORE[scan_id].copy()
     if scan.get("results"):
@@ -1687,23 +1746,24 @@ _SAMPLE_DEMO_RESULTS = {
 # RESULTS ENDPOINT — Return REAL scan data
 # ============================================================================
 
-@app.get("/api/results/{scan_id}")
-async def get_results(scan_id: str):
-    """Get scan results. Returns real data, or sample demo for the demo link."""
-    # Serve sample demo data for the Enterprise page link
+async def _resolve_scan_results(scan_id: str) -> Dict[str, Any]:
+    """Fetch scan results from memory, file cache, DB, or demo without fabricating data."""
     if scan_id == "sample-demo":
         return _SAMPLE_DEMO_RESULTS
 
-    # Try in-memory store first
     if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("results"):
         return SCAN_STORE[scan_id]["results"]
 
-    # Fallback: try loading from Supabase DB
+    # Try file cache (for recovery after server restart)
+    file_data = _load_scan_from_file(scan_id)
+    if file_data and file_data.get("results"):
+        SCAN_STORE[scan_id] = file_data  # Restore to memory
+        return file_data["results"]
+
     if db_configured():
         try:
             db_scan = await db_get_scan(scan_id)
             if db_scan and db_scan.get("results"):
-                # Re-hydrate in-memory store so subsequent requests are fast
                 SCAN_STORE[scan_id] = db_scan
                 return db_scan["results"]
         except Exception as e:
@@ -1713,6 +1773,12 @@ async def get_results(scan_id: str):
         status_code=404,
         detail="Scan results not found. The scan may still be in progress or the ID is invalid."
     )
+
+
+@app.get("/api/results/{scan_id}")
+async def get_results(scan_id: str):
+    """Get scan results. Returns real data, or sample demo for the demo link."""
+    return await _resolve_scan_results(scan_id)
 
 
 # ============================================================================
@@ -1845,10 +1911,14 @@ async def get_attestation(scan_id: str):
     Re-hashes the current CBOM to detect any tampering.
     """
     if scan_id not in ATTESTATION_STORE:
-        raise HTTPException(
-            status_code=404,
-            detail="No attestation found for this scan. Use POST /api/cbom/{scan_id}/attest first."
-        )
+        # Attempt to lazily generate attestation from existing CBOM (no placeholders)
+        generated = await attest_cbom(scan_id)
+        # attest_cbom raises if CBOM missing; if it returns, store is populated
+        if not generated or scan_id not in ATTESTATION_STORE:
+            raise HTTPException(
+                status_code=404,
+                detail="No attestation found for this scan. Use POST /api/cbom/{scan_id}/attest first."
+            )
 
     stored = ATTESTATION_STORE[scan_id]
     attestation = stored["attestation"]
@@ -1871,6 +1941,7 @@ async def get_attestation(scan_id: str):
 
     return {
         "attestation": attestation,
+        "merkle_tree": stored["merkle"],  # Include full merkle tree for visualization
         "verification": {
             "status": verification_status,
             "original_hash": original_hash,
@@ -3300,15 +3371,27 @@ async def osint_for_scan(scan_id: str):
 @app.get("/api/reports/{scan_id}/pdf")
 async def download_pdf_report(scan_id: str):
     """Generate and download a professional PDF report for a completed scan."""
-    if scan_id not in SCAN_STORE:
-        raise HTTPException(status_code=404, detail="Scan not found")
+    results = None
+    cbom = None
 
-    scan_entry = SCAN_STORE[scan_id]
-    if scan_entry["status"] != "completed" or not scan_entry.get("results"):
-        raise HTTPException(status_code=400, detail="Scan not completed yet")
+    if scan_id == "sample-demo":
+        results = _SAMPLE_DEMO_RESULTS
+        cbom = None
+    elif scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("results"):
+        results = SCAN_STORE[scan_id]["results"]
+        cbom = SCAN_STORE[scan_id].get("cbom")
+    elif db_configured():
+        try:
+            db_scan = await db_get_scan(scan_id)
+            if db_scan and db_scan.get("results"):
+                SCAN_STORE[scan_id] = db_scan
+                results = db_scan["results"]
+                cbom = db_scan.get("cbom")
+        except Exception as e:
+            logger.warning(f"DB lookup for PDF report {scan_id} failed: {e}")
 
-    results = scan_entry["results"]
-    cbom = scan_entry.get("cbom")
+    if not results:
+        raise HTTPException(status_code=404, detail="Scan results not found. Run a scan first.")
 
     try:
         pdf_bytes = generate_pdf_report(results, cbom)
@@ -3502,13 +3585,24 @@ def _chat_fallback(message: str, scan_context: str) -> dict:
 @app.get("/api/scan/{scan_id}/pqc-certificate")
 async def get_pqc_certificate(scan_id: str):
     """Generate a formal PQC Readiness Certificate PDF."""
-    if scan_id not in SCAN_STORE:
-        raise HTTPException(status_code=404, detail="Scan not found")
-    scan_entry = SCAN_STORE[scan_id]
-    if scan_entry["status"] != "completed" or not scan_entry.get("results"):
-        raise HTTPException(status_code=400, detail="Scan not completed yet")
+    # Reuse results retrieval logic to support demo + DB-backed scans
+    results = None
+    if scan_id == "sample-demo":
+        results = _SAMPLE_DEMO_RESULTS
+    elif scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("results"):
+        results = SCAN_STORE[scan_id]["results"]
+    elif db_configured():
+        try:
+            db_scan = await db_get_scan(scan_id)
+            if db_scan and db_scan.get("results"):
+                SCAN_STORE[scan_id] = db_scan
+                results = db_scan["results"]
+        except Exception as e:
+            logger.warning(f"DB lookup for PQC certificate {scan_id} failed: {e}")
 
-    results = scan_entry["results"]
+    if not results:
+        raise HTTPException(status_code=404, detail="Scan results not found. Run a scan first.")
+
     from scanner.pdf_generator import generate_pqc_certificate
     try:
         pdf_bytes = generate_pqc_certificate(scan_id, results)
@@ -3608,13 +3702,7 @@ async def get_bulk_scan_status(bulk_scan_id: str):
 @app.get("/api/scan/{scan_id}/root-cause-analysis")
 async def get_root_cause_analysis(scan_id: str):
     """AI-generated root cause analysis of quantum vulnerabilities."""
-    if scan_id not in SCAN_STORE:
-        raise HTTPException(status_code=404, detail="Scan not found")
-    entry = SCAN_STORE[scan_id]
-    if entry["status"] != "completed" or not entry.get("results"):
-        raise HTTPException(status_code=400, detail="Scan not completed yet")
-
-    results = entry["results"]
+    results = await _resolve_scan_results(scan_id)
     bank_qms = results.get("bankQms", 0)
     eco_qms = results.get("ecosystemQms", 0)
     domain = results.get("domain", "unknown")
@@ -3959,13 +4047,7 @@ async def get_sbom_cbom_correlation(scan_id: str):
     Maps which software components introduce quantum-vulnerable cryptography
     by cross-referencing TLS scan data with known crypto library risk profiles.
     """
-    if scan_id not in SCAN_STORE:
-        raise HTTPException(status_code=404, detail="Scan not found")
-    entry = SCAN_STORE[scan_id]
-    if entry["status"] != "completed" or not entry.get("results"):
-        raise HTTPException(status_code=400, detail="Scan not completed yet")
-
-    results = entry["results"]
+    results = await _resolve_scan_results(scan_id)
     domain = results.get("domain", "unknown")
 
     # --- Infer software components and correlate with CBOM ---
@@ -4034,13 +4116,7 @@ async def get_sbom_cbom_correlation(scan_id: str):
 @app.get("/api/scan/{scan_id}/quantum-simulation")
 async def quantum_attack_simulation(scan_id: str):
     """Simulate quantum attack scenarios — HNDL timeline, CRQC feasibility, decryption windows."""
-    if scan_id not in SCAN_STORE:
-        raise HTTPException(status_code=404, detail="Scan not found")
-    entry = SCAN_STORE[scan_id]
-    if entry["status"] != "completed" or not entry.get("results"):
-        raise HTTPException(status_code=400, detail="Scan not completed yet")
-
-    results = entry["results"]
+    results = await _resolve_scan_results(scan_id)
     domain = results.get("domain", "unknown")
     bank_qms = results.get("bankQms", 0)
     tls_v = results.get("tlsVersions", {})

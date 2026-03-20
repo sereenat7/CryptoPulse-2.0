@@ -11,6 +11,13 @@ const GREEN = '#22c55e';
 const RED = '#ef4444';
 const AMBER = '#f59e0b';
 const MONO = "'JetBrains Mono', 'Fira Code', monospace";
+const BG_MAIN = '#ffffff';
+const CARD_BG = '#fceecc';
+const BORDER = '#000000';
+const TEXT = '#111111';
+const TEXT_MUTED = '#374151';
+const TEXT_DIM = '#4b5563';
+const DASH_YELLOW = '#FFD400';
 
 const VERIFY_STATUS = { VALID: 'VALID', TAMPERED: 'TAMPERED', UNVERIFIED: 'UNVERIFIED' };
 
@@ -18,32 +25,35 @@ const VERIFY_STATUS = { VALID: 'VALID', TAMPERED: 'TAMPERED', UNVERIFIED: 'UNVER
 
 const S = {
   container: {
-    background: 'linear-gradient(135deg, #0a0e1a 0%, #0d1224 50%, #0a0e1a 100%)',
-    border: `1px solid rgba(8,145,178,0.25)`,
+    background: BG_MAIN,
+    border: `3px solid ${BORDER}`,
     borderRadius: 12,
     padding: 28,
     fontFamily: MONO,
-    color: '#e2e8f0',
+    color: TEXT,
     position: 'relative',
     overflow: 'hidden',
+    boxShadow: '6px 6px 0px #000000'
   },
   glowBar: {
     position: 'absolute', top: 0, left: 0, right: 0, height: 2,
-    background: `linear-gradient(90deg, transparent, ${CYAN}, transparent)`,
+    background: `linear-gradient(90deg, transparent, ${DASH_YELLOW}, transparent)`,
   },
   heading: {
-    fontSize: 18, fontWeight: 700, color: '#f8fafc',
+    fontSize: 18, fontWeight: 700, color: TEXT,
     display: 'flex', alignItems: 'center', gap: 10, margin: 0,
   },
   subHeading: {
-    fontSize: 14, fontWeight: 600, color: CYAN,
+    fontSize: 14, fontWeight: 700, color: TEXT,
     textTransform: 'uppercase', letterSpacing: 1.5,
     marginBottom: 12, marginTop: 0,
   },
   card: {
-    background: 'rgba(8,145,178,0.06)',
-    border: '1px solid rgba(8,145,178,0.18)',
+    background: CARD_BG,
+    border: `3px solid ${BORDER}`,
     borderRadius: 10, padding: 20, marginTop: 16,
+    color: TEXT,
+    boxShadow: '4px 4px 0px #000000'
   },
   badge: (color) => ({
     display: 'inline-flex', alignItems: 'center', gap: 6,
@@ -51,14 +61,15 @@ const S = {
     fontSize: 11, fontWeight: 700, letterSpacing: 0.8,
     fontFamily: MONO,
     color,
-    background: `${color}18`,
-    border: `1px solid ${color}40`,
+    background: '#fff8d2',
+    border: `2px solid ${BORDER}`,
   }),
   mono: {
-    fontFamily: MONO, fontSize: 12, color: '#94a3b8',
-    background: 'rgba(8,145,178,0.08)', padding: '3px 8px',
+    fontFamily: MONO, fontSize: 12, color: TEXT_MUTED,
+    background: '#fff8d2', padding: '3px 8px',
     borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 6,
     maxWidth: '100%', overflow: 'hidden',
+    border: `1px solid ${BORDER}`,
   },
   btn: (accent = CYAN) => ({
     display: 'inline-flex', alignItems: 'center', gap: 8,
@@ -83,11 +94,11 @@ const S = {
     gap: 14, marginTop: 14,
   },
   fieldLabel: {
-    fontSize: 10, fontWeight: 600, color: '#64748b',
+    fontSize: 10, fontWeight: 600, color: TEXT_DIM,
     textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: 4,
   },
   fieldValue: {
-    fontSize: 13, color: '#cbd5e1', fontFamily: MONO, wordBreak: 'break-all',
+    fontSize: 13, color: TEXT, fontFamily: MONO, wordBreak: 'break-all',
   },
   divider: {
     border: 'none', borderTop: '1px solid rgba(8,145,178,0.12)', margin: '20px 0',
@@ -220,7 +231,7 @@ function MerkleTreeViz({ merkleTree }) {
         {hashLabel(root)}
       </text>
       <text x={midX} y={rootY - nodeR - 8} textAnchor="middle"
-        fill="#64748b" fontSize={9} fontFamily={MONO}>ROOT</text>
+        fill={TEXT_DIM} fontSize={9} fontFamily={MONO}>ROOT</text>
 
       {/* Branch nodes */}
       {Array.from({ length: branchCount }).map((_, i) => {
@@ -231,7 +242,7 @@ function MerkleTreeViz({ merkleTree }) {
             <circle cx={bx} cy={branchY} r={nodeR}
               fill="rgba(8,145,178,0.08)" stroke={`${CYAN}80`} strokeWidth={1.5} />
             <text x={bx} y={branchY + 1} textAnchor="middle" dominantBaseline="middle"
-              fill="#94a3b8" fontSize={8} fontFamily={MONO}>
+              fill={TEXT_MUTED} fontSize={8} fontFamily={MONO}>
               {hashLabel(h)}
             </text>
           </g>
@@ -247,18 +258,18 @@ function MerkleTreeViz({ merkleTree }) {
             <circle cx={lx} cy={leafY} r={nodeR - 4}
               fill="rgba(34,197,94,0.08)" stroke={`${GREEN}60`} strokeWidth={1} />
             <text x={lx} y={leafY + 1} textAnchor="middle" dominantBaseline="middle"
-              fill="#64748b" fontSize={7} fontFamily={MONO}>
+              fill={TEXT_DIM} fontSize={7} fontFamily={MONO}>
               {hashLabel(h)}
             </text>
             <text x={lx} y={leafY + nodeR + 6} textAnchor="middle"
-              fill="#475569" fontSize={7} fontFamily={MONO}>C{i}</text>
+              fill={TEXT_MUTED} fontSize={7} fontFamily={MONO}>C{i}</text>
           </g>
         );
       })}
 
       {/* Labels */}
-      <text x={16} y={branchY + 4} fill="#475569" fontSize={8} fontFamily={MONO}>BRANCHES</text>
-      <text x={16} y={leafY + 4} fill="#475569" fontSize={8} fontFamily={MONO}>LEAVES</text>
+  <text x={16} y={branchY + 4} fill={TEXT_MUTED} fontSize={8} fontFamily={MONO}>BRANCHES</text>
+  <text x={16} y={leafY + 4} fill={TEXT_MUTED} fontSize={8} fontFamily={MONO}>LEAVES</text>
     </svg>
   );
 }
@@ -332,7 +343,7 @@ function VerificationPanel({ scanId, attestation, onRefresh }) {
         </div>
 
         {result?.message && (
-          <div style={{ fontSize: 12, color: '#94a3b8', flex: 1 }}>
+          <div style={{ fontSize: 12, color: TEXT_MUTED, flex: 1 }}>
             {result.message}
           </div>
         )}
@@ -367,10 +378,10 @@ function VerificationPanel({ scanId, attestation, onRefresh }) {
                 border: `1px solid ${done ? `${GREEN}40` : active ? `${CYAN}40` : 'rgba(100,116,139,0.15)'}`,
                 transition: 'all 0.3s',
               }}>
-                <Icon size={13} color={done ? GREEN : active ? CYAN : '#475569'} />
+                <Icon size={13} color={done ? GREEN : active ? CYAN : TEXT_MUTED} />
                 <span style={{
                   fontSize: 11, fontFamily: MONO,
-                  color: done ? GREEN : active ? CYAN : '#64748b',
+                  color: done ? GREEN : active ? CYAN : TEXT_DIM,
                 }}>
                   {s.label}
                 </span>
@@ -399,8 +410,31 @@ export default function CBOMAttestation({ scanId, scanData }) {
       const res = await fetch(`${API_BASE}/api/cbom/${scanId}/attestation`);
       if (res.ok) {
         const data = await res.json();
-        setAttestation(data);
-        setMerkleTree(data.merkle_tree || data.merkleTree || null);
+        // Backend returns { attestation: {...}, merkle_tree: {...}, verification: {...} }
+        // Extract the attestation object and merge verification status
+        const att = data.attestation || data;
+        const verification = data.verification || {};
+
+        // Map backend field names to frontend expected names
+        const normalizedAttestation = {
+          ...att,
+          attestation_id: att.attestation_id,
+          cbom_hash: att.cbom_hash_sha256 || att.cbom_hash,
+          merkle_root: att.merkle_root,
+          timestamp: att.timestamp,
+          domain: att.domain,
+          qms_score: att.qms_score_at_attestation ?? att.qms_score,
+          signer: att.signer || att.signed_by,
+          verification_status: verification.status?.toUpperCase() || att.verification_status,
+        };
+
+        setAttestation(normalizedAttestation);
+
+        // Get merkle tree from stored data
+        const merkle = data.merkle_tree || att.merkle_tree || att.merkleTree || data.merkle_tree_summary;
+        if (merkle) {
+          setMerkleTree(merkle);
+        }
       } else if (res.status === 404) {
         setAttestation(null);
       } else {
@@ -426,8 +460,28 @@ export default function CBOMAttestation({ scanId, scanData }) {
       });
       if (!res.ok) throw new Error(`Attestation failed (${res.status})`);
       const data = await res.json();
-      setAttestation(data);
-      setMerkleTree(data.merkle_tree || data.merkleTree || null);
+
+      // Backend returns { success, attestation, merkle_tree_summary }
+      const att = data.attestation || data;
+      const normalizedAttestation = {
+        ...att,
+        attestation_id: att.attestation_id,
+        cbom_hash: att.cbom_hash_sha256 || att.cbom_hash,
+        merkle_root: att.merkle_root,
+        timestamp: att.timestamp,
+        domain: att.domain,
+        qms_score: att.qms_score_at_attestation ?? att.qms_score,
+        signer: att.signer || att.signed_by,
+        verification_status: 'VALID',
+      };
+
+      setAttestation(normalizedAttestation);
+
+      // Get merkle tree from response
+      const merkle = data.merkle_tree_summary || att.merkle_tree || att.merkleTree;
+      if (merkle) {
+        setMerkleTree(merkle);
+      }
     } catch (e) {
       setError(e.message);
     } finally {
@@ -455,7 +509,7 @@ export default function CBOMAttestation({ scanId, scanData }) {
     return (
       <div style={S.container}>
         <div style={S.glowBar} />
-        <div style={{ textAlign: 'center', padding: 40, color: '#64748b', fontSize: 13 }}>
+        <div style={{ textAlign: 'center', padding: 40, color: TEXT_DIM, fontSize: 13 }}>
           <RefreshCw size={20} color={CYAN} style={{ animation: 'cbom-spin 1s linear infinite' }} />
           <div style={{ marginTop: 10 }}>Loading attestation data...</div>
         </div>
@@ -498,11 +552,11 @@ export default function CBOMAttestation({ scanId, scanData }) {
       {/* ── Not Attested State ── */}
       {!attestation && (
         <div style={{ ...S.card, textAlign: 'center', padding: 36 }}>
-          <Shield size={40} color="#475569" style={{ marginBottom: 16 }} />
-          <div style={{ fontSize: 15, color: '#94a3b8', marginBottom: 8 }}>
+          <Shield size={40} color={TEXT_MUTED} style={{ marginBottom: 16 }} />
+          <div style={{ fontSize: 15, color: TEXT_MUTED, marginBottom: 8 }}>
             This CBOM has not been attested yet
           </div>
-          <div style={{ fontSize: 12, color: '#64748b', marginBottom: 20, maxWidth: 480, margin: '0 auto 20px' }}>
+          <div style={{ fontSize: 12, color: TEXT_DIM, marginBottom: 20, maxWidth: 480, margin: '0 auto 20px' }}>
             Attestation creates a cryptographic proof of your CBOM by hashing all components
             into a Merkle tree and recording the root hash on a blockchain-anchored ledger.
             This enables tamper-evident verification of your cryptographic inventory.
@@ -592,7 +646,7 @@ export default function CBOMAttestation({ scanId, scanData }) {
               <div>
                 <div style={S.fieldLabel}>Timestamp</div>
                 <div style={{ ...S.fieldValue, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Clock size={12} color="#64748b" />
+                  <Clock size={12} color={TEXT_DIM} />
                   {formatTs(attestation.timestamp || attestation.created_at)}
                 </div>
               </div>
@@ -617,7 +671,7 @@ export default function CBOMAttestation({ scanId, scanData }) {
                     {attestation.qms_score ?? '—'}
                   </span>
                   {attestation.qms_score != null && (
-                    <span style={{ fontSize: 11, color: '#64748b' }}>/ 100</span>
+                    <span style={{ fontSize: 11, color: TEXT_DIM }}>/ 100</span>
                   )}
                 </div>
               </div>
@@ -639,7 +693,7 @@ export default function CBOMAttestation({ scanId, scanData }) {
                 <GitBranch size={14} color={CYAN} /> Merkle Tree
               </span>
             </h4>
-            <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
+            <div style={{ fontSize: 11, color: TEXT_DIM, marginBottom: 8 }}>
               Each leaf represents a hashed CBOM component. Branch nodes combine child hashes.
               The root hash is the attestation anchor.
             </div>
@@ -647,7 +701,7 @@ export default function CBOMAttestation({ scanId, scanData }) {
               <MerkleTreeViz merkleTree={merkleTree} />
             ) : (
               <div style={{
-                textAlign: 'center', padding: 28, color: '#475569', fontSize: 12,
+                textAlign: 'center', padding: 28, color: TEXT_MUTED, fontSize: 12,
               }}>
                 Merkle tree structure not available in attestation response.
               </div>

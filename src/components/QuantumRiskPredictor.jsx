@@ -3,12 +3,12 @@ import { Brain, TrendingUp, AlertTriangle, Shield, Zap, Clock, Target, ChevronDo
 
 // ── Theme constants ──────────────────────────────────────────────────────────
 const T = {
-  bgMain: '#0a0a0a',
-  bgSurface: 'rgba(18,18,18,0.95)',
+  bgMain: '#FFFFFF',
+  bgSurface: '#FCEECC',
   cyan: '#0891b2',
   cyanGlow: 'rgba(8,145,178,0.25)',
-  textPrimary: '#e5e5e5',
-  textMuted: '#525252',
+  textPrimary: '#111111',
+  textMuted: '#666666',
   ready: '#22c55e',
   warning: '#f59e0b',
   critical: '#dc2626',
@@ -185,7 +185,7 @@ const SectionLabel = ({ icon: Icon, text }) => (
 
 const Card = ({ children, style }) => (
   <div style={{
-    background: T.bgSurface, border: '1px solid rgba(255,255,255,0.06)',
+    background: T.bgSurface, border: '1px solid rgba(0,0,0,0.15)',
     borderRadius: '12px', padding: '1.25rem', ...style,
   }}>
     {children}
@@ -261,7 +261,7 @@ function RiskTimeline({ model, crqcShift }) {
         {/* Grid lines */}
         {Array.from({ length: range + 1 }, (_, i) => startYear + i).filter(y => y % 5 === 0).map(y => (
           <line key={y} x1={x(y)} x2={x(y)} y1={pad.top} y2={h - pad.bottom}
-            stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
+            stroke="rgba(0,0,0,0.10)" strokeWidth={1} />
         ))}
 
         {/* CRQC danger zone */}
@@ -394,7 +394,7 @@ function ProbabilityCurve({ model, crqcShift }) {
         {[0, 0.25, 0.5, 0.75, 1.0].map(v => (
           <g key={v}>
             <line x1={pad.left} x2={width - pad.right} y1={y(v)} y2={y(v)}
-              stroke="rgba(255,255,255,0.05)" strokeWidth={1} />
+              stroke="rgba(0,0,0,0.08)" strokeWidth={1} />
             <text x={pad.left - 6} y={y(v) + 3}
               fill={T.textMuted} fontSize={8} fontFamily={T.mono} textAnchor="end">
               {Math.round(v * 100)}%
@@ -458,7 +458,7 @@ function RiskGauge({ score, confidence }) {
       <svg width={140} height={80} viewBox="0 0 140 80">
         {/* Background arc */}
         <path d={`M ${70 - r} 72 A ${r} ${r} 0 0 1 ${70 + r} 72`}
-          fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={stroke} strokeLinecap="round" />
+          fill="none" stroke="rgba(0,0,0,0.10)" strokeWidth={stroke} strokeLinecap="round" />
         {/* Score arc */}
         <path d={`M ${70 - r} 72 A ${r} ${r} 0 0 1 ${70 + r} 72`}
           fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
@@ -489,22 +489,23 @@ function WhatIfPanel({ baseFeatures, onOverrideChange }) {
     crqcEarly: false,
   });
 
+  // Compute overrides from scenarios and notify parent via useEffect
+  // This avoids calling setState during another component's render
+  useEffect(() => {
+    const overrides = {};
+    if (scenarios.tls13Full) overrides.tls13Pct = 100;
+    if (scenarios.hybridPQC) {
+      overrides.rsa2048Pct = 0;
+      overrides.ed25519Pct = (baseFeatures.ed25519Pct || 0) + 30;
+      overrides.hndlBinary = 0;
+    }
+    if (scenarios.crqcEarly) overrides.crqcShift = -2;
+    onOverrideChange(overrides);
+  }, [scenarios, baseFeatures.ed25519Pct, onOverrideChange]);
+
   const toggleScenario = useCallback((key) => {
-    setScenarios(prev => {
-      const next = { ...prev, [key]: !prev[key] };
-      // Build overrides
-      const overrides = {};
-      if (next.tls13Full) overrides.tls13Pct = 100;
-      if (next.hybridPQC) {
-        overrides.rsa2048Pct = 0;
-        overrides.ed25519Pct = (baseFeatures.ed25519Pct || 0) + 30;
-        overrides.hndlBinary = 0;
-      }
-      if (next.crqcEarly) overrides.crqcShift = -2;
-      onOverrideChange(overrides);
-      return next;
-    });
-  }, [baseFeatures, onOverrideChange]);
+    setScenarios(prev => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   const scenarioDefs = [
     {
@@ -535,14 +536,14 @@ function WhatIfPanel({ baseFeatures, onOverrideChange }) {
         return (
           <button key={s.key} onClick={() => toggleScenario(s.key)} style={{
             display: 'flex', alignItems: 'center', gap: '0.75rem',
-            background: active ? 'rgba(8,145,178,0.1)' : 'rgba(255,255,255,0.02)',
-            border: `1px solid ${active ? 'rgba(8,145,178,0.35)' : 'rgba(255,255,255,0.06)'}`,
+            background: active ? 'rgba(8,145,178,0.1)' : 'rgba(0,0,0,0.03)',
+            border: `1px solid ${active ? 'rgba(8,145,178,0.35)' : 'rgba(0,0,0,0.10)'}`,
             borderRadius: '8px', padding: '0.75rem 1rem', cursor: 'pointer',
             transition: 'all 0.2s', width: '100%', textAlign: 'left',
           }}>
             <div style={{
               width: 32, height: 32, borderRadius: '8px',
-              background: active ? 'rgba(8,145,178,0.2)' : 'rgba(255,255,255,0.04)',
+              background: active ? 'rgba(8,145,178,0.2)' : 'rgba(0,0,0,0.06)',
               display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
             }}>
               <Icon size={16} style={{ color: active ? T.cyan : T.textMuted }} />
@@ -560,11 +561,11 @@ function WhatIfPanel({ baseFeatures, onOverrideChange }) {
             </div>
             <div style={{
               width: 36, height: 20, borderRadius: '10px',
-              background: active ? T.cyan : 'rgba(255,255,255,0.1)',
+              background: active ? T.cyan : 'rgba(0,0,0,0.15)',
               position: 'relative', transition: 'background 0.2s', flexShrink: 0,
             }}>
               <div style={{
-                width: 16, height: 16, borderRadius: '50%', background: '#fff',
+                width: 16, height: 16, borderRadius: '50%', background: active ? '#fff' : '#888',
                 position: 'absolute', top: 2,
                 left: active ? 18 : 2, transition: 'left 0.2s',
               }} />
@@ -588,7 +589,7 @@ function FactorBreakdown({ factors, baseFactors }) {
         return (
           <div key={f.name} style={{
             display: 'flex', alignItems: 'center', gap: '0.75rem',
-            padding: '0.5rem 0', borderBottom: '1px solid rgba(255,255,255,0.04)',
+            padding: '0.5rem 0', borderBottom: '1px solid rgba(0,0,0,0.06)',
           }}>
             <div style={{
               width: 6, height: 6, borderRadius: '50%', background: impactColor, flexShrink: 0,
@@ -705,7 +706,7 @@ export default function QuantumRiskPredictor({ scanData }) {
             ].map(m => (
               <div key={m.label} style={{
                 display: 'flex', alignItems: 'center', gap: '0.6rem',
-                padding: '0.4rem 0', borderBottom: '1px solid rgba(255,255,255,0.04)',
+                padding: '0.4rem 0', borderBottom: '1px solid rgba(0,0,0,0.06)',
               }}>
                 <m.icon size={14} style={{ color: m.color, flexShrink: 0 }} />
                 <span style={{ fontSize: '0.72rem', color: T.textMuted, flex: 1 }}>{m.label}</span>
@@ -795,10 +796,10 @@ export default function QuantumRiskPredictor({ scanData }) {
                 </div>
                 <div>
                   <div style={{ fontSize: '0.78rem', fontWeight: 600, color: T.textPrimary }}>
-                    Risk Score: {baseModel.riskScore} \u2192 {model.riskScore}
+                    Risk Score: {baseModel.riskScore} → {model.riskScore}
                   </div>
                   <div style={{ fontSize: '0.7rem', color: T.textMuted, marginTop: '0.15rem' }}>
-                    Safety margin: {baseModel.safetyMargin}yr \u2192 {model.safetyMargin}yr
+                    Safety margin: {baseModel.safetyMargin}yr → {model.safetyMargin}yr
                     {model.safetyMargin > baseModel.safetyMargin
                       ? ` (+${(model.safetyMargin - baseModel.safetyMargin).toFixed(1)}yr)`
                       : model.safetyMargin < baseModel.safetyMargin

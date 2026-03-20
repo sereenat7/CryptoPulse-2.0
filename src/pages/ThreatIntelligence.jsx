@@ -55,19 +55,19 @@ function injectKeyframes() {
 
 /* ── Theme constants ────────────────────────────────────────────── */
 const T = {
-  bgMain: '#0a0a0a',
-  bgSurface: 'rgba(18,18,18,0.95)',
-  bgCard: 'rgba(24,24,24,0.9)',
+  bgMain: '#fceecc',
+  bgSurface: '#fceecc',
+  bgCard: '#FFFFFF',
   accentCyan: '#0891b2',
   accentAmber: '#d97706',
   accentRed: '#dc2626',
   accentGreen: '#22c55e',
-  textPrimary: '#e5e5e5',
-  textMuted: '#525252',
-  textSecondary: '#a3a3a3',
+  textPrimary: '#111111',
+  textMuted: '#666666',
+  textSecondary: '#333333',
   fontMono: "'JetBrains Mono', 'Fira Code', monospace",
-  border: 'rgba(38,38,38,0.8)',
-  borderCyan: 'rgba(8,145,178,0.2)',
+  border: '#000000',
+  borderCyan: 'rgba(8,145,178,0.4)',
 };
 
 /* ── CRQC Scenario Data ─────────────────────────────────────────── */
@@ -155,7 +155,7 @@ function Section({ title, icon: Icon, children, delay = 0 }) {
       <div style={{
         display: 'flex', alignItems: 'center', gap: '0.75rem',
         marginBottom: '1.25rem', paddingBottom: '0.75rem',
-        borderBottom: `1px solid ${T.border}`,
+        borderBottom: `2px solid #000000`,
       }}>
         {Icon && <Icon size={20} color={T.accentCyan} />}
         <h2 style={{
@@ -249,14 +249,14 @@ export default function ThreatIntelligence() {
       <div style={{
         position: 'relative', overflow: 'hidden',
         padding: '3rem 24px 2rem',
-        background: 'linear-gradient(180deg, rgba(8,145,178,0.08) 0%, transparent 100%)',
-        borderBottom: `1px solid ${T.borderCyan}`,
+        background: '#fceecc',
+        borderBottom: `3px solid #000000`,
         marginBottom: '2.5rem',
       }}>
         {/* Scan line effect */}
         <div style={{
-          position: 'absolute', top: 0, left: 0, right: 0, height: '1px',
-          background: 'linear-gradient(90deg, transparent, #0891b2, transparent)',
+          position: 'absolute', top: 0, left: 0, right: 0, height: '2px',
+          background: 'linear-gradient(90deg, transparent, #000000, transparent)',
           animation: 'ti-scanLine 3s ease-in-out infinite',
         }} />
 
@@ -271,16 +271,15 @@ export default function ThreatIntelligence() {
             <span>QUANTUM THREAT INTELLIGENCE</span>
             <span style={{
               marginLeft: '0.75rem', padding: '2px 8px',
-              background: 'rgba(8,145,178,0.15)', borderRadius: '4px',
-              border: '1px solid rgba(8,145,178,0.3)',
-              fontSize: '0.65rem', animation: 'ti-pulse 2s ease-in-out infinite',
+              background: '#48ba34', borderRadius: '4px',
+              border: '2px solid #000000',
+              fontSize: '0.65rem', fontWeight: 700, color: '#111111',
+              animation: 'ti-pulse 2s ease-in-out infinite',
             }}>LIVE</span>
           </div>
           <h1 style={{
             fontSize: '2rem', fontWeight: 800, margin: '0 0 0.5rem',
             color: T.textPrimary, fontFamily: T.fontMono,
-            background: 'linear-gradient(135deg, #e5e5e5 0%, #0891b2 100%)',
-            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
           }}>
             Quantum Threat Dashboard
           </h1>
@@ -311,19 +310,20 @@ export default function ThreatIntelligence() {
         <Section title="CRQC ARRIVAL COUNTDOWN" icon={Clock} delay={0.1}>
           <div style={{
             background: T.bgSurface,
-            border: `1px solid ${T.border}`,
+            border: `3px solid #000000`,
             borderRadius: '16px',
             padding: '2.5rem',
             textAlign: 'center',
             position: 'relative',
             overflow: 'hidden',
+            boxShadow: '8px 8px 0px #000000',
           }}>
             {/* Background grid pattern */}
             <div style={{
-              position: 'absolute', inset: 0, opacity: 0.03,
+              position: 'absolute', inset: 0, opacity: 0.08,
               backgroundImage: `
-                linear-gradient(rgba(8,145,178,1) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(8,145,178,1) 1px, transparent 1px)
+                linear-gradient(rgba(0,0,0,1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,0,0,1) 1px, transparent 1px)
               `,
               backgroundSize: '40px 40px',
             }} />
@@ -365,8 +365,9 @@ export default function ThreatIntelligence() {
                   return (
                     <div key={s.label} style={{
                       background: T.bgCard, borderRadius: '12px',
-                      padding: '1.25rem', border: `1px solid ${T.border}`,
+                      padding: '1.25rem', border: `3px solid #000000`,
                       textAlign: 'left',
+                      boxShadow: '4px 4px 0px #000000',
                     }}>
                       <div style={{
                         display: 'flex', alignItems: 'center', gap: '0.5rem',
@@ -400,8 +401,9 @@ export default function ThreatIntelligence() {
                       {/* Progress bar */}
                       <div style={{
                         height: 4, borderRadius: 2,
-                        background: 'rgba(255,255,255,0.05)',
+                        background: '#E0E0E0',
                         overflow: 'hidden',
+                        border: '1px solid #000000',
                       }}>
                         <div style={{
                           height: '100%', borderRadius: 2,
@@ -418,12 +420,14 @@ export default function ThreatIntelligence() {
               {/* Warning banner */}
               <div style={{
                 marginTop: '1.5rem', padding: '0.75rem 1.25rem',
-                background: 'rgba(220,38,38,0.08)',
-                border: '1px solid rgba(220,38,38,0.2)',
+                background: '#FF4D4D',
+                border: '3px solid #000000',
                 borderRadius: '8px', display: 'inline-flex',
                 alignItems: 'center', gap: '0.5rem',
-                fontSize: '0.75rem', color: '#fca5a5',
+                fontSize: '0.75rem', color: '#111111',
                 fontFamily: T.fontMono,
+                fontWeight: 700,
+                boxShadow: '4px 4px 0px #000000',
               }}>
                 <AlertTriangle size={14} color={T.accentRed} />
                 "Harvest Now, Decrypt Later" attacks are happening TODAY. Migration cannot wait for CRQC arrival.
@@ -465,7 +469,7 @@ export default function ThreatIntelligence() {
                     height: isNow ? 20 : 16,
                     borderRadius: '50%',
                     background: dotColor,
-                    border: `2px solid ${T.bgMain}`,
+                    border: `2px solid #fceecc`,
                     boxShadow: `0 0 12px ${dotColor}`,
                     animation: isNow ? 'ti-dotPulse 2s ease-in-out infinite' : 'none',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -475,11 +479,12 @@ export default function ThreatIntelligence() {
                   {/* Event card */}
                   <div style={{
                     background: T.bgSurface,
-                    border: `1px solid ${evt.past ? T.borderCyan : 'rgba(217,119,6,0.2)'}`,
+                    border: `3px solid #000000`,
                     borderRadius: '10px',
                     padding: '1rem 1.25rem',
                     transition: 'border-color 0.3s, transform 0.2s',
                     cursor: 'default',
+                    boxShadow: '4px 4px 0px #000000',
                   }}
                   onMouseEnter={e => {
                     e.currentTarget.style.borderColor = evt.past ? T.accentCyan : T.accentAmber;
@@ -944,7 +949,7 @@ export default function ThreatIntelligence() {
         {/* ── Footer ─────────────────────────────────────────────── */}
         <div style={{
           textAlign: 'center', padding: '2rem 0',
-          borderTop: `1px solid ${T.border}`,
+          borderTop: `2px solid #000000`,
           fontSize: '0.7rem', color: T.textMuted,
           fontFamily: T.fontMono,
         }}>

@@ -48,7 +48,7 @@ function getTier(qms) { return getTierFromQms(qms); }
 /* ── Shared card style — neobrutalism ── */
 const cardStyle = {
     padding: '1.5rem',
-    background: '#F5F1E8',
+    background: '#ffffff',
     border: '4px solid #000000',
     borderRadius: '12px',
     boxShadow: '8px 8px 0px #000000',
@@ -60,7 +60,7 @@ const cardStyle = {
 const cardHeader = {
     color: '#111111',
     fontSize: '0.75rem',
-    fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+    fontFamily: "'Roboto Slab', serif",
     fontWeight: 900,
     marginBottom: '1rem',
     letterSpacing: '0.06em',
@@ -84,7 +84,7 @@ function PhaseDivider({ icon, label, sublabel, id }) {
             </div>
             <div style={{ flex: 1 }}>
                 <div style={{
-                    fontSize: '0.75rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900,
+                    fontSize: '0.75rem', fontFamily: "'Roboto Slab', serif", fontWeight: 900,
                     color: '#111111', letterSpacing: '0.08em', textTransform: 'uppercase',
                 }}>{label}</div>
                 {sublabel && <div style={{ fontSize: '0.72rem', color: '#555555', marginTop: '1px' }}>{sublabel}</div>}
@@ -199,11 +199,31 @@ export default function Results() {
         // Load tier config from backend and fetch results
         fetchTierConfig();
         const fetchResults = async () => {
+            // Helper to get cached results from localStorage
+            const getCachedResults = () => {
+                try {
+                    const cached = localStorage.getItem(`cryptopulse_result_${scanId}`);
+                    if (cached) {
+                        return JSON.parse(cached);
+                    }
+                } catch { /* ignore */ }
+                return null;
+            };
+
+            // Helper to cache results in localStorage
+            const cacheResults = (result) => {
+                try {
+                    localStorage.setItem(`cryptopulse_result_${scanId}`, JSON.stringify(result));
+                } catch { /* ignore storage errors */ }
+            };
+
             try {
                 const response = await fetch(`${API_BASE}/api/results/${scanId}`);
                 if (response.ok) {
                     const result = await response.json();
                     setData(result);
+                    // Cache full results for future access
+                    cacheResults(result);
                     // Save to scan history for Dashboard
                     try {
                         const stored = JSON.parse(localStorage.getItem('cryptopulse_scans') || '[]');
@@ -221,12 +241,24 @@ export default function Results() {
                         }
                     } catch { /* ignore storage errors */ }
                 } else if (response.status === 404) {
-                    setError('Scan results not found. The scan may still be in progress.');
+                    // Try to get from localStorage cache
+                    const cachedResult = getCachedResults();
+                    if (cachedResult) {
+                        setData(cachedResult);
+                    } else {
+                        setError('Scan results not found. The scan may still be in progress or has expired.');
+                    }
                 } else {
                     setError(`Failed to load results (status ${response.status})`);
                 }
             } catch {
-                setError('Could not connect to the backend server. Make sure it is running on port 8000.');
+                // Network error - try localStorage cache as fallback
+                const cachedResult = getCachedResults();
+                if (cachedResult) {
+                    setData(cachedResult);
+                } else {
+                    setError('Could not connect to the backend server. Make sure it is running on port 8000.');
+                }
             } finally {
                 setLoading(false);
             }
@@ -237,7 +269,7 @@ export default function Results() {
 
     if (loading || !data) {
         return (
-            <div className="container" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '4px solid #000000', borderRadius: '12px', background: '#F5F1E8', boxShadow: '8px 8px 0px #000000' }}>
+            <div className="container" style={{ padding: '6rem 24px', textAlign: 'center', minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '4px solid #000000', borderRadius: '12px', background: '#fceecc', boxShadow: '8px 8px 0px #000000' }}>
                 <div style={{ color: 'var(--text-secondary)' }}>
                     {error ? (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
@@ -251,7 +283,7 @@ export default function Results() {
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
                             <Search size={48} style={{ color: '#00C2FF' }} />
-                            <h2 style={{ fontSize: '1.25rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111', margin: 0, textTransform: 'uppercase' }}>Compiling Enterprise Scan Results...</h2>
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 900, fontFamily: "'Roboto Slab', serif", color: '#111111', margin: 0, textTransform: 'uppercase' }}>Compiling Enterprise Scan Results...</h2>
                             <p style={{ fontSize: '0.9rem', color: '#555555' }}>Retrieving deep cryptography intelligence.</p>
                         </div>
                     )}
@@ -274,7 +306,7 @@ export default function Results() {
                 position: 'sticky',
                 top: 0,
                 zIndex: 20,
-                background: '#F5F1E8',
+                background: '#fceecc',
                 paddingBottom: '0.5rem',
                 marginLeft: '-24px',
                 marginRight: '-24px',
@@ -294,7 +326,7 @@ export default function Results() {
                 padding: '1.5rem',
                 border: '4px solid #000000',
                 borderRadius: '12px',
-                background: '#F5F1E8',
+                background: '#fceecc',
                 boxShadow: '6px 6px 0px #000000',
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
@@ -302,7 +334,7 @@ export default function Results() {
                         <Globe size={24} style={{ color: '#111111' }} />
                     </div>
                     <div>
-                        <h1 style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', textTransform: 'uppercase' }}>
+                        <h1 style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Roboto Slab', serif", color: '#111111', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', textTransform: 'uppercase' }}>
                             {data.domain}
                         </h1>
                         <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontFamily: 'var(--font-mono)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -310,7 +342,7 @@ export default function Results() {
                             <span style={{ opacity: 0.5 }}>|</span>
                             <span>ID: {data.scanId || scanId}</span>
                             <span style={{ opacity: 0.5 }}>|</span>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#111111', background: '#00FF85', padding: '2px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, border: '2px solid #000000' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#111111', background: '#48ba34', padding: '2px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, border: '2px solid #000000' }}>
                                 <CheckCircle2 size={12} /> {data.source === 'real_scan' ? 'Live Scan' : String(data.source || 'real_scan').replace('_', ' ')}
                             </span>
                         </div>
@@ -329,15 +361,20 @@ export default function Results() {
                                     a.download = `PQC-Certificate-${data.domain || scanId}.pdf`;
                                     a.click();
                                     URL.revokeObjectURL(url);
+                                } else {
+                                    alert('PQC Certificate is not available yet. Please try again later or contact support.');
                                 }
-                            } catch { /* backend unavailable */ }
+                            } catch (err) {
+                                console.error('Failed to download PQC certificate:', err);
+                                alert('Failed to download PQC certificate. Please check your connection and try again.');
+                            }
                         }}
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '0.5rem',
                             padding: '0.625rem 1.25rem',
-                            background: '#00FF85',
+                            background: '#48ba34',
                             color: '#111111',
                             borderRadius: '8px',
                             fontWeight: 700,
@@ -389,7 +426,7 @@ export default function Results() {
                             cursor: 'pointer',
                             color: isActive ? '#111111' : '#777777',
                             fontSize: '0.75rem', fontWeight: 900,
-                            fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase',
+                            fontFamily: "'Roboto Slab', serif", textTransform: 'uppercase',
                             letterSpacing: '0.06em',
                             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem',
                             borderRadius: isActive ? '8px 8px 0 0' : '0',
@@ -405,7 +442,7 @@ export default function Results() {
             {/* ═══════ SUB-TAB BAR ═══════ */}
             <div style={{
                 display: 'flex', gap: '0.5rem', margin: '1.5rem 0',
-                padding: '0.5rem', background: '#F5F1E8',
+                padding: '0.5rem', background: '#fceecc',
                 borderRadius: '10px', border: '3px solid #000000',
             }}>
                 {TAB_CONFIG[activeTab].subTabs.map(sub => {
@@ -420,7 +457,7 @@ export default function Results() {
                                 border: isActive ? '3px solid #000000' : '3px solid transparent',
                                 color: isActive ? '#111111' : '#777777',
                                 cursor: 'pointer', fontSize: '0.72rem', fontWeight: 900,
-                                fontFamily: "'Anton', 'Bebas Neue', sans-serif", textTransform: 'uppercase',
+                                fontFamily: "'Roboto Slab', serif", textTransform: 'uppercase',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem',
                             }}>
                             <SubIcon size={12} /> {sub.label}
@@ -433,8 +470,8 @@ export default function Results() {
             {(() => {
                 const critCount = (data.deprecatedFeatures?.length || 0) + (data.vendors?.filter(v => v.tier === 'critical')?.length || 0);
                 const hndlOpen = data.hndlStatus === 'OPEN';
-                const verdictColor = data.bankQms >= 80 ? '#00FF85' : data.bankQms >= 60 ? '#FFD400' : '#FF4D4D';
-                const verdictBg = '#F5F1E8';
+                const verdictColor = data.bankQms >= 80 ? '#48ba34' : data.bankQms >= 60 ? '#FFD400' : '#FF4D4D';
+                const verdictBg = '#fceecc';
                 const verdictBorder = '#000000';
                 const verdictText = data.bankQms >= 80
                     ? `${data.domain} demonstrates quantum-ready cryptographic posture.`
@@ -450,7 +487,7 @@ export default function Results() {
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flex: '1 1 300px' }}>
                             <div style={{
-                                fontSize: '2.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                                fontSize: '2.5rem', fontWeight: 900, fontFamily: "'Roboto Slab', serif",
                                 color: verdictColor, lineHeight: 1, minWidth: '60px', textAlign: 'center',
                             }}>{data.bankQms}</div>
                             <div>
@@ -519,7 +556,7 @@ export default function Results() {
                             style={{
                                 fontSize: '3.5rem',
                                 fontWeight: 900,
-                                fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                                fontFamily: "'Roboto Slab', serif",
                                 color: bankTierConfig.color,
                                 lineHeight: 1
                             }}
@@ -592,9 +629,9 @@ export default function Results() {
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: '0.5rem',
-                            color: data.confidence.level === 'HIGH' ? '#00FF85' : data.confidence.level === 'MEDIUM' ? '#FFD400' : '#FF4D4D',
+                            color: data.confidence.level === 'HIGH' ? '#48ba34' : data.confidence.level === 'MEDIUM' ? '#FFD400' : '#FF4D4D',
                         }}>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', background: '#F5F1E8', padding: '2px 6px', borderRadius: '4px', border: '1px solid #000000' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', background: '#fceecc', padding: '2px 6px', borderRadius: '4px', border: '1px solid #000000' }}>
                                 {data.confidence.level === 'HIGH' ? <CheckCircle2 size={12}/> : <AlertTriangle size={12}/>} 
                                 {data.confidence.level} CONFIDENCE
                             </span>
@@ -625,7 +662,7 @@ export default function Results() {
                         right: '1rem',
                         color: '#111111',
                         fontSize: '0.65rem',
-                        fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                        fontFamily: "'Roboto Slab', serif",
                         fontWeight: 900,
                         display: 'flex',
                         alignItems: 'center',
@@ -643,7 +680,7 @@ export default function Results() {
                         <div style={{
                             fontSize: '3.5rem',
                             fontWeight: 900,
-                            fontFamily: "'Anton', 'Bebas Neue', sans-serif",
+                            fontFamily: "'Roboto Slab', serif",
                             color: ecosystemTierConfig.color,
                             lineHeight: 1
                         }}>
@@ -776,7 +813,7 @@ const displayYear = (typeof horizon === 'object'
                     <div style={{
                         marginTop: '1rem',
                         padding: '0.75rem',
-                        background: data.hndlStatus === 'OPEN' ? '#FF4D4D' : '#00FF85',
+                        background: data.hndlStatus === 'OPEN' ? '#FF4D4D' : '#48ba34',
                         borderRadius: '8px',
                         textAlign: 'center',
                         display: 'flex',
@@ -799,7 +836,7 @@ const displayYear = (typeof horizon === 'object'
                 {/* Quadrant 4: Critical Finding */}
                 <div style={{
                     ...cardStyle,
-                    background: '#F5F1E8',
+                    background: '#ffffff',
                     border: '4px solid #000000',
                 }}>
                     <div style={{...cardHeader, display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#ef4444'}}>
@@ -834,7 +871,7 @@ const displayYear = (typeof horizon === 'object'
                         gap: '0.5rem',
                         fontSize: '0.85rem',
                         color: 'var(--text-secondary)',
-                        background: '#F5F1E8',
+                        background: '#ffffff',
                         padding: '1rem',
                         borderRadius: '8px',
                         border: '1px solid #000000'
@@ -900,7 +937,7 @@ const displayYear = (typeof horizon === 'object'
                                 })}>
                                     <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
                                     <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
-                                    <Tooltip contentStyle={{ background: '#F5F1E8', border: '3px solid #000000', borderRadius: '8px', boxShadow: '4px 4px 0px #000000' }} />
+                                    <Tooltip contentStyle={{ background: '#fceecc', border: '3px solid #000000', borderRadius: '8px', boxShadow: '4px 4px 0px #000000' }} />
                                     <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
                                         {Object.entries(data.layersSummary).map(([, val], index) => {
                                             const score = typeof val === 'object' ? val.average_score ?? val.score ?? val.avg ?? 0 : val;
@@ -923,7 +960,7 @@ const displayYear = (typeof horizon === 'object'
                                 ].slice(0, 8)}>
                                     <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={10} interval={0} />
                                     <YAxis stroke="var(--text-muted)" fontSize={11} domain={[0, 100]} />
-                                    <Tooltip contentStyle={{ background: '#F5F1E8', border: '3px solid #000000', borderRadius: '8px', boxShadow: '4px 4px 0px #000000' }} />
+                                    <Tooltip contentStyle={{ background: '#fceecc', border: '3px solid #000000', borderRadius: '8px', boxShadow: '4px 4px 0px #000000' }} />
                                     <Bar dataKey="score" fill="#0d9488" radius={[4, 4, 0, 0]}>
                                         {[
                                             ...(data.vpnFindings || []).map(v => v.score ?? 0),
@@ -960,15 +997,15 @@ const displayYear = (typeof horizon === 'object'
                             return (
                                 <div key={key} style={{
                                     padding: '0.75rem',
-                                    background: '#F5F1E8',
+                                    background: '#fceecc',
                                     borderRadius: '10px',
                                     textAlign: 'center',
                                     border: '2px solid #000000',
                                 }}>
-                                    <div style={{ fontSize: '0.7rem', color: '#555555', marginBottom: '0.3rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase' }}>
+                                    <div style={{ fontSize: '0.7rem', color: '#555555', marginBottom: '0.3rem', fontFamily: "'Roboto Slab', serif", fontWeight: 900, textTransform: 'uppercase' }}>
                                         {label} ({weightPct}%)
                                     </div>
-                                    <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: clr }}>
+                                    <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Roboto Slab', serif", color: clr }}>
                                         {Math.round(score)}
                                     </div>
                                     <div style={{
@@ -1010,7 +1047,7 @@ const displayYear = (typeof horizon === 'object'
                                     return (
                                         <div key={i} style={{
                                             padding: '0.75rem',
-                                            background: '#F5F1E8',
+                                            background: '#fceecc',
                                             borderRadius: '8px',
                                             border: '1px solid #000000',
                                             display: 'flex',
@@ -1039,7 +1076,7 @@ const displayYear = (typeof horizon === 'object'
                                 })}
                             </div>
                         ) : (
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: '#F5F1E8', borderRadius: '8px', border: '1px dashed #000000' }}>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: '#fceecc', borderRadius: '8px', border: '1px dashed #000000' }}>
                                 No VPN endpoints discovered
                             </div>
                         )}
@@ -1058,7 +1095,7 @@ const displayYear = (typeof horizon === 'object'
                                     return (
                                         <div key={i} style={{
                                             padding: '0.75rem',
-                                            background: '#F5F1E8',
+                                            background: '#fceecc',
                                             borderRadius: '8px',
                                             border: '1px solid #000000',
                                         }}>
@@ -1086,7 +1123,7 @@ const displayYear = (typeof horizon === 'object'
                                 })}
                             </div>
                         ) : (
-                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: '#F5F1E8', borderRadius: '8px', border: '1px dashed #000000' }}>
+                            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '1.5rem', background: '#fceecc', borderRadius: '8px', border: '1px dashed #000000' }}>
                                 No API endpoints discovered
                             </div>
                         )}
@@ -1103,7 +1140,7 @@ const displayYear = (typeof horizon === 'object'
                     <div style={cardHeader}>THREAT ACTOR ATTRIBUTION</div>
                     <div style={{ display: 'grid', gap: '0.75rem' }}>
                         {data.threatAttributions.map((t, i) => (
-                            <div key={i} style={{ padding: '1rem', background: '#F5F1E8', borderRadius: '10px', border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
+                            <div key={i} style={{ padding: '1rem', background: '#fceecc', borderRadius: '10px', border: '3px solid #000000', boxShadow: '4px 4px 0px #000000' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                                     <span style={{ fontWeight: 600, color: '#ef4444', fontSize: '0.95rem' }}>{t.actor}</span>
                                     <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700,
@@ -1128,21 +1165,21 @@ const displayYear = (typeof horizon === 'object'
                     <div style={cardHeader}>SCAN CONFIDENCE</div>
                     <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                         <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: data.confidence.level === 'HIGH' ? '#00FF85' : data.confidence.level === 'MEDIUM' ? '#FFD400' : '#FF4D4D' }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Roboto Slab', serif", color: data.confidence.level === 'HIGH' ? '#48ba34' : data.confidence.level === 'MEDIUM' ? '#FFD400' : '#FF4D4D' }}>
                                 {data.confidence.level}
                             </div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Confidence Level</div>
                         </div>
                         <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111' }}>{data.confidence.display || `±${data.confidence.uncertainty}`}</div>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Roboto Slab', serif", color: '#111111' }}>{data.confidence.display || `±${data.confidence.uncertainty}`}</div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Score Margin</div>
                         </div>
                         <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#00C2FF' }}>{data.confidence.endpoint_count || data.endpoints?.total || 0}</div>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Roboto Slab', serif", color: '#00C2FF' }}>{data.confidence.endpoint_count || data.endpoints?.total || 0}</div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Endpoints Sampled</div>
                         </div>
                         <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Anton', 'Bebas Neue', sans-serif", color: '#111111' }}>{data.confidence.data_source_count || '-'}</div>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: "'Roboto Slab', serif", color: '#111111' }}>{data.confidence.data_source_count || '-'}</div>
                             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Data Sources</div>
                         </div>
                     </div>
@@ -1173,12 +1210,12 @@ const displayYear = (typeof horizon === 'object'
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', minHeight: '120px' }}>
                         {['todo', 'in_progress', 'resolved'].map(col => (
                             <div key={col}>
-                                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: col === 'todo' ? '#FF4D4D' : col === 'in_progress' ? '#FFD400' : '#00FF85', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: col === 'todo' ? '#FF4D4D' : col === 'in_progress' ? '#FFD400' : '#48ba34', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                                     {col === 'todo' ? 'To Address' : col === 'in_progress' ? 'In Progress' : 'Resolved'} ({remediationItems.filter(it => it.status === col).length})
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                     {remediationItems.filter(it => it.status === col).map(item => (
-                                        <div key={item.id} style={{ padding: '0.75rem', background: '#F5F1E8', borderRadius: '8px', border: '1px solid #000000', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
+                                        <div key={item.id} style={{ padding: '0.75rem', background: '#fceecc', borderRadius: '8px', border: '1px solid #000000', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--text-secondary)' }}
                                             onClick={() => {
                                                 const next = item.status === 'todo' ? 'in_progress' : item.status === 'in_progress' ? 'resolved' : 'todo';
                                                 setRemediationItems(prev => prev.map(p => p.id === item.id ? { ...p, status: next } : p));
@@ -1224,7 +1261,7 @@ const displayYear = (typeof horizon === 'object'
                         fontWeight: 500,
                         transition: 'all 0.2s',
                     }}
-                    onMouseOver={e => e.currentTarget.style.background = '#F5F1E8'}
+                    onMouseOver={e => e.currentTarget.style.background = '#fceecc'}
                     onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
                     <Network size={16} /> Ecosystem Graph
@@ -1245,7 +1282,7 @@ const displayYear = (typeof horizon === 'object'
                         fontWeight: 500,
                         transition: 'all 0.2s',
                     }}
-                    onMouseOver={e => e.currentTarget.style.background = '#F5F1E8'}
+                    onMouseOver={e => e.currentTarget.style.background = '#fceecc'}
                     onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
                     <FileText size={16} /> Migration Roadmap
@@ -1266,7 +1303,7 @@ const displayYear = (typeof horizon === 'object'
                         fontWeight: 500,
                         transition: 'all 0.2s',
                     }}
-                    onMouseOver={e => e.currentTarget.style.background = '#F5F1E8'}
+                    onMouseOver={e => e.currentTarget.style.background = '#fceecc'}
                     onMouseOut={e => e.currentTarget.style.background = 'transparent'}
                 >
                     <ShieldCheck size={16} /> Full CBOM
@@ -1383,7 +1420,7 @@ const displayYear = (typeof horizon === 'object'
             {/* Locked Features Teaser */}
             <div style={{
                 padding: '2rem',
-                background: '#F5F1E8',
+                background: '#fceecc',
                 border: '4px dashed #000000',
                 borderRadius: '12px',
             }}>
@@ -1631,7 +1668,7 @@ function IntegrationActions({ scanId, domain, data }) {
 
     const actionBtnStyle = {
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem',
-        padding: '1.25rem', background: '#F5F1E8', border: '3px solid #000000',
+        padding: '1.25rem', background: '#fceecc', border: '3px solid #000000',
         borderRadius: '12px', cursor: 'pointer', color: '#111111',
         fontSize: '0.85rem', fontWeight: 700, minWidth: '140px',
         boxShadow: '4px 4px 0px #000000',
@@ -1684,27 +1721,27 @@ function IntegrationActions({ scanId, domain, data }) {
                 </button>
             </div>
             {jiraStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem', color: jiraStatus.ok ? '#00FF85' : '#FF4D4D' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.75rem', fontSize: '0.85rem', color: jiraStatus.ok ? '#48ba34' : '#FF4D4D' }}>
                     {jiraStatus.msg}
                 </div>
             )}
             {slackStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: slackStatus.ok ? '#00FF85' : '#FF4D4D' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: slackStatus.ok ? '#48ba34' : '#FF4D4D' }}>
                     {slackStatus.msg}
                 </div>
             )}
             {teamsStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: teamsStatus.ok ? '#00FF85' : '#FF4D4D' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: teamsStatus.ok ? '#48ba34' : '#FF4D4D' }}>
                     {teamsStatus.msg}
                 </div>
             )}
             {siemStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: siemStatus.ok ? '#00FF85' : '#FF4D4D' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: siemStatus.ok ? '#48ba34' : '#FF4D4D' }}>
                     {siemStatus.msg}
                 </div>
             )}
             {emailStatus && (
-                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: emailStatus.ok ? '#00FF85' : '#FF4D4D' }}>
+                <div style={{ textAlign: 'center', marginTop: '0.5rem', fontSize: '0.85rem', color: emailStatus.ok ? '#48ba34' : '#FF4D4D' }}>
                     {emailStatus.msg}
                 </div>
             )}

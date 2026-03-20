@@ -12,6 +12,13 @@ const AMBER  = '#f59e0b';
 const RED    = '#dc2626';
 const ORANGE = '#f97316';
 const MONO   = "'JetBrains Mono', 'Fira Code', monospace";
+const BG_MAIN   = '#ffffff';
+const CARD_BG   = '#fceecc';
+const BORDER    = '#000000';
+const TEXT      = '#111111';
+const TEXT_MUTED = '#374151';
+const TEXT_DIM   = '#4b5563';
+const DASH_YELLOW = '#FFD400';
 
 /* ── NQM Phase definitions ───────────────────────────────────────────────── */
 
@@ -184,43 +191,46 @@ function getCurrentAssuranceLevel(infra) {
 
 const S = {
   container: {
-    background: 'linear-gradient(135deg, #0a0e1a 0%, #0d1224 50%, #0a0e1a 100%)',
-    border: '1px solid rgba(8,145,178,0.25)',
+    background: BG_MAIN,
+    border: `3px solid ${BORDER}`,
     borderRadius: 12,
     padding: 28,
     fontFamily: MONO,
-    color: '#e2e8f0',
+    color: TEXT,
     position: 'relative',
     overflow: 'hidden',
+    boxShadow: '6px 6px 0px #000000'
   },
   glowBar: {
     position: 'absolute', top: 0, left: 0, right: 0, height: 2,
-    background: `linear-gradient(90deg, transparent, ${CYAN}, #f97316, transparent)`,
+    background: `linear-gradient(90deg, transparent, ${DASH_YELLOW}, transparent)`,
   },
   heading: {
-    fontSize: 20, fontWeight: 700, color: '#f8fafc',
+    fontSize: 20, fontWeight: 700, color: TEXT,
     display: 'flex', alignItems: 'center', gap: 10, margin: 0,
   },
   subHeading: {
-    fontSize: 13, fontWeight: 600, color: CYAN,
+    fontSize: 13, fontWeight: 700, color: TEXT,
     textTransform: 'uppercase', letterSpacing: 1.5,
     marginBottom: 10, marginTop: 0,
   },
   card: {
-    background: 'rgba(8,145,178,0.06)',
-    border: '1px solid rgba(8,145,178,0.18)',
+    background: CARD_BG,
+    border: `3px solid ${BORDER}`,
     borderRadius: 10, padding: 20, marginTop: 16,
+    color: TEXT,
+    boxShadow: '4px 4px 0px #000000'
   },
   badge: (color) => ({
     display: 'inline-flex', alignItems: 'center', gap: 6,
     padding: '4px 12px', borderRadius: 999,
     fontSize: 11, fontWeight: 700, letterSpacing: 0.8,
     fontFamily: MONO, color,
-    background: `${color}18`, border: `1px solid ${color}40`,
+    background: '#fff8d2', border: `2px solid ${BORDER}`,
   }),
   progressBar: () => ({
     position: 'relative', height: 8, borderRadius: 4,
-    background: 'rgba(255,255,255,0.06)', overflow: 'hidden', marginTop: 8,
+    background: '#ffe9a0', overflow: 'hidden', marginTop: 8,
   }),
   progressFill: (pct, color) => ({
     position: 'absolute', top: 0, left: 0, height: '100%',
@@ -230,31 +240,31 @@ const S = {
   }),
   tab: (active) => ({
     padding: '8px 18px', borderRadius: 8,
-    border: active ? `1px solid ${CYAN}` : '1px solid rgba(255,255,255,0.08)',
-    background: active ? `${CYAN}18` : 'transparent',
-    color: active ? CYAN : '#64748b',
+    border: active ? `2px solid ${CYAN}` : `2px solid ${BORDER}`,
+    background: active ? '#fff8d2' : '#ffffff',
+    color: active ? CYAN : TEXT_DIM,
     fontFamily: MONO, fontSize: 12, fontWeight: 600,
     cursor: 'pointer', transition: 'all 0.2s',
   }),
   countdownBox: (color) => ({
-    background: `${color}08`, border: `1px solid ${color}30`,
+    background: CARD_BG, border: `3px solid ${BORDER}`,
     borderRadius: 10, padding: 16, textAlign: 'center',
     flex: '1 1 0', minWidth: 160,
   }),
   countdownNumber: (color) => ({
-    fontSize: 32, fontWeight: 800, color, lineHeight: 1,
+    fontSize: 32, fontWeight: 800, color: color || TEXT, lineHeight: 1,
     fontFamily: MONO,
   }),
   countdownLabel: {
-    fontSize: 11, color: '#94a3b8', marginTop: 6,
+    fontSize: 11, color: TEXT_MUTED, marginTop: 6,
     fontFamily: MONO, letterSpacing: 0.5,
   },
   tableRow: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.04)',
+    padding: '10px 0', borderBottom: '1px solid #e5e7eb',
   },
   sectionDivider: {
-    height: 1, background: 'linear-gradient(90deg, transparent, rgba(8,145,178,0.3), transparent)',
+    height: 2, background: `linear-gradient(90deg, transparent, ${DASH_YELLOW}, transparent)`,
     margin: '24px 0',
   },
 };
@@ -279,7 +289,7 @@ function CountdownClocks() {
               {isPast ? 'OVERDUE' : 'DAYS'}
             </div>
             <div style={S.countdownLabel}>{c.label}</div>
-            <div style={{ fontSize: 10, color: '#475569', marginTop: 4, fontFamily: MONO }}>
+            <div style={{ fontSize: 10, color: TEXT_DIM, marginTop: 4, fontFamily: MONO }}>
               {c.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
             </div>
           </div>
@@ -302,12 +312,12 @@ function PhaseTracker({ infra }) {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                   <Target size={16} color={phase.color} />
-                  <span style={{ fontSize: 15, fontWeight: 700, color: '#f8fafc' }}>
+                  <span style={{ fontSize: 15, fontWeight: 700, color: TEXT }}>
                     {phase.title}
                   </span>
                   <span style={S.badge(phase.color)}>{phase.period}</span>
                 </div>
-                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
+                <div style={{ fontSize: 11, color: TEXT_MUTED, marginTop: 4 }}>
                   CII Deadline: {phase.deadlineCII.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
                   {' '}&mdash;{' '}
                   <span style={{ color: urgent ? RED : phase.color, fontWeight: 600 }}>
@@ -319,7 +329,7 @@ function PhaseTracker({ infra }) {
                 <div style={{ fontSize: 28, fontWeight: 800, color: compliance >= 70 ? GREEN : compliance >= 40 ? AMBER : RED, fontFamily: MONO }}>
                   {compliance}%
                 </div>
-                <div style={{ fontSize: 10, color: '#64748b', fontFamily: MONO }}>COMPLIANCE</div>
+                <div style={{ fontSize: 10, color: TEXT_DIM, fontFamily: MONO }}>COMPLIANCE</div>
               </div>
             </div>
 
@@ -336,8 +346,8 @@ function PhaseTracker({ infra }) {
                   <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '5px 0' }}>
                     {met
                       ? <CheckCircle2 size={14} color={GREEN} style={{ marginTop: 1, flexShrink: 0 }} />
-                      : <Circle size={14} color='#475569' style={{ marginTop: 1, flexShrink: 0 }} />}
-                    <span style={{ fontSize: 12, color: met ? '#cbd5e1' : '#64748b', lineHeight: '1.4' }}>
+                      : <Circle size={14} color={TEXT_MUTED} style={{ marginTop: 1, flexShrink: 0 }} />}
+                    <span style={{ fontSize: 12, color: met ? TEXT : TEXT_DIM, lineHeight: '1.4' }}>
                       {req}
                     </span>
                   </div>
@@ -354,7 +364,7 @@ function PhaseTracker({ infra }) {
                 <div style={{ fontSize: 11, fontWeight: 600, color: RED, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <AlertTriangle size={12} /> ACTION REQUIRED
                 </div>
-                <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.6 }}>
+                <div style={{ fontSize: 11, color: TEXT_MUTED, lineHeight: 1.6 }}>
                   {phase.id === 1 && compliance < 50 && 'Initiate comprehensive cryptographic inventory. Deploy CBOM tooling immediately. Engage board for quantum migration policy approval.'}
                   {phase.id === 1 && compliance >= 50 && 'Complete remaining inventory gaps. Finalize CBOM documentation. Launch PQC pilot program on staging environments.'}
                   {phase.id === 2 && compliance < 50 && 'Accelerate hybrid PQC deployment. Upgrade all endpoints to TLS 1.3 with ML-KEM support. Begin vendor assessment program.'}
@@ -379,7 +389,7 @@ function CIIClassification({ infra }) {
     <div style={S.card}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <Building2 size={18} color={RED} />
-        <span style={{ fontSize: 14, fontWeight: 700, color: '#f8fafc' }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>
           Critical Information Infrastructure Classification
         </span>
         <span style={S.badge(RED)}>CII ENTITY</span>
@@ -389,9 +399,9 @@ function CIIClassification({ infra }) {
         padding: '14px 18px', borderRadius: 8,
         background: `${RED}08`, border: `1px solid ${RED}20`, marginBottom: 14,
       }}>
-        <div style={{ fontSize: 12, color: '#e2e8f0', lineHeight: 1.7 }}>
+        <div style={{ fontSize: 12, color: TEXT, lineHeight: 1.7 }}>
           As a <strong style={{ color: RED }}>banking institution classified as CII</strong> under India&apos;s
-          National Quantum Mission, <strong style={{ color: '#f8fafc' }}>{bankName}</strong> must
+          National Quantum Mission, <strong style={{ color: TEXT }}>{bankName}</strong> must
           complete <strong>Phase 1 (Foundations)</strong> by <strong style={{ color: AMBER }}>March 2028</strong> &mdash;{' '}
           <span style={{ color: AMBER, fontWeight: 700 }}>{phase1Days.toLocaleString()} days</span> from today.
         </div>
@@ -402,7 +412,7 @@ function CIIClassification({ infra }) {
           <div style={{ fontSize: 11, fontWeight: 600, color: RED, marginBottom: 8, letterSpacing: 1 }}>
             CII TIMELINE (STRICTER)
           </div>
-          <div style={{ fontSize: 12, color: '#cbd5e1', lineHeight: 1.8 }}>
+          <div style={{ fontSize: 12, color: TEXT, lineHeight: 1.8 }}>
             <div>Phase 1: <strong>2027–2028</strong></div>
             <div>Phase 2: <strong>2028–2029</strong></div>
             <div>Full compliance: <strong>2029</strong></div>
@@ -412,7 +422,7 @@ function CIIClassification({ infra }) {
           <div style={{ fontSize: 11, fontWeight: 600, color: CYAN, marginBottom: 8, letterSpacing: 1 }}>
             NON-CII TIMELINE
           </div>
-          <div style={{ fontSize: 12, color: '#94a3b8', lineHeight: 1.8 }}>
+          <div style={{ fontSize: 12, color: TEXT_MUTED, lineHeight: 1.8 }}>
             <div>Phase 1: 2028–2029</div>
             <div>Phase 2: 2029–2031</div>
             <div>Full compliance: 2033</div>
@@ -422,7 +432,7 @@ function CIIClassification({ infra }) {
 
       <div style={{ marginTop: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <span style={{ fontSize: 11, color: '#94a3b8' }}>Phase 1 Readiness</span>
+          <span style={{ fontSize: 11, color: TEXT_MUTED }}>Phase 1 Readiness</span>
           <span style={{ fontSize: 12, fontWeight: 700, color: phase1Compliance >= 70 ? GREEN : phase1Compliance >= 40 ? AMBER : RED }}>
             {phase1Compliance}%
           </span>
@@ -454,7 +464,7 @@ function CBOMMandate({ infra }) {
     <div style={S.card}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <Calendar size={18} color={CYAN} />
-        <span style={{ fontSize: 14, fontWeight: 700, color: '#f8fafc' }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>
           CERT-In CBOM Mandate Status
         </span>
         <span style={S.badge(isPast ? (cbomScore >= 80 ? GREEN : RED) : AMBER)}>
@@ -467,15 +477,15 @@ function CBOMMandate({ infra }) {
           <div style={{ fontSize: 36, fontWeight: 800, color: cbomScore >= 80 ? GREEN : cbomScore >= 50 ? AMBER : RED, fontFamily: MONO }}>
             {cbomScore}%
           </div>
-          <div style={{ fontSize: 10, color: '#64748b', letterSpacing: 1 }}>CBOM COMPLETENESS</div>
+          <div style={{ fontSize: 10, color: TEXT_DIM, letterSpacing: 1 }}>CBOM COMPLETENESS</div>
         </div>
         <div style={{ flex: 1, minWidth: 200 }}>
           {cbomItems.map((item, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
               {item.present
                 ? <CheckCircle2 size={13} color={GREEN} />
-                : <Circle size={13} color='#475569' />}
-              <span style={{ fontSize: 12, color: item.present ? '#cbd5e1' : '#64748b' }}>
+                : <Circle size={13} color={TEXT_MUTED} />}
+              <span style={{ fontSize: 12, color: item.present ? TEXT : TEXT_DIM }}>
                 {item.label}
               </span>
             </div>
@@ -486,7 +496,7 @@ function CBOMMandate({ infra }) {
       {cbomScore < 100 && (
         <div style={{ padding: '10px 14px', borderRadius: 8, background: `${AMBER}08`, border: `1px solid ${AMBER}20` }}>
           <div style={{ fontSize: 11, fontWeight: 600, color: AMBER, marginBottom: 4 }}>MISSING FROM CBOM</div>
-          <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.6 }}>
+          <div style={{ fontSize: 11, color: TEXT_MUTED, lineHeight: 1.6 }}>
             {cbomItems.filter(i => !i.present).map(i => i.label).join(', ') || 'All core items present — consider adding certificate expiry tracking, HSM inventory, and API gateway crypto configs for full coverage.'}
           </div>
         </div>
@@ -503,12 +513,12 @@ function CertificationReadiness({ infra }) {
     <div style={S.card}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <Shield size={18} color={CYAN} />
-        <span style={{ fontSize: 14, fontWeight: 700, color: '#f8fafc' }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>
           Testing & Certification Readiness
         </span>
       </div>
 
-      <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 14, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 11, color: TEXT_MUTED, marginBottom: 14, lineHeight: 1.6 }}>
         India&apos;s Tier-1/Tier-2 PQC testing & certification labs become operational by <strong style={{ color: CYAN }}>December 2026</strong>.
         Four assurance levels (L1–L4) will be used to certify PQC readiness.
       </div>
@@ -534,16 +544,16 @@ function CertificationReadiness({ infra }) {
                   CURRENT
                 </div>
               )}
-              <div style={{ fontSize: 18, fontWeight: 800, color: isCurrent ? GREEN : isPassed ? `${GREEN}90` : '#475569', fontFamily: MONO }}>
+              <div style={{ fontSize: 18, fontWeight: 800, color: isCurrent ? GREEN : isPassed ? `${GREEN}90` : TEXT_MUTED, fontFamily: MONO }}>
                 {lvl.level}
               </div>
-              <div style={{ fontSize: 11, fontWeight: 600, color: isCurrent ? '#f8fafc' : '#64748b', marginTop: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: isCurrent ? TEXT : TEXT_DIM, marginTop: 4 }}>
                 {lvl.name}
               </div>
-              <div style={{ fontSize: 10, color: '#475569', marginTop: 6, lineHeight: 1.5 }}>
+              <div style={{ fontSize: 10, color: TEXT_MUTED, marginTop: 6, lineHeight: 1.5 }}>
                 {lvl.desc}
               </div>
-              <div style={{ fontSize: 10, color: '#475569', marginTop: 6, fontFamily: MONO }}>
+              <div style={{ fontSize: 10, color: TEXT_MUTED, marginTop: 6, fontFamily: MONO }}>
                 Requires: ≥{lvl.minScore}% score
               </div>
             </div>
@@ -551,14 +561,14 @@ function CertificationReadiness({ infra }) {
         })}
       </div>
 
-      <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 11, color: '#94a3b8' }}>
+    <div style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ fontSize: 11, color: TEXT_MUTED }}>
           Current qualification: <strong style={{ color: GREEN }}>{currentLevel.level} — {currentLevel.name}</strong>
         </span>
-        <span style={{ fontSize: 11, color: '#64748b' }}>
+        <span style={{ fontSize: 11, color: TEXT_DIM }}>
           Score: {overallScore}/100
         </span>
-      </div>
+    </div>
     </div>
   );
 }
@@ -574,11 +584,11 @@ function BudgetEstimation({ infra }) {
     <div style={S.card}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
         <IndianRupee size={18} color={AMBER} />
-        <span style={{ fontSize: 14, fontWeight: 700, color: '#f8fafc' }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: TEXT }}>
           PQC Migration Budget Estimation
         </span>
       </div>
-      <div style={{ fontSize: 11, color: '#64748b', marginBottom: 14 }}>
+      <div style={{ fontSize: 11, color: TEXT_DIM, marginBottom: 14 }}>
         Based on scan findings &bull; India NQM has allocated <strong style={{ color: AMBER }}>₹6,003 crore</strong> for the national quantum program
       </div>
 
@@ -592,9 +602,9 @@ function BudgetEstimation({ infra }) {
 
       {items.map((item, i) => (
         <div key={i} style={S.tableRow}>
-          <span style={{ fontSize: 12, color: '#cbd5e1', flex: 3 }}>{item.item}</span>
-          <span style={{ fontSize: 12, color: '#94a3b8', flex: 1, textAlign: 'center', fontFamily: MONO }}>{item.qty}</span>
-          <span style={{ fontSize: 11, color: '#64748b', flex: 1, textAlign: 'center', fontFamily: MONO }}>{item.unit}</span>
+          <span style={{ fontSize: 12, color: TEXT, flex: 3 }}>{item.item}</span>
+          <span style={{ fontSize: 12, color: TEXT_MUTED, flex: 1, textAlign: 'center', fontFamily: MONO }}>{item.qty}</span>
+          <span style={{ fontSize: 11, color: TEXT_DIM, flex: 1, textAlign: 'center', fontFamily: MONO }}>{item.unit}</span>
           <span style={{ fontSize: 12, color: AMBER, fontWeight: 600, flex: 1, textAlign: 'right', fontFamily: MONO }}>
             {formatINR(item.cost)}
           </span>
@@ -607,7 +617,7 @@ function BudgetEstimation({ infra }) {
         padding: '14px 0', marginTop: 4,
         borderTop: `2px solid ${AMBER}40`,
       }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: TEXT }}>
           ESTIMATED TOTAL INVESTMENT
         </span>
         <span style={{ fontSize: 22, fontWeight: 800, color: AMBER, fontFamily: MONO }}>
@@ -615,7 +625,7 @@ function BudgetEstimation({ infra }) {
         </span>
       </div>
 
-      <div style={{ fontSize: 10, color: '#475569', marginTop: 4, lineHeight: 1.6, fontStyle: 'italic' }}>
+      <div style={{ fontSize: 10, color: TEXT_MUTED, marginTop: 4, lineHeight: 1.6, fontStyle: 'italic' }}>
         * Estimates based on {endpointCount} endpoints, {certCount} certificates, and {vendorCount} vendor assessments
         detected from scan data. Actual costs may vary based on infrastructure complexity and vendor pricing.
       </div>
@@ -642,8 +652,8 @@ export default function IndiaNQMTracker({ scanData }) {
       <div style={S.container}>
         <div style={S.glowBar} />
         <div style={{ textAlign: 'center', padding: '40px 0' }}>
-          <Flag size={32} color='#475569' />
-          <div style={{ fontSize: 14, color: '#64748b', marginTop: 12 }}>
+          <Flag size={32} color={TEXT_MUTED} />
+          <div style={{ fontSize: 14, color: TEXT_DIM, marginTop: 12 }}>
             Run a scan to view India NQM compliance tracking
           </div>
         </div>
@@ -667,7 +677,7 @@ export default function IndiaNQMTracker({ scanData }) {
           <Flag size={22} color={ORANGE} />
           PQC Migration Roadmap Tracker
         </h2>
-        <div style={{ fontSize: 11, color: '#64748b', marginTop: 6 }}>
+        <div style={{ fontSize: 11, color: TEXT_DIM, marginTop: 6 }}>
           Mapping {infra.domain} against India&apos;s 3-phase quantum-safe migration plan for Critical Information Infrastructure
         </div>
       </div>
@@ -701,7 +711,7 @@ export default function IndiaNQMTracker({ scanData }) {
 
       {/* Footer */}
       <div style={{ marginTop: 20, padding: '12px 16px', borderRadius: 8, background: 'rgba(249,115,22,0.05)', border: '1px solid rgba(249,115,22,0.15)' }}>
-        <div style={{ fontSize: 10, color: '#94a3b8', lineHeight: 1.7 }}>
+        <div style={{ fontSize: 10, color: TEXT_MUTED, lineHeight: 1.7 }}>
           <strong style={{ color: ORANGE }}>Source:</strong> India National Quantum Mission — PQC Migration Roadmap (February 2026).
           NQM allocation of ₹6,003 crore approved under Union Budget 2023-24.
           CII classification per NCIIPC/CERT-In directives. CBOM mandate effective 1 July 2025.

@@ -2,26 +2,26 @@
    CyberBrutal — Neobrutalism Theme for CryptoPulse
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
 /* ============================================================
    1. CSS Custom Properties
    ============================================================ */
 :root {
   /* Backgrounds */
-  --bg-main: #0D0D0D;
-  --bg-surface: #1A1A1A;
-  --bg-surface-hover: #222222;
-  --bg-glass: #1A1A1A;
-  --bg-elevated: #1A1A1A;
-  --bg-card: #FFF8DC;
+  --bg-main: #fceecc;
+  --bg-surface: #fceecc;
+  --bg-surface-hover: #f5e5be;
+  --bg-glass: #fceecc;
+  --bg-elevated: #fceecc;
+  --bg-card: #fceecc;
   --bg-input: #FFFFFF;
-  --bg-cream: #F5F1E8;
+  --bg-cream: #fceecc;
 
   /* Text */
-  --text-primary: #F8F8F2;
-  --text-secondary: #BDBDBD;
-  --text-muted: #888888;
+  --text-primary: #111111;
+  --text-secondary: #333333;
+  --text-muted: #666666;
   --text-dark: #111111;
 
   /* Borders */
@@ -32,9 +32,9 @@
   --border-heavy: 5px;
 
   /* Primary palette */
-  --accent-primary: #00FF85;
-  --accent-primary-dim: #00FF85;
-  --accent-primary-glow: #00FF85;
+  --accent-primary: #48ba34;
+  --accent-primary-dim: #48ba34;
+  --accent-primary-glow: #48ba34;
   --accent-secondary: #8B5CF6;
   --accent-yellow: #FFD400;
   --accent-cyan: #00C2FF;
@@ -47,8 +47,8 @@
   --accent-security-glow: #FF8A00;
 
   /* Status */
-  --status-ready: #00FF85;
-  --status-ready-glow: #00FF85;
+  --status-ready: #48ba34;
+  --status-ready-glow: #48ba34;
   --status-warning: #FF8A00;
   --status-warning-glow: #FF8A00;
   --status-critical: #FF4D4D;
@@ -63,12 +63,12 @@
   --shadow-pressed: 2px 2px 0px #000000;
 
   /* Typography */
-  --font-heading: 'Anton', 'Bebas Neue', sans-serif;
+  --font-heading: 'Roboto Slab', serif;
   --font-sans: 'Inter', 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'IBM Plex Mono', monospace;
 
   /* Grid */
-  --grid-color: #222222;
+  --grid-color: #E0E0E0;
 }
 
 /* ============================================================
@@ -426,12 +426,6 @@ button,
   box-shadow: var(--shadow-button);
 }
 
-.btn-primary:hover,
-.cyber-btn:hover {
-  transform: translate(2px, 2px);
-  box-shadow: var(--shadow-pressed);
-}
-
 .btn-primary:active,
 .cyber-btn:active {
   transform: translate(4px, 4px);
@@ -443,11 +437,6 @@ button,
   color: #FFFFFF;
   border: var(--border-default) solid var(--border-color);
   box-shadow: var(--shadow-button);
-}
-
-.btn-secondary:hover {
-  transform: translate(2px, 2px);
-  box-shadow: var(--shadow-pressed);
 }
 
 .btn-secondary:active {
@@ -462,24 +451,12 @@ button,
   box-shadow: var(--shadow-button);
 }
 
-.btn-outline:hover {
-  background: var(--text-primary);
-  color: var(--bg-main);
-  transform: translate(2px, 2px);
-  box-shadow: var(--shadow-pressed);
-}
-
 .btn-execute {
   background: var(--accent-primary);
   color: var(--text-dark);
   border: var(--border-default) solid var(--border-color);
   box-shadow: var(--shadow-button);
   font-weight: 800;
-}
-
-.btn-execute:hover {
-  transform: translate(2px, 2px);
-  box-shadow: var(--shadow-pressed);
 }
 
 .btn-execute:active {
@@ -497,12 +474,6 @@ button,
   font-weight: 600;
 }
 
-.btn-link:hover {
-  color: var(--accent-yellow);
-  transform: none;
-  box-shadow: none;
-}
-
 .icon-btn {
   background: var(--bg-surface);
   color: var(--text-primary);
@@ -516,12 +487,6 @@ button,
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
-}
-
-.icon-btn:hover {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0px #000000;
 }
 
 /* ============================================================

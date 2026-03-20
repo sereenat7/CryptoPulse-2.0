@@ -35,7 +35,7 @@ export default function Login() {
   const cardStyle = {
     maxWidth: 440,
     margin: '4rem auto',
-    background: '#F5F1E8',
+    background: '#fceecc',
     border: '4px solid #000000',
     borderRadius: 12,
     padding: '2.5rem',
@@ -89,7 +89,7 @@ export default function Login() {
 
   return (
     <div className="container" style={cardStyle}>
-      <h1 style={{ textAlign: 'center', fontSize: '1.5rem', marginBottom: '0.5rem', fontFamily: "'Anton', 'Bebas Neue', sans-serif", fontWeight: 900, textTransform: 'uppercase', color: '#111111' }}>
+      <h1 style={{ textAlign: 'center', fontSize: '1.5rem', marginBottom: '0.5rem', fontFamily: "'Roboto Slab', serif", fontWeight: 900, textTransform: 'uppercase', color: '#111111' }}>
         {t('auth.loginTitle')}
       </h1>
 
@@ -189,12 +189,12 @@ export default function Login() {
 
       <div style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem', color: '#111111' }}>
         {t('auth.noAccount')}{' '}
-        <Link to="/signup" className="btn-link" style={{ color: '#00FF85', fontWeight: 700, textDecoration: 'underline' }}
+        <Link to="/signup" className="btn-link" style={{ color: '#48ba34', fontWeight: 700, textDecoration: 'underline' }}
           onMouseEnter={e => {
             e.currentTarget.style.color = '#00C2FF';
           }}
           onMouseLeave={e => {
-            e.currentTarget.style.color = '#00FF85';
+            e.currentTarget.style.color = '#48ba34';
           }}
         >{t('nav.signup')}</Link>
       </div>

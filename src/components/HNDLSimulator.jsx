@@ -3,18 +3,18 @@ import { Skull, Shield, Zap, Clock, DollarSign, AlertTriangle, TrendingUp, Targe
 
 // ── Theme ────────────────────────────────────────────────────────────────────
 const T = {
-  bg: '#0a0a0a',
-  surface: 'rgba(18,18,18,0.95)',
-  surfaceBorder: 'rgba(255,255,255,0.06)',
+  bg: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceBorder: 'rgba(0,0,0,0.15)',
   cyan: '#0891b2',
   cyanGlow: 'rgba(8,145,178,0.3)',
   red: '#dc2626',
   redGlow: 'rgba(220,38,38,0.25)',
   orange: '#f59e0b',
   green: '#22c55e',
-  text: '#e5e5e5',
-  muted: '#737373',
-  dim: '#525252',
+  text: '#111111',
+  muted: '#666666',
+  dim: '#888888',
   mono: "'JetBrains Mono', 'Fira Code', monospace",
 };
 
@@ -155,11 +155,11 @@ function AttackVisualization({ domain, hndlStatus }) {
         {/* Background grid */}
         {Array.from({ length: 20 }).map((_, i) => (
           <line key={`gv${i}`} x1={i * 40} y1={0} x2={i * 40} y2={H}
-            stroke="rgba(255,255,255,0.02)" strokeWidth="1" />
+            stroke="rgba(0,0,0,0.03)" strokeWidth="1" />
         ))}
         {Array.from({ length: 8 }).map((_, i) => (
           <line key={`gh${i}`} x1={0} y1={i * 40} x2={W} y2={i * 40}
-            stroke="rgba(255,255,255,0.02)" strokeWidth="1" />
+            stroke="rgba(0,0,0,0.03)" strokeWidth="1" />
         ))}
 
         {/* Connection line: Bank -> Customer */}
@@ -329,7 +329,7 @@ function AttackVisualization({ domain, hndlStatus }) {
             gap: '0.35rem', fontSize: '0.65rem', fontFamily: T.mono, fontWeight: 600,
             background: step.active
               ? `linear-gradient(135deg, ${step.color}22, ${step.color}11)`
-              : 'rgba(255,255,255,0.02)',
+              : 'rgba(0,0,0,0.03)',
             color: step.active ? step.color : T.dim,
             borderRight: i < 3 ? `1px solid ${T.surfaceBorder}` : 'none',
             transition: 'all 0.5s',
@@ -421,7 +421,7 @@ function DataAtRiskCalculator({ scanData }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem' }}>
         {stats.map((s, i) => (
           <div key={i} style={{
-            background: 'rgba(255,255,255,0.02)', border: `1px solid ${T.surfaceBorder}`,
+            background: 'rgba(0,0,0,0.03)', border: `1px solid ${T.surfaceBorder}`,
             borderRadius: '10px', padding: '1rem',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem' }}>
@@ -503,7 +503,7 @@ function MoscaVisualizer({ scanData }) {
           <button key={i} onClick={() => setSelectedClass(i)} style={{
             padding: '0.4rem 0.75rem', borderRadius: '8px', border: 'none', cursor: 'pointer',
             fontSize: '0.7rem', fontFamily: T.mono, fontWeight: 600,
-            background: selectedClass === i ? 'rgba(8,145,178,0.15)' : 'rgba(255,255,255,0.03)',
+            background: selectedClass === i ? 'rgba(8,145,178,0.15)' : 'rgba(0,0,0,0.05)',
             color: selectedClass === i ? T.cyan : T.muted,
             borderWidth: '1px', borderStyle: 'solid',
             borderColor: selectedClass === i ? 'rgba(8,145,178,0.3)' : T.surfaceBorder,
@@ -535,7 +535,7 @@ function MoscaVisualizer({ scanData }) {
           </div>
           <div style={{
             height: '6px', borderRadius: '3px', marginTop: '0.75rem',
-            background: `linear-gradient(90deg, ${T.cyan} ${(migrationYears / 10) * 100}%, rgba(255,255,255,0.05) ${(migrationYears / 10) * 100}%)`,
+            background: `linear-gradient(90deg, ${T.cyan} ${(migrationYears / 10) * 100}%, rgba(0,0,0,0.08) ${(migrationYears / 10) * 100}%)`,
           }} />
           <div style={{ fontSize: '0.6rem', color: T.dim, fontFamily: T.mono, marginTop: '0.3rem' }}>
             {qms >= 70 ? 'Good QMS → faster migration' : qms >= 40 ? 'Moderate QMS → significant effort' : 'Low QMS → extensive overhaul needed'}
@@ -545,7 +545,7 @@ function MoscaVisualizer({ scanData }) {
 
       {/* Visualization bars */}
       <div style={{
-        background: 'rgba(255,255,255,0.02)', borderRadius: '12px', padding: '1.25rem',
+        background: 'rgba(0,0,0,0.03)', borderRadius: '12px', padding: '1.25rem',
         border: `1px solid ${T.surfaceBorder}`,
       }}>
         {/* X + Y bar */}
@@ -553,7 +553,7 @@ function MoscaVisualizer({ scanData }) {
           <div style={{ fontSize: '0.65rem', fontFamily: T.mono, color: T.muted, marginBottom: '0.4rem' }}>
             X + Y = {X} + {Y} = <span style={{ color: vulnerable ? T.red : T.green, fontWeight: 700 }}>{X + Y} years</span>
           </div>
-          <div style={{ height: '28px', borderRadius: '6px', background: 'rgba(255,255,255,0.03)', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ height: '28px', borderRadius: '6px', background: 'rgba(0,0,0,0.05)', position: 'relative', overflow: 'hidden' }}>
             <div style={{
               position: 'absolute', left: 0, top: 0, bottom: 0,
               width: `${(X / maxVal) * barW}%`,
@@ -582,7 +582,7 @@ function MoscaVisualizer({ scanData }) {
           <div style={{ fontSize: '0.65rem', fontFamily: T.mono, color: T.muted, marginBottom: '0.4rem' }}>
             Z = <span style={{ color: T.text, fontWeight: 700 }}>{Z} years</span> until CRQC
           </div>
-          <div style={{ height: '28px', borderRadius: '6px', background: 'rgba(255,255,255,0.03)', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ height: '28px', borderRadius: '6px', background: 'rgba(0,0,0,0.05)', position: 'relative', overflow: 'hidden' }}>
             <div style={{
               position: 'absolute', left: 0, top: 0, bottom: 0,
               width: `${(Z / maxVal) * barW}%`,
@@ -712,7 +712,7 @@ function CostCalculator({ scanData }) {
         {[0, 0.25, 0.5, 0.75, 1].map((frac, i) => (
           <g key={i}>
             <line x1={padL} y1={padT + plotH * (1 - frac)} x2={padL + plotW} y2={padT + plotH * (1 - frac)}
-              stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
+              stroke="rgba(0,0,0,0.08)" strokeWidth="1" />
             <text x={padL - 8} y={padT + plotH * (1 - frac) + 3}
               textAnchor="end" fontSize="8" fill={T.dim} fontFamily={T.mono}>
               {Math.round(maxCum * frac)}
@@ -795,7 +795,7 @@ function CostCalculator({ scanData }) {
           { label: 'Year 10 (2035)', prob: CRQC_PROB[2035], cost: Math.round(CRQC_PROB[2035] * breachCostCr) },
         ].map((item, i) => (
           <div key={i} style={{
-            background: 'rgba(255,255,255,0.02)', border: `1px solid ${T.surfaceBorder}`,
+            background: 'rgba(0,0,0,0.03)', border: `1px solid ${T.surfaceBorder}`,
             borderRadius: '8px', padding: '0.75rem', textAlign: 'center',
           }}>
             <div style={{ fontSize: '0.6rem', fontFamily: T.mono, color: T.muted }}>{item.label}</div>
@@ -892,7 +892,7 @@ function AttackScenarios() {
             <div key={s.id} style={{
               borderRadius: '12px', overflow: 'hidden',
               border: `1px solid ${expanded ? s.color + '44' : T.surfaceBorder}`,
-              background: expanded ? `linear-gradient(135deg, ${s.color}08, transparent)` : 'rgba(255,255,255,0.02)',
+              background: expanded ? `linear-gradient(135deg, ${s.color}08, transparent)` : 'rgba(0,0,0,0.03)',
               transition: 'all 0.3s',
             }}>
               {/* Header */}
@@ -948,7 +948,7 @@ function AttackScenarios() {
                       <div key={i} style={{
                         display: 'flex', alignItems: 'flex-start', gap: '0.5rem',
                         padding: '0.4rem 0.6rem', borderRadius: '6px',
-                        background: 'rgba(255,255,255,0.02)',
+                        background: 'rgba(0,0,0,0.03)',
                       }}>
                         <span style={{
                           fontSize: '0.6rem', fontFamily: T.mono, color: s.color,
@@ -1057,7 +1057,7 @@ export default function HNDLSimulator({ scanData }) {
       {/* Tab navigation */}
       <div style={{
         display: 'flex', gap: '2px', marginBottom: '1.25rem',
-        background: 'rgba(255,255,255,0.02)', borderRadius: '10px',
+        background: 'rgba(0,0,0,0.03)', borderRadius: '10px',
         padding: '3px', border: `1px solid ${T.surfaceBorder}`,
         overflowX: 'auto',
       }}>

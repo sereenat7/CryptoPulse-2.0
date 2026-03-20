@@ -11,7 +11,7 @@ if (typeof document !== 'undefined' && !document.getElementById(layoutStyleId)) 
         .cp-scroll-top {
             position: fixed;
             bottom: 2rem;
-            right: 2rem;
+            right: 110px;
             width: 48px;
             height: 48px;
             border-radius: 8px;
@@ -74,7 +74,7 @@ export default function Layout() {
             {/* Professional Footer */}
             <footer style={{
                 padding: '1.25rem 0',
-                background: '#F5F1E8',
+                background: '#fceecc',
                 borderTop: '4px solid #000000',
             }}>
                 <div className="container" style={{

@@ -3,6 +3,8 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, Loader, CheckCircle2, Share2, AlertTriangle, Search, Globe, Lock, Network, Shield, BarChart3 } from 'lucide-react';
 import { API_BASE } from '../config';
 
+const DARK_GREEN = '#146c43';
+
 export default function Scanning() {
     const { scanId } = useParams();
     const [searchParams] = useSearchParams();
@@ -137,7 +139,8 @@ export default function Scanning() {
         });
 
         eventSource.onerror = (err) => {
-            console.error('SSE error:', err);
+            if (!isMounted) return;
+            setError('Lost connection to scan stream. Please retry the scan if progress stalls.');
             eventSource.close();
         };
 
@@ -158,7 +161,7 @@ export default function Scanning() {
     }, [completedSteps, currentStep]);
 
     return (
-        <div className="container cyber-hover" style={{ padding: '3rem 24px 4rem', maxWidth: '800px', border: '2px solid rgba(0, 180, 255, 0.2)', borderRadius: '12px', transition: 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}>
+        <div className="container" style={{ padding: '3rem 24px 4rem', maxWidth: '800px', border: '3px solid #000000', borderRadius: '12px', transition: 'all 0.2s ease', background: '#ffffff', boxShadow: '6px 6px 0px #000000' }}>
             
             {/* Header */}
             <div style={{ 
@@ -197,8 +200,8 @@ export default function Scanning() {
                 gap: '0.5rem',
                 fontSize: '0.85rem',
             }}>
-                <span style={{ color: '#00ff94' }}>●</span>
-                <span style={{ color: '#00ff94', fontWeight: 500 }}>LIVE — Real-time scanning via CT logs, TLS handshakes, and DNS resolution</span>
+                <span style={{ color: DARK_GREEN }}>●</span>
+                <span style={{ color: DARK_GREEN, fontWeight: 500 }}>LIVE — Real-time scanning via CT logs, TLS handshakes, and DNS resolution</span>
             </div>
 
             {/* Scan Pipeline Progress Indicator — segmented lines that stop at icon edges */}
@@ -252,17 +255,17 @@ export default function Scanning() {
                                         display: 'flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',
-                                        background: isComplete ? 'rgba(0,255,148,0.18)' : isActive ? 'rgba(0,180,255,0.15)' : 'var(--bg-main)',
-                                        border: `2px solid ${isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--border-color)'}`,
+                                        background: isComplete ? 'rgba(20,108,67,0.15)' : isActive ? 'rgba(0,180,255,0.15)' : 'var(--bg-main)',
+                                        border: `2px solid ${isComplete ? DARK_GREEN : isActive ? 'var(--accent-cyan)' : 'var(--border-color)'}`,
                                         animation: isActive ? 'pipelineIconPulse 2s ease-in-out infinite' : 'none',
                                         transition: 'all 0.4s ease',
                                     }}>
-                                        <IconComp size={16} color={isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--text-muted)'} />
+                                        <IconComp size={16} color={isComplete ? DARK_GREEN : isActive ? 'var(--accent-cyan)' : 'var(--text-muted)'} />
                                     </div>
                                     <span style={{
                                         fontSize: '0.6rem',
                                         fontWeight: isActive ? 600 : 400,
-                                        color: isComplete ? '#00ff94' : isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                                        color: isComplete ? DARK_GREEN : isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
                                         textAlign: 'center',
                                         whiteSpace: 'nowrap',
                                         transition: 'color 0.3s ease',
@@ -293,7 +296,7 @@ export default function Scanning() {
                                                 width: `${segFillPct}%`,
                                                 height: '100%',
                                                 background: isComplete
-                                                    ? 'linear-gradient(90deg, #00ff94, #00e085)'
+                                                    ? 'linear-gradient(90deg, #146c43, #0f8a57)'
                                                     : 'linear-gradient(90deg, var(--accent-cyan), #00c4f5)',
                                                 borderRadius: '2px',
                                                 transition: 'width 0.5s ease-out',
@@ -342,7 +345,7 @@ export default function Scanning() {
                     <div style={{ 
                         width: `${progress}%`, 
                         height: '100%', 
-                        background: 'linear-gradient(90deg, var(--accent-cyan), #00ff94)',
+                        background: 'linear-gradient(90deg, var(--accent-cyan), #146c43)',
                         borderRadius: '4px',
                         transition: 'width 0.5s ease-out'
                     }}></div>
@@ -359,7 +362,7 @@ export default function Scanning() {
                 }}>
                     {[
                         { label: 'Endpoints discovered', value: stats.endpoints, icon: Search, color: 'var(--accent-cyan)' },
-                        { label: 'TLS handshakes', value: stats.handshakes, icon: Lock, color: '#00ff94' },
+                        { label: 'TLS handshakes', value: stats.handshakes, icon: Lock, color: DARK_GREEN },
                         { label: 'Cipher suites analyzed', value: stats.ciphers, icon: BarChart3, color: '#f59e0b' },
                     ].map((stat) => {
                         const StatIcon = stat.icon;
@@ -468,7 +471,7 @@ export default function Scanning() {
                             <span style={{ color: 'var(--text-muted)', minWidth: '70px' }}>
                                 {step.timestamp || '--:--:--'}
                             </span>
-                            <span style={{ color: '#00ff94' }}>✓</span>
+                            <span style={{ color: DARK_GREEN }}>✓</span>
                             <span style={{ color: step.text?.includes('⚠') ? '#f59e0b' : 'var(--text-secondary)' }}>
                                 {step.text}
                             </span>
@@ -498,8 +501,8 @@ export default function Scanning() {
                             background: 'rgba(0, 255, 148, 0.1)',
                             borderRadius: '8px'
                         }}>
-                            <CheckCircle2 size={20} color="#00ff94" />
-                            <span style={{ color: '#00ff94', fontWeight: 600 }}>Scan complete — Redirecting to results...</span>
+                            <CheckCircle2 size={20} color={DARK_GREEN} />
+                            <span style={{ color: DARK_GREEN, fontWeight: 600 }}>Scan complete — Redirecting to results...</span>
                         </div>
                     )}
 
@@ -572,8 +575,8 @@ export default function Scanning() {
                         gap: '0.75rem',
                         marginBottom: '0.75rem',
                     }}>
-                        <CheckCircle2 size={22} color="#00ff94" />
-                        <span style={{ color: '#00ff94', fontWeight: 700, fontSize: '1rem' }}>Scan Complete</span>
+                        <CheckCircle2 size={22} color={DARK_GREEN} />
+                        <span style={{ color: DARK_GREEN, fontWeight: 700, fontSize: '1rem' }}>Scan Complete</span>
                     </div>
                     <div style={{
                         display: 'grid',
@@ -590,7 +593,7 @@ export default function Scanning() {
                             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Vulnerabilities</div>
                         </div>
                         <div style={{ textAlign: 'center', padding: '0.5rem', background: 'rgba(0, 180, 255, 0.08)', borderRadius: '6px' }}>
-                            <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#00ff94', fontFamily: 'var(--font-mono)' }}>{stats.ciphers}</div>
+                            <div style={{ fontSize: '1.2rem', fontWeight: 700, color: DARK_GREEN, fontFamily: 'var(--font-mono)' }}>{stats.ciphers}</div>
                             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Ciphers Analyzed</div>
                         </div>
                     </div>
