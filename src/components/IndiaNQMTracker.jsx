@@ -246,7 +246,7 @@ const S = {
     fontFamily: MONO, fontSize: 12, fontWeight: 600,
     cursor: 'pointer', transition: 'all 0.2s',
   }),
-  countdownBox: (color) => ({
+  countdownBox: () => ({
     background: CARD_BG, border: `3px solid ${BORDER}`,
     borderRadius: 10, padding: 16, textAlign: 'center',
     flex: '1 1 0', minWidth: 160,

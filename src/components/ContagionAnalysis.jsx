@@ -113,7 +113,6 @@ function estimateImpact(vendor) {
 function buildCascadeTimeline(vendors, baseYear = 2031) {
   const sortedBanks = [...INDIAN_BANKS].sort(() => 0.5 - Math.random());
   const timeline = [];
-  let month = 0;
 
   for (let i = 0; i < Math.min(12, sortedBanks.length); i++) {
     const bank = sortedBanks[i];
@@ -129,7 +128,6 @@ function buildCascadeTimeline(vendors, baseYear = 2031) {
       order: i + 1,
     });
 
-    month += 1;
   }
 
   return timeline.sort((a, b) => a.monthsAfterCRQC - b.monthsAfterCRQC).map((entry, i) => ({
@@ -357,7 +355,6 @@ function ContagionMap({ vendors, domain, selectedVendor, onSelectVendor }) {
       {/* Vendor nodes (middle ring) */}
       {vendorPositions.map(v => {
         const active = isSelected(v.name);
-        const roleInfo = VENDOR_ROLES[v.role] || { weight: 5 };
         const riskColor = (v.qms || 40) < 35 ? T.red : (v.qms || 40) < 50 ? T.orange : T.amber;
 
         // Convert color to RGB to create light background
@@ -467,7 +464,7 @@ function NoSelection() {
 // ═════════════════════════════════════════════════════════════════════════════
 // BREACH SIMULATOR
 // ═════════════════════════════════════════════════════════════════════════════
-function BreachSimulator({ vendor, domain }) {
+function BreachSimulator({ vendor }) {
   const impact = estimateImpact(vendor);
   const breachChance = Math.max(15, 100 - (vendor.qms || 40));
   const regulations = [
@@ -892,7 +889,7 @@ export default function ContagionAnalysis({ scanData }) {
             />
             {selectedVendorData ? (
               <div style={{ marginTop: '1.25rem' }}>
-                <BreachSimulator vendor={selectedVendorData} domain={domain} />
+                <BreachSimulator vendor={selectedVendorData} />
               </div>
             ) : (
               <div style={{ marginTop: '1.25rem' }}>
@@ -905,7 +902,7 @@ export default function ContagionAnalysis({ scanData }) {
         {activeTab === 'simulator' && (
           <div>
             {selectedVendorData ? (
-              <BreachSimulator vendor={selectedVendorData} domain={domain} />
+              <BreachSimulator vendor={selectedVendorData} />
             ) : (
               <div style={{
                 marginTop: '1rem', padding: '1rem', borderRadius: '8px', textAlign: 'center',
@@ -923,7 +920,7 @@ export default function ContagionAnalysis({ scanData }) {
               <Shield size={12} /> BIS SYSTEMIC VENDOR CLASSIFICATION
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '1.25rem' }}>
-              {vendors.map((v, i) => {
+              {vendors.map(v => {
                 const active = selectedVendor === v.name;
                 const qmsColor = (v.qms || 40) < 35 ? T.red : (v.qms || 40) < 50 ? T.orange : T.amber;
                 return (

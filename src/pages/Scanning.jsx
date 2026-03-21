@@ -138,7 +138,7 @@ export default function Scanning() {
             }
         });
 
-        eventSource.onerror = (err) => {
+        eventSource.onerror = () => {
             if (!isMounted) return;
             setError('Lost connection to scan stream. Please retry the scan if progress stalls.');
             eventSource.close();
