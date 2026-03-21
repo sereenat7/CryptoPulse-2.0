@@ -3,14 +3,13 @@ import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion'; // eslint-disable-line no-unused-vars
 import { fetchTierConfig, getTierFromQms, getTierDisplay } from '../tierConfig';
 import { getBankLogoPath } from '../lib/bankLogos';
-import { ChevronDown, Building2, ArrowRight, AlertTriangle, ShieldAlert, BarChart3, Zap } from 'lucide-react';
+import { ChevronDown, Building2, ArrowRight, ShieldAlert, BarChart3, Zap } from 'lucide-react';
 import { API_BASE } from '../config';
 
 export default function CitizenHome() {
   const [selectedBank, setSelectedBank] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [banks, setBanks] = useState([]);
-  const [industryAverage, setIndustryAverage] = useState({ bankQms: null, ecosystemQms: null });
   const [totalScanned, setTotalScanned] = useState(0);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -22,7 +21,6 @@ export default function CitizenHome() {
         if (response.ok) {
           const data = await response.json();
           setBanks(data.banks || []);
-          setIndustryAverage(data.industryAverage || {});
           setTotalScanned(data.totalScanned || 0);
         }
       } catch (err) {
@@ -192,25 +190,6 @@ export default function CitizenHome() {
           </Link>
         </motion.div>
 
-        {/* No Migration-Ready Warning */}
-        <div style={{
-          marginTop: '1.5rem', padding: '1rem 1.5rem', borderRadius: '12px',
-          background: '#FF4D4D', border: '4px solid #000000',
-          boxShadow: '6px 6px 0px #000000', textAlign: 'center'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-            <AlertTriangle size={18} color="#111111" />
-            <span style={{ color: '#111111', fontWeight: 800, fontSize: '0.95rem', textTransform: 'uppercase' }}>
-              No Indian bank has achieved Migration-Ready status yet.
-            </span>
-          </div>
-          <span style={{ color: '#111111', fontSize: '0.85rem' }}>
-            Industry average: <span style={{ color: '#111111', fontFamily: 'var(--font-mono)', fontWeight: 800 }}>
-              {industryAverage.bankQms != null ? `${industryAverage.bankQms}/100` : '—'}
-            </span>
-            {totalScanned > 0 && <> · Based on real TLS scans of {totalScanned} banks</>}
-          </span>
-        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1.5rem', maxWidth: '900px', margin: '0 auto 4rem' }}>
