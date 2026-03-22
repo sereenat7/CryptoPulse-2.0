@@ -60,6 +60,8 @@ from db.supabase_client import (
     get_scan as db_get_scan,
     save_bank_scan as db_save_bank_scan,
     save_alert_signup as db_save_alert_signup,
+    list_user_scans as db_list_user_scans,
+    get_client as db_get_client,
 )
 
 # ============================================================================
@@ -109,6 +111,42 @@ def check_rate_limit(ip: str) -> bool:
         return False
     RATE_LIMIT_STORE[ip].append(now)
     return True
+
+
+# ============================================================================
+# AUTHENTICATION HELPERS
+# ============================================================================
+
+async def get_current_user(request: Request) -> Optional[str]:
+    """Extract and verify user ID from Authorization header or query param using Supabase JWT."""
+    token = None
+
+    # Try Authorization header first
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        token = auth_header.replace("Bearer ", "")
+
+    # Fallback to query parameter (for SSE connections that can't send custom headers)
+    if not token:
+        token = request.query_params.get("token")
+
+    if not token:
+        return None
+
+    # Use Supabase client to verify the token
+    client = db_get_client()
+    if not client:
+        return None
+
+    try:
+        # Get user from token
+        response = client.auth.get_user(token)
+        if response and response.user:
+            return response.user.id
+    except Exception as e:
+        logger.debug(f"Failed to verify auth token: {e}")
+
+    return None
 
 
 # ============================================================================
@@ -1615,7 +1653,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
 
 
 @app.get("/api/scan/stream")
-async def scan_stream(domain: str, scan_id: Optional[str] = None):
+async def scan_stream(domain: str, request: Request, scan_id: Optional[str] = None):
     """SSE endpoint for real-time scan progress — REAL scanning."""
     try:
         domain = validate_domain(domain)
@@ -1625,6 +1663,9 @@ async def scan_stream(domain: str, scan_id: Optional[str] = None):
     if not scan_id:
         scan_id = generate_scan_id(domain)
 
+    # Extract user ID if authenticated
+    user_id = await get_current_user(request)
+
     # Always ensure SCAN_STORE entry exists (may have been lost on server restart)
     if scan_id not in SCAN_STORE:
         SCAN_STORE[scan_id] = {
@@ -1633,6 +1674,7 @@ async def scan_stream(domain: str, scan_id: Optional[str] = None):
             "status": "scanning",
             "progress": 0,
             "startTime": datetime.now(timezone.utc).isoformat(),
+            "user_id": user_id,  # Store user_id for authenticated scans
         }
 
     return EventSourceResponse(real_scan_pipeline(scan_id, domain))
@@ -2253,8 +2295,32 @@ async def jira_auto_close(request: JiraAutoCloseRequest):
 # ============================================================================
 
 @app.get("/api/scan-history")
-async def get_scan_history():
-    """Get all scan history for the CISO dashboard with drift data."""
+async def get_scan_history(request: Request):
+    """Get scan history. For authenticated users, returns their personal scans. For unauthenticated, returns bank demo data."""
+    # Check if user is authenticated
+    user_id = await get_current_user(request)
+
+    if user_id:
+        # Return user's personal scan history from database
+        try:
+            user_scans = await db_list_user_scans(user_id)
+            # Format the response to match frontend expectations
+            formatted_scans = []
+            for scan in user_scans:
+                formatted_scans.append({
+                    "scanId": scan.get("id"),
+                    "domain": scan.get("domain"),
+                    "status": scan.get("status"),
+                    "progress": scan.get("progress", 100),
+                    "scanDate": scan.get("start_time") or scan.get("completed_time"),
+                    "completedTime": scan.get("completed_time"),
+                })
+            return {"scans": formatted_scans, "totalScans": len(formatted_scans)}
+        except Exception as e:
+            logger.error(f"Failed to fetch user scans: {e}")
+            return {"scans": [], "totalScans": 0}
+
+    # Fallback to bank demo data for unauthenticated users (CISO dashboard)
     history = []
     for bank in BANK_DATA:
         domain = bank["domain"]

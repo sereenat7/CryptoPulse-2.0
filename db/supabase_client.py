@@ -52,6 +52,7 @@ async def save_scan(scan_id: str, data: dict) -> bool:
         record = {
             "id": scan_id,
             "domain": data.get("domain", ""),
+            "user_id": data.get("user_id"),
             "email": data.get("email"),
             "status": data.get("status", "pending"),
             "progress": data.get("progress", 0),

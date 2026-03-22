@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion'; // eslint-disable-line no-unused-vars
 import { getTierFromQms, getTierDisplay, getTierColor } from '../tierConfig';
 import { getBankLogoPath } from '../lib/bankLogos';
+import { useAuth } from '../contexts/AuthContext';
 import {
   ArrowRight, Search, Clock, Shield, FileText,
   Network, AlertTriangle, Plus, TrendingUp, TrendingDown, Minus, RefreshCw,
@@ -155,6 +156,7 @@ const QmsHistoryChart = ({ bankHistory }) => {
    DASHBOARD — QUANTUM THREAT OPERATIONS CENTER
    ════════════════════════════════════════════════════════════════════════ */
 export default function Dashboard() {
+  const { session } = useAuth();
   const [scans, setScans] = useState([]);
   const [bankHistory, setBankHistory] = useState([]);
   const [rescanning, setRescanning] = useState(null);
@@ -163,6 +165,12 @@ export default function Dashboard() {
 
   useEffect(() => {
     const fetchData = async () => {
+      // Prepare headers with auth token if available
+      const headers = {};
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
+      }
+
       try {
         const stored = JSON.parse(localStorage.getItem('cryptopulse_scans') || '[]');
         // Validate each scan entry - check if full results exist in localStorage
@@ -184,15 +192,22 @@ export default function Dashboard() {
         setScans(filteredScans);
       } catch { /* noop */ }
       try {
-        const resp = await fetch(`${API_BASE}/api/scan-history`);
+        const resp = await fetch(`${API_BASE}/api/scan-history`, { headers });
         if (resp.ok) {
           const data = await resp.json();
-          setBankHistory(data.banks || []);
+          // Handle both user scans and bank history response formats
+          if (data.scans) {
+            // User scans format
+            setScans(data.scans);
+          } else if (data.banks) {
+            // Bank history format (for unauthenticated users)
+            setBankHistory(data.banks);
+          }
         }
       } catch { /* noop */ }
     };
     fetchData();
-  }, []);
+  }, [session]);
 
   // Live clock + uptime counter
   useEffect(() => {
@@ -204,15 +219,25 @@ export default function Dashboard() {
   }, []);
 
   const handleRescan = async (domain) => {
+    // Prepare headers with auth token if available
+    const headers = {};
+    if (session?.access_token) {
+      headers['Authorization'] = `Bearer ${session.access_token}`;
+    }
+
     setRescanning(domain);
     try {
-      await fetch(`${API_BASE}/api/rescan/${encodeURIComponent(domain)}`, { method: 'POST' });
+      await fetch(`${API_BASE}/api/rescan/${encodeURIComponent(domain)}`, { method: 'POST', headers });
       setTimeout(async () => {
         try {
-          const resp = await fetch(`${API_BASE}/api/scan-history`);
+          const resp = await fetch(`${API_BASE}/api/scan-history`, { headers });
           if (resp.ok) {
             const data = await resp.json();
-            setBankHistory(data.banks || []);
+            if (data.scans) {
+              setScans(data.scans);
+            } else if (data.banks) {
+              setBankHistory(data.banks);
+            }
           }
         } catch { /* noop */ }
         setRescanning(null);

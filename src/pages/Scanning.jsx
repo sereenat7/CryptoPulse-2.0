@@ -2,10 +2,12 @@ import { useState, useEffect, useRef, useMemo, Fragment } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, Loader, CheckCircle2, Share2, AlertTriangle, Search, Globe, Lock, Network, Shield, BarChart3 } from 'lucide-react';
 import { API_BASE } from '../config';
+import { useAuth } from '../contexts/AuthContext';
 
 const DARK_GREEN = '#146c43';
 
 export default function Scanning() {
+    const { session } = useAuth();
     const { scanId } = useParams();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
@@ -75,11 +77,16 @@ export default function Scanning() {
 
     useEffect(() => {
         // Connect to real SSE scan stream from backend
-        const url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}`;
-        
+        let url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}`;
+
+        // Add auth token to URL if available (EventSource doesn't support custom headers)
+        if (session?.access_token) {
+            url += `&token=${encodeURIComponent(session.access_token)}`;
+        }
+
         let eventSource;
         let isMounted = true;
-        
+
         try {
             eventSource = new EventSource(url);
         } catch {
@@ -151,7 +158,7 @@ export default function Scanning() {
             isMounted = false;
             eventSource.close();
         };
-    }, [scanId, targetDomain, navigate]);
+    }, [scanId, targetDomain, navigate, session]);
 
     // Auto-scroll terminal
     useEffect(() => {
