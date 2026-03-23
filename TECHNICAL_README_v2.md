@@ -4,8 +4,6 @@
 
 ---
 
-## ⚡ 30-Second Judge Summary
-
 **The gap no one talks about:**
 SSL Labs tells you if Bank X is secure *today*.
 CryptoPulse tells you three things nobody else measures:
