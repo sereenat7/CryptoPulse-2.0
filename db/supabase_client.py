@@ -107,7 +107,7 @@ async def list_user_scans(user_id: str) -> List[dict]:
     try:
         resp = (
             client.table("scans")
-            .select("id, domain, status, progress, start_time, completed_time")
+            .select("id, domain, status, progress, start_time, completed_time, results")
             .eq("user_id", user_id)
             .order("start_time", desc=True)
             .limit(50)

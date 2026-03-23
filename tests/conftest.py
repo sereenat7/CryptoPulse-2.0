@@ -10,7 +10,7 @@ os.environ.setdefault("SUPABASE_SERVICE_KEY", "")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 os.environ.setdefault("SHODAN_API_KEY", "")
 os.environ.setdefault("CENSYS_PAT", "")
-os.environ.setdefault("GEMINI_API_KEY", "")
+os.environ.setdefault("OPENAI_API_KEY", "")
 
 from fastapi.testclient import TestClient
 from main import app

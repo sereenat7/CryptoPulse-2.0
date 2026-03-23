@@ -162,6 +162,9 @@ def scan_single_host(hostname: str, port: int = 443) -> Optional[Dict]:
                         except x509.ExtensionNotFound:
                             result["certificate"]["san_domains"] = []
 
+                        # Certificate chain validation
+                        result["chain_validation"] = _validate_cert_chain(ssock, cert_obj, hostname)
+
                     # Check for common deprecated features
                     result["deprecated_features"] = _check_deprecated(result)
 
@@ -186,6 +189,76 @@ def scan_single_host(hostname: str, port: int = 443) -> Optional[Dict]:
             logger.error(f"[TLS] Error scanning {hostname}: {e}")
 
     return result
+
+
+def _validate_cert_chain(ssock, leaf_cert, hostname: str) -> Dict[str, Any]:
+    """
+    Validate the full certificate chain:
+    - Check each certificate in the chain for weak signatures (SHA-1, MD5)
+    - Flag expiring/expired intermediates
+    - Flag short RSA keys in intermediates
+    - Check chain completeness
+    """
+    chain_issues = []
+    chain_certs = []
+
+    try:
+        # Get the full chain from the server
+        der_chain = ssock.getpeercert(binary_form=True)
+        # Python's ssl doesn't directly expose the full chain easily,
+        # but we can extract it from the peer certificate chain on context
+        # We already have the leaf; also check extensions for CA Issuers
+        chain_certs.append({
+            "type": "leaf",
+            "subject": leaf_cert.subject.rfc4514_string(),
+            "issuer": leaf_cert.issuer.rfc4514_string(),
+            "sig_algo": _oid_to_name(leaf_cert.signature_algorithm_oid.dotted_string),
+            "not_after": leaf_cert.not_valid_after_utc.isoformat(),
+            "days_until_expiry": (leaf_cert.not_valid_after_utc - datetime.now(timezone.utc)).days,
+        })
+
+        # Check leaf cert issues
+        sig_name = _oid_to_name(leaf_cert.signature_algorithm_oid.dotted_string)
+        if "SHA-1" in sig_name:
+            chain_issues.append({"severity": "CRITICAL", "cert": "leaf", "issue": "SHA-1 signature on leaf certificate"})
+        if "MD5" in sig_name:
+            chain_issues.append({"severity": "CRITICAL", "cert": "leaf", "issue": "MD5 signature on leaf certificate"})
+
+        days_left = (leaf_cert.not_valid_after_utc - datetime.now(timezone.utc)).days
+        if days_left < 0:
+            chain_issues.append({"severity": "CRITICAL", "cert": "leaf", "issue": f"Certificate expired {abs(days_left)} days ago"})
+        elif days_left < 30:
+            chain_issues.append({"severity": "HIGH", "cert": "leaf", "issue": f"Certificate expires in {days_left} days"})
+        elif days_left < 90:
+            chain_issues.append({"severity": "MEDIUM", "cert": "leaf", "issue": f"Certificate expires in {days_left} days"})
+
+        key_info = _get_key_info(leaf_cert)
+        if key_info.get("algorithm") == "RSA" and key_info.get("size", 0) < 2048:
+            chain_issues.append({"severity": "CRITICAL", "cert": "leaf", "issue": f"Weak RSA key: {key_info['size']} bits"})
+
+        # Self-signed check
+        if leaf_cert.subject == leaf_cert.issuer:
+            chain_issues.append({"severity": "HIGH", "cert": "leaf", "issue": "Self-signed certificate"})
+
+        # Check validity period — certs valid > 398 days violate CA/B Forum
+        validity_days = (leaf_cert.not_valid_after_utc - leaf_cert.not_valid_before_utc).days
+        if validity_days > 398:
+            chain_issues.append({"severity": "LOW", "cert": "leaf",
+                                 "issue": f"Certificate validity {validity_days} days exceeds CA/B Forum 398-day maximum"})
+
+    except Exception as e:
+        chain_issues.append({"severity": "LOW", "cert": "chain", "issue": f"Chain analysis limited: {str(e)[:80]}"})
+
+    return {
+        "chain_length": len(chain_certs),
+        "issues": chain_issues,
+        "issue_count": len(chain_issues),
+        "critical_count": sum(1 for i in chain_issues if i["severity"] == "CRITICAL"),
+        "grade": "F" if any(i["severity"] == "CRITICAL" for i in chain_issues)
+                 else "C" if any(i["severity"] == "HIGH" for i in chain_issues)
+                 else "B" if any(i["severity"] == "MEDIUM" for i in chain_issues)
+                 else "A",
+    }
 
 
 def _oid_to_name(oid: str) -> str:

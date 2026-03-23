@@ -25,25 +25,55 @@ from datetime import datetime, timezone
 
 logger = logging.getLogger("cryptopulse.api")
 
-# Common API discovery paths
+# Common API discovery paths — expanded for broader coverage
 API_DISCOVERY_PATHS = [
+    # OAuth / OpenID
     "/.well-known/openid-configuration",
     "/.well-known/oauth-authorization-server",
+    "/.well-known/jwks.json",
+    "/.well-known/security.txt",
+    # Swagger / OpenAPI
     "/api-docs",
     "/swagger.json",
     "/swagger.yaml",
+    "/swagger-ui.html",
     "/openapi.json",
+    "/openapi.yaml",
     "/v1/api-docs",
+    "/v2/api-docs",
+    "/v3/api-docs",
     "/api/v1/swagger",
-    "/.well-known/security.txt",
+    "/api/v2/swagger",
+    # Health / status (reveals framework + crypto stack)
+    "/health",
+    "/actuator/health",
+    "/actuator/info",
+    "/status",
+    "/ping",
+    # GraphQL
+    "/graphql",
+    "/api/graphql",
+    # gRPC reflection
+    "/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo",
 ]
 
-# RBI Account Aggregator FIP endpoints (India-specific)
+# RBI Account Aggregator FIP endpoints (India-specific) — expanded
 AA_FRAMEWORK_PATHS = [
     "/FIP/Accounts/discover",
     "/FIP/Accounts/link",
     "/FIP/Consent",
     "/FIP/FI/fetch",
+    "/FIP/heartbeat",
+    "/AA/Accounts/discover",
+    "/AA/Consent",
+    "/v1/FIP/Accounts/discover",
+    "/v2/FIP/Accounts/discover",
+    # UPI / NPCI patterns
+    "/upi/v1/status",
+    "/api/upi/validate",
+    # SWIFT / Alliance Gateway
+    "/swift/v1/fin",
+    "/swiftnet/v1/connect",
 ]
 
 # JWT signing algorithm risk mapping
@@ -75,9 +105,16 @@ async def discover_api_endpoints(domain: str, subdomains: Set[str],
     api_endpoints = []
     seen = set()
 
-    # Method 1: Pattern-match API subdomains from CT logs
-    api_patterns = ["api.", "rest.", "gateway.", "service.", "developer.", "dev-api.", "open.",
-                     "partner.", "fip.", "aa.", "upi.", "mobile-api."]
+    # Method 1: Pattern-match API subdomains from CT logs — expanded patterns
+    api_patterns = [
+        "api.", "api-", "rest.", "gateway.", "gw.", "service.", "services.",
+        "developer.", "developers.", "dev-api.", "open.", "openapi.",
+        "partner.", "partners.", "fip.", "aa.", "upi.", "mobile-api.",
+        "oauth.", "auth.", "sso.", "iam.", "identity.",
+        "payments.", "pay.", "banking-api.", "retail-api.", "corporate-api.",
+        "microservice.", "ms.", "backend.", "v1.", "v2.", "v3.",
+        "swift.", "npci.", "rtgs.", "neft.", "imps.",
+    ]
     for subdomain in subdomains:
         for pattern in api_patterns:
             if subdomain.lower().startswith(pattern) and subdomain not in seen:
@@ -106,14 +143,27 @@ async def discover_api_endpoints(domain: str, subdomains: Set[str],
                         })
                         break
 
-    # Method 3: Probe standard API subdomains (not just root domain)
+    # Method 3: Probe standard API subdomains — expanded list
     standard_api_subs = [
         domain,
         f"api.{domain}",
+        f"api2.{domain}",
         f"gateway.{domain}",
+        f"gw.{domain}",
         f"service.{domain}",
+        f"services.{domain}",
         f"developer.{domain}",
         f"open.{domain}",
+        f"oauth.{domain}",
+        f"auth.{domain}",
+        f"sso.{domain}",
+        f"upi.{domain}",
+        f"payments.{domain}",
+        f"mobile-api.{domain}",
+        f"corporate.{domain}",
+        f"retail.{domain}",
+        f"v1.{domain}",
+        f"v2.{domain}",
     ]
     for target in standard_api_subs:
         if target in seen:

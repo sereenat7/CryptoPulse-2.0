@@ -171,36 +171,46 @@ export default function Dashboard() {
         headers['Authorization'] = `Bearer ${session.access_token}`;
       }
 
+      // Load and validate local scans first so the UI is never blank
+      let localScans = [];
       try {
         const stored = JSON.parse(localStorage.getItem('cryptopulse_scans') || '[]');
-        // Validate each scan entry - check if full results exist in localStorage
         const validatedScans = stored.map(scan => {
           const hasFullResults = localStorage.getItem(`cryptopulse_result_${scan.scanId}`);
           return { ...scan, hasFullResults: !!hasFullResults };
         });
-        // Filter out scans older than 7 days that don't have cached results
         const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-        const filteredScans = validatedScans.filter(scan => {
+        localScans = validatedScans.filter(scan => {
           const scanDate = scan.date ? new Date(scan.date).getTime() : 0;
-          // Keep if has full results OR is less than 7 days old
           return scan.hasFullResults || scanDate > sevenDaysAgo;
         });
-        // Update localStorage with cleaned list
-        if (filteredScans.length !== stored.length) {
-          localStorage.setItem('cryptopulse_scans', JSON.stringify(filteredScans));
+        if (localScans.length !== stored.length) {
+          localStorage.setItem('cryptopulse_scans', JSON.stringify(localScans));
         }
-        setScans(filteredScans);
+        setScans(localScans);
       } catch { /* noop */ }
+
       try {
         const resp = await fetch(`${API_BASE}/api/scan-history`, { headers });
         if (resp.ok) {
           const data = await resp.json();
-          // Handle both user scans and bank history response formats
           if (data.scans) {
-            // User scans format
-            setScans(data.scans);
+            // Merge API scans with localStorage scans: API is source-of-truth for known IDs,
+            // but keep any local-only scans that aren't in the API response yet.
+            const apiIds = new Set(data.scans.map(s => s.scanId));
+            const localOnly = localScans.filter(s => !apiIds.has(s.scanId));
+            // Prefer API data but fall back to local cache for bankQms if API returned null
+            const merged = data.scans.map(apiScan => {
+              const local = localScans.find(l => l.scanId === apiScan.scanId);
+              return {
+                ...apiScan,
+                bankQms: apiScan.bankQms ?? local?.bankQms ?? null,
+                tier: apiScan.tier ?? local?.tier ?? null,
+                date: apiScan.date || apiScan.scanDate || local?.date || null,
+              };
+            });
+            setScans([...merged, ...localOnly]);
           } else if (data.banks) {
-            // Bank history format (for unauthenticated users)
             setBankHistory(data.banks);
           }
         }
@@ -400,7 +410,7 @@ export default function Dashboard() {
               color: '#111111', letterSpacing: '0.05em',
               boxShadow: '4px 4px 0px #000000',
             }}>
-              {currentTime.toLocaleTimeString('en-US', { hour12: false })} UTC
+              {currentTime.toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' })} IST
             </div>
           </div>
         </div>
@@ -807,6 +817,79 @@ export default function Dashboard() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </motion.div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════
+          SECTION 4B: QMS TREND LINE (shows score progression over scans)
+          ════════════════════════════════════════════════════════════════ */}
+      {scans.length >= 2 && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.55 }}
+          style={{ ...panelStyle, margin: '1rem 1.5rem 0', padding: '0', overflow: 'hidden' }}
+        >
+          <div style={panelHeaderStyle}>
+            <TrendingUp size={12} color="#111111" /> QMS SCORE TREND — YOUR SCANS OVER TIME
+          </div>
+          <div style={{ padding: '1rem 1.5rem' }}>
+            {(() => {
+              // Build timeline from scans (oldest → newest)
+              const sorted = scans.filter(s => s.bankQms != null && s.date).sort((a, b) => new Date(a.date) - new Date(b.date));
+              if (sorted.length < 2) return <div style={{ color: '#555555', fontSize: '0.8rem', textAlign: 'center', padding: '1rem' }}>Need at least 2 completed scans to show trend</div>;
+
+              const W = 600, H = 160, PX = 40, PY = 20;
+              const scores = sorted.map(s => s.bankQms);
+              const minS = Math.min(...scores, 0);
+              const maxS = Math.max(...scores, 100);
+              const range = maxS - minS || 1;
+
+              const pts = sorted.map((s, i) => {
+                const x = PX + (i / (sorted.length - 1)) * (W - PX * 2);
+                const y = PY + (1 - (s.bankQms - minS) / range) * (H - PY * 2);
+                return { x, y, score: s.bankQms, domain: s.domain, date: s.date };
+              });
+              const line = pts.map(p => `${p.x},${p.y}`).join(' ');
+              const area = `${PX},${H - PY} ` + line + ` ${pts[pts.length - 1].x},${H - PY}`;
+
+              // Color based on latest score
+              const latest = scores[scores.length - 1];
+              const trendColor = latest >= 70 ? '#22c55e' : latest >= 45 ? '#f59e0b' : '#dc2626';
+
+              return (
+                <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+                  {/* Grid lines */}
+                  {[0, 25, 50, 75, 100].map(v => {
+                    const y = PY + (1 - (v - minS) / range) * (H - PY * 2);
+                    return y >= PY && y <= H - PY ? (
+                      <g key={v}>
+                        <line x1={PX} y1={y} x2={W - PX} y2={y} stroke="#ccc" strokeWidth="0.5" strokeDasharray="4,4" />
+                        <text x={PX - 6} y={y + 3} textAnchor="end" fontSize="8" fill="#888" fontFamily="var(--font-mono)">{v}</text>
+                      </g>
+                    ) : null;
+                  })}
+
+                  {/* Area fill */}
+                  <polygon points={area} fill={trendColor} opacity="0.12" />
+
+                  {/* Line */}
+                  <polyline points={line} fill="none" stroke={trendColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+
+                  {/* Points + labels */}
+                  {pts.map((p, i) => (
+                    <g key={i}>
+                      <circle cx={p.x} cy={p.y} r="4" fill="#fff" stroke={trendColor} strokeWidth="2" />
+                      <text x={p.x} y={p.y - 8} textAnchor="middle" fontSize="8" fill="#111" fontWeight="700" fontFamily="var(--font-mono)">{p.score}</text>
+                      <text x={p.x} y={H - 4} textAnchor="middle" fontSize="6" fill="#888" fontFamily="var(--font-mono)">
+                        {new Date(p.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                      </text>
+                    </g>
+                  ))}
+                </svg>
+              );
+            })()}
           </div>
         </motion.div>
       )}

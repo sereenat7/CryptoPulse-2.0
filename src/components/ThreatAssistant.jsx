@@ -56,7 +56,12 @@ export default function ThreatAssistant({ scanId, scanData }) {
         body: JSON.stringify({ message: text, scan_id: scanId }),
       });
       const data = await resp.json();
-      setMessages(prev => [...prev, { role: 'assistant', content: data.response || 'No response received.' }]);
+      const assistantMsg = { role: 'assistant', content: data.response || 'No response received.' };
+      // Parse follow-up suggestions from the response if provided
+      if (data.followups && data.followups.length > 0) {
+        assistantMsg.followups = data.followups;
+      }
+      setMessages(prev => [...prev, assistantMsg]);
     } catch {
       setMessages(prev => [...prev, { role: 'assistant', content: 'Could not connect to the backend. Make sure it is running on port 8000.' }]);
     } finally {
@@ -172,29 +177,55 @@ export default function ThreatAssistant({ scanId, scanData }) {
               </div>
             )}
             {messages.map((msg, i) => (
-              <div key={i} style={{
-                marginBottom: '12px',
-                display: 'flex',
-                justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
-              }}>
+              <div key={i}>
                 <div style={{
-                  maxWidth: '85%',
-                  padding: '10px 14px',
-                  borderRadius: msg.role === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
-                  background: msg.role === 'user'
-                    ? 'linear-gradient(135deg, #0066ff, #00b4ff)'
-                    : '#fffef0',
-                  border: msg.role === 'user' ? 'none' : '1px solid rgba(255,200,0,0.2)',
-                  color: msg.role === 'user' ? '#ffffff' : '#111111',
-                  fontSize: '0.82rem',
-                  lineHeight: 1.6,
+                  marginBottom: msg.followups ? '6px' : '12px',
+                  display: 'flex',
+                  justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
                 }}>
-                  {msg.role === 'user' ? (
-                    msg.content
-                  ) : (
-                    <div dangerouslySetInnerHTML={{ __html: markdownToHtml(msg.content) }} />
-                  )}
+                  <div style={{
+                    maxWidth: '85%',
+                    padding: '10px 14px',
+                    borderRadius: msg.role === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+                    background: msg.role === 'user'
+                      ? 'linear-gradient(135deg, #0066ff, #00b4ff)'
+                      : '#fffef0',
+                    border: msg.role === 'user' ? 'none' : '1px solid rgba(255,200,0,0.2)',
+                    color: msg.role === 'user' ? '#ffffff' : '#111111',
+                    fontSize: '0.82rem',
+                    lineHeight: 1.6,
+                  }}>
+                    {msg.role === 'user' ? (
+                      msg.content
+                    ) : (
+                      <div dangerouslySetInnerHTML={{ __html: markdownToHtml(msg.content) }} />
+                    )}
+                  </div>
                 </div>
+                {/* Follow-up suggestions */}
+                {msg.followups && msg.followups.length > 0 && (
+                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginBottom: '12px', paddingLeft: '4px' }}>
+                    {msg.followups.map((fu, j) => (
+                      <button key={j}
+                        onClick={() => { setInput(''); sendQuery(fu); }}
+                        disabled={loading}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '3px',
+                          padding: '4px 10px', fontSize: '0.68rem',
+                          background: '#f0f7ff',
+                          border: '1px solid rgba(0,100,255,0.15)',
+                          borderRadius: '16px', cursor: 'pointer',
+                          color: '#0066ff',
+                          transition: 'all 0.2s',
+                        }}
+                        onMouseOver={e => { e.currentTarget.style.background = '#e0efff'; }}
+                        onMouseOut={e => { e.currentTarget.style.background = '#f0f7ff'; }}
+                      >
+                        → {fu}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
             {loading && (

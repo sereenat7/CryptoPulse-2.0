@@ -56,6 +56,9 @@ from scanner.vpn_scanner import (
     calculate_vpn_penalty,
 )
 from scanner.api_scanner import discover_api_endpoints, scan_api_endpoints_batch
+from scanner.http_security_scanner import (
+    scan_http_security_batch, check_dnssec,
+)
 
 # Database (optional — falls back to in-memory if Supabase not configured)
 from db.supabase_client import (
@@ -77,6 +80,25 @@ logging.basicConfig(
     format="%(asctime)s [%(name)s] %(levelname)s: %(message)s"
 )
 logger = logging.getLogger("cryptopulse")
+
+# ── Dedicated audit logger for security-relevant events ──
+AUDIT_LOG_DIR = Path(__file__).parent / "logs"
+AUDIT_LOG_DIR.mkdir(exist_ok=True)
+
+audit_logger = logging.getLogger("cryptopulse.audit")
+audit_logger.setLevel(logging.INFO)
+_audit_handler = logging.FileHandler(AUDIT_LOG_DIR / "audit.log")
+_audit_handler.setFormatter(logging.Formatter(
+    '{"timestamp":"%(asctime)s","level":"%(levelname)s","event":"%(message)s"}'
+))
+audit_logger.addHandler(_audit_handler)
+
+
+def audit_log(event: str, **kwargs):
+    """Write a structured audit log entry for security-relevant actions."""
+    details = " ".join(f"{k}={v}" for k, v in kwargs.items())
+    audit_logger.info(f"{event} {details}")
+
 
 # ============================================================================
 # APP SETUP
@@ -146,9 +168,12 @@ async def get_current_user(request: Request) -> Optional[str]:
         # Get user from token
         response = client.auth.get_user(token)
         if response and response.user:
+            audit_log("AUTH_SUCCESS", user_id=response.user.id,
+                      path=request.url.path)
             return response.user.id
     except Exception as e:
         logger.debug(f"Failed to verify auth token: {e}")
+        audit_log("AUTH_FAILED", path=request.url.path, error=str(e)[:60])
 
     return None
 
@@ -161,6 +186,37 @@ SCAN_STORE: Dict[str, Dict[str, Any]] = {}
 WATCHERS_STORE: Dict[str, int] = {}
 ATTESTATION_STORE: Dict[str, Dict[str, Any]] = {}
 ALERT_SIGNUPS: list = []
+
+# ── DNS/TLS result cache with TTL (avoids redundant lookups on re-scans) ──
+# Keyed by domain → {timestamp, ct_subdomains, live_hosts, tls_results}
+SCAN_RESULT_CACHE: Dict[str, Dict[str, Any]] = {}
+SCAN_CACHE_TTL = int(os.getenv("SCAN_CACHE_TTL", "3600"))  # 1 hour default
+
+
+def _get_cached_scan(domain: str) -> Optional[Dict]:
+    """Return cached scan sub-results for a domain if still within TTL."""
+    entry = SCAN_RESULT_CACHE.get(domain)
+    if not entry:
+        return None
+    age = time.time() - entry.get("timestamp", 0)
+    if age > SCAN_CACHE_TTL:
+        del SCAN_RESULT_CACHE[domain]
+        logger.info(f"[CACHE] Cache expired for {domain} (age={int(age)}s, TTL={SCAN_CACHE_TTL}s)")
+        return None
+    logger.info(f"[CACHE] Cache hit for {domain} (age={int(age)}s)")
+    return entry
+
+
+def _set_cached_scan(domain: str, ct_subdomains, live_hosts, tls_results):
+    """Cache scan sub-results for a domain."""
+    SCAN_RESULT_CACHE[domain] = {
+        "timestamp": time.time(),
+        "ct_subdomains": ct_subdomains,
+        "live_hosts": live_hosts,
+        "tls_results": tls_results,
+    }
+    logger.info(f"[CACHE] Cached scan results for {domain} "
+                f"({len(ct_subdomains)} subs, {len(live_hosts)} hosts, {len(tls_results)} tls)")
 
 # File-based persistence for scan results (fallback when Supabase is not configured)
 SCAN_CACHE_DIR = Path(__file__).parent / ".scan_cache"
@@ -999,6 +1055,7 @@ async def start_scan(request: ScanRequest, req: Request):
     client_ip = req.client.host if req.client else "unknown"
 
     if not check_rate_limit(client_ip):
+        audit_log("SCAN_RATE_LIMITED", ip=client_ip, domain=request.domain)
         raise HTTPException(
             status_code=429,
             detail="Rate limited: max 3 scans per hour. Please wait."
@@ -1008,9 +1065,12 @@ async def start_scan(request: ScanRequest, req: Request):
     try:
         domain = validate_domain(request.domain)
     except ValueError as e:
+        audit_log("SCAN_INVALID_DOMAIN", ip=client_ip, domain=request.domain, error=str(e))
         raise HTTPException(status_code=400, detail=str(e))
 
     scan_id = generate_scan_id(domain)
+    audit_log("SCAN_STARTED", scan_id=scan_id, domain=domain, ip=client_ip,
+              email=request.email or "anonymous")
 
     SCAN_STORE[scan_id] = {
         "scanId": scan_id,
@@ -1129,14 +1189,20 @@ async def real_scan_pipeline(scan_id: str, domain: str):
 
     step = 0
 
+    # Check for cached CT/DNS/TLS results (avoids redundant lookups on re-scans)
+    cached = _get_cached_scan(domain)
+
     # ═══════════════════════════════════════════════════════════════
     # LAYER 1: Certificate Transparency Log Search
     # ═══════════════════════════════════════════════════════════════
     step += 1
-    yield emit(step, f"[CT] Querying crt.sh Certificate Transparency logs for *.{domain}", 5)
-    await asyncio.sleep(0.3)
-
-    subdomains = await ct_log_search(domain, timeout=30)
+    if cached and cached.get("ct_subdomains"):
+        subdomains = cached["ct_subdomains"]
+        yield emit(step, f"[CT] Using cached CT results — {len(subdomains)} subdomains (cache TTL: {SCAN_CACHE_TTL}s)", 5)
+    else:
+        yield emit(step, f"[CT] Querying crt.sh Certificate Transparency logs for *.{domain}", 5)
+        await asyncio.sleep(0.3)
+        subdomains = await ct_log_search(domain, timeout=30)
 
     # Always include the main domain
     subdomains.add(domain)
@@ -1150,9 +1216,12 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     # LAYER 2: DNS Resolution — Filter to live hosts
     # ═══════════════════════════════════════════════════════════════
     step += 1
-    yield emit(step, f"[DNS] Resolving {len(subdomains)} hostnames via Google/Cloudflare DNS", 18)
-
-    live_hosts = await resolve_subdomains(subdomains, bank_domain=domain)
+    if cached and cached.get("live_hosts"):
+        live_hosts = cached["live_hosts"]
+        yield emit(step, f"[DNS] Using cached DNS results — {len(live_hosts)} live hosts", 18)
+    else:
+        yield emit(step, f"[DNS] Resolving {len(subdomains)} hostnames via Google/Cloudflare DNS", 18)
+        live_hosts = await resolve_subdomains(subdomains, bank_domain=domain)
 
     step += 1
     yield emit(step, f"[DNS] {len(live_hosts)} live hosts confirmed, {len(subdomains) - len(live_hosts)} NXDOMAIN", 28)
@@ -1162,20 +1231,23 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     # LAYER 3: TLS Handshake Scanning
     # ═══════════════════════════════════════════════════════════════
 
-    # Limit to first 30 hosts for reasonable scan time
-    hosts_to_scan = live_hosts[:30]
+    # Scan up to 60 hosts for thorough coverage (up from 30)
+    hosts_to_scan = live_hosts[:60]
 
     step += 1
-    yield emit(step, f"[TLS] Starting TLS handshake scan on {len(hosts_to_scan)} endpoints (3 concurrent)", 32)
+    yield emit(step, f"[TLS] Starting TLS handshake scan on {len(hosts_to_scan)} endpoints (5 concurrent)", 32)
 
     # Categorize endpoints before scanning
     for host in hosts_to_scan:
         host["category"] = categorize_endpoint(host["hostname"])
 
-    tls_results = await scan_hosts_batch(hosts_to_scan, max_concurrent=3)
+    tls_results = await scan_hosts_batch(hosts_to_scan, max_concurrent=5)
 
     successful_tls = [r for r in tls_results if not r.get("error")]
     failed_tls = [r for r in tls_results if r.get("error")]
+
+    # Cache CT/DNS/TLS results for re-scans (TTL-based)
+    _set_cached_scan(domain, subdomains, live_hosts, tls_results)
 
     # Attach category from host info
     host_category_map = {h["hostname"]: h.get("category", "web") for h in hosts_to_scan}
@@ -1224,9 +1296,9 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     vendor_tls_results = {}
     ecosystem_hosts = set()
 
-    # Check CNAME chains for all live hosts
+    # Check CNAME chains for all live hosts (increased from 20 to 40)
     cname_count = 0
-    for host in live_hosts[:20]:  # Limit to avoid timeout
+    for host in live_hosts[:40]:  # Expanded for better vendor coverage
         chain = await resolve_cname_chain(host["hostname"])
         if chain:
             cname_count += 1
@@ -1271,8 +1343,8 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         yield emit(step, f"[ECOSYSTEM] TLS scanning {len(scannable_vendor_hosts)} vendor endpoints "
                     f"({len(vendor_data) - len(scannable_vendor_hosts)} CDN edges skipped)", 68)
 
-        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(scannable_vendor_hosts)[:15]]
-        vendor_tls_raw = await scan_hosts_batch(vendor_hosts_list, max_concurrent=3)
+        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(scannable_vendor_hosts)[:30]]
+        vendor_tls_raw = await scan_hosts_batch(vendor_hosts_list, max_concurrent=5)
 
         # Group vendor TLS results by vendor domain
         for vr in vendor_tls_raw:
@@ -1330,7 +1402,7 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         if api_endpoints:
             step += 1
             yield emit(step, f"[API] Found {len(api_endpoints)} API candidates — scanning JWT/OAuth", 78)
-            api_results = await scan_api_endpoints_batch(api_endpoints[:10], max_concurrent=2)
+            api_results = await scan_api_endpoints_batch(api_endpoints[:20], max_concurrent=4)
             jwt_found = [a for a in api_results if a.get("jwt_algorithm")]
             oauth_found = [a for a in api_results if a.get("oauth_signing_algs")]
             step += 1
@@ -1346,10 +1418,68 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     await asyncio.sleep(0.3)
 
     # ═══════════════════════════════════════════════════════════════
-    # LAYER 7: QMS Calculation (6-Layer Research-Backed)
+    # LAYER 7: HTTP Security Headers + DNSSEC + Misconfig Probes
+    # ═══════════════════════════════════════════════════════════════
+    http_security_results = []
+    dnssec_result = {}
+    try:
+        step += 1
+        # Pick top 10 successful hosts for header scanning (main domain first)
+        header_targets = [domain]
+        for r in successful_tls[:9]:
+            h = r.get("hostname", "")
+            if h and h not in header_targets:
+                header_targets.append(h)
+        yield emit(step, f"[HEADERS] Scanning HTTP security headers on {len(header_targets)} endpoints", 81)
+        http_security_results = await scan_http_security_batch(header_targets[:10], max_concurrent=5)
+
+        # Summarise header scan
+        avg_score = 0
+        if http_security_results:
+            scores = [r.get("security_headers", {}).get("score", 0) for r in http_security_results]
+            avg_score = round(sum(scores) / len(scores)) if scores else 0
+        misconfig_total = sum(r.get("misconfigurations", {}).get("findings_count", 0) for r in http_security_results)
+        critical_misconfigs = sum(r.get("misconfigurations", {}).get("critical_findings", 0) for r in http_security_results)
+
+        step += 1
+        yield emit(step, f"[HEADERS] Average security header score: {avg_score}/100 | "
+                    f"{misconfig_total} misconfigs found ({critical_misconfigs} critical)", 82)
+
+        if critical_misconfigs > 0:
+            step += 1
+            crit_findings = []
+            for r in http_security_results:
+                for f in r.get("misconfigurations", {}).get("findings", []):
+                    if f["risk"] == "CRITICAL":
+                        crit_findings.append(f"{r['hostname']}{f['path']}")
+            yield emit(step, f"[HEADERS] ⚠ CRITICAL exposures: {', '.join(crit_findings[:5])}", 82)
+
+    except Exception as e:
+        logger.warning(f"[HEADERS] HTTP security scan failed: {e}")
+        step += 1
+        yield emit(step, f"[HEADERS] HTTP security scan skipped: {str(e)[:60]}", 82)
+    await asyncio.sleep(0.3)
+
+    # DNSSEC check
+    try:
+        step += 1
+        yield emit(step, f"[DNSSEC] Checking DNSSEC status for {domain}", 83)
+        loop = asyncio.get_event_loop()
+        dnssec_result = await loop.run_in_executor(None, check_dnssec, domain)
+        dnssec_status = "ENABLED" if dnssec_result.get("enabled") else "NOT ENABLED"
+        step += 1
+        yield emit(step, f"[DNSSEC] {dnssec_status} — {dnssec_result.get('note', '')}", 84)
+    except Exception as e:
+        logger.warning(f"[DNSSEC] Check failed: {e}")
+        step += 1
+        yield emit(step, f"[DNSSEC] Check skipped: {str(e)[:60]}", 84)
+    await asyncio.sleep(0.3)
+
+    # ═══════════════════════════════════════════════════════════════
+    # LAYER 8: QMS Calculation (6-Layer Research-Backed)
     # ═══════════════════════════════════════════════════════════════
     step += 1
-    yield emit(step, "[QMS] Calculating 6-layer Quantum Migration Score from real data", 82)
+    yield emit(step, "[QMS] Calculating 6-layer Quantum Migration Score from real data", 85)
     await asyncio.sleep(0.3)
 
     # Bank QMS — from the target domain's own endpoints
@@ -1604,6 +1734,44 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         "bankQmsBreakdown": bank_qms_data.get("breakdown", {}),
         "bankQmsFactors": bank_qms_data.get("factors", {}),
         "ecosystemQmsBreakdown": ecosystem_qms_data,
+        # ── HTTP Security Headers ──
+        "httpSecurityResults": [
+            {
+                "hostname": r["hostname"],
+                "score": r.get("security_headers", {}).get("score", 0),
+                "grade": r.get("security_headers", {}).get("grade", "?"),
+                "headers_present": r.get("security_headers", {}).get("headers_present_count", 0),
+                "headers_total": r.get("security_headers", {}).get("headers_total_checked", 0),
+                "issues": r.get("security_headers", {}).get("issues", []),
+                "cors_wildcard": r.get("security_headers", {}).get("cors_wildcard", False),
+            }
+            for r in http_security_results
+        ],
+        "httpSecurityAvgScore": round(
+            sum(r.get("security_headers", {}).get("score", 0) for r in http_security_results) /
+            max(len(http_security_results), 1)
+        ),
+        # ── Misconfigurations ──
+        "misconfigFindings": [
+            finding
+            for r in http_security_results
+            for finding in r.get("misconfigurations", {}).get("findings", [])
+        ],
+        "misconfigCount": sum(
+            r.get("misconfigurations", {}).get("findings_count", 0) for r in http_security_results
+        ),
+        # ── DNSSEC ──
+        "dnssec": dnssec_result,
+        # ── Certificate Chain Issues ──
+        "certChainIssues": [
+            {
+                "hostname": r.get("hostname", ""),
+                "grade": r.get("chain_validation", {}).get("grade", "?"),
+                "issues": r.get("chain_validation", {}).get("issues", []),
+            }
+            for r in successful_tls
+            if r.get("chain_validation", {}).get("issues")
+        ],
         "source": "real_scan",
     }
 
@@ -1638,6 +1806,15 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     bank_entry = next((b for b in BANK_DATA if b["domain"] == domain), None)
     if bank_entry:
         BANK_SCAN_CACHE[domain] = results
+
+    # Audit log for completed scan
+    audit_log("SCAN_COMPLETED", scan_id=scan_id, domain=domain,
+              bank_qms=bank_score_display,
+              ecosystem_qms=ecosystem_qms_data.get("score", "?"),
+              endpoints=len(successful_tls), vendors=len(vendor_data),
+              vpn_endpoints=len(vpn_results), api_endpoints=len(api_results),
+              http_security_avg=round(sum(r.get("security_headers", {}).get("score", 0) for r in http_security_results) / max(len(http_security_results), 1)),
+              dnssec_enabled=dnssec_result.get("enabled", False))
 
     step += 1
     yield emit(step, f"[COMPLETE] Scan finished — {len(successful_tls)} endpoints, {len(vendor_data)} vendors, Bank QMS: {bank_score_display}", 100)
@@ -1678,8 +1855,12 @@ async def scan_stream(domain: str, request: Request, scan_id: Optional[str] = No
             "status": "scanning",
             "progress": 0,
             "startTime": datetime.now(timezone.utc).isoformat(),
-            "user_id": user_id,  # Store user_id for authenticated scans
+            "user_id": user_id,
         }
+    else:
+        # Entry may have been created by /api/scan/start without user_id — patch it in now
+        if user_id and not SCAN_STORE[scan_id].get("user_id"):
+            SCAN_STORE[scan_id]["user_id"] = user_id
 
     return EventSourceResponse(real_scan_pipeline(scan_id, domain))
 
@@ -2311,13 +2492,39 @@ async def get_scan_history(request: Request):
             # Format the response to match frontend expectations
             formatted_scans = []
             for scan in user_scans:
+                # Parse results JSON to extract QMS scores and tier
+                raw_results = scan.get("results")
+                if isinstance(raw_results, str):
+                    try:
+                        raw_results = json.loads(raw_results)
+                    except Exception:
+                        raw_results = {}
+                elif not isinstance(raw_results, dict):
+                    raw_results = {}
+
+                bank_qms = raw_results.get("bankQms") if raw_results else None
+                ecosystem_qms = raw_results.get("ecosystemQms") if raw_results else None
+                tier = raw_results.get("tier") if raw_results else None
+
+                # Also check SCAN_STORE in case this scan is still in memory
+                store_entry = SCAN_STORE.get(scan.get("id"), {})
+                store_results = store_entry.get("results", {})
+                if store_results and bank_qms is None:
+                    bank_qms = store_results.get("bankQms")
+                    ecosystem_qms = store_results.get("ecosystemQms")
+                    tier = store_results.get("tier")
+
                 formatted_scans.append({
                     "scanId": scan.get("id"),
                     "domain": scan.get("domain"),
                     "status": scan.get("status"),
                     "progress": scan.get("progress", 100),
-                    "scanDate": scan.get("start_time") or scan.get("completed_time"),
+                    "date": scan.get("completed_time") or scan.get("start_time"),
+                    "scanDate": scan.get("completed_time") or scan.get("start_time"),
                     "completedTime": scan.get("completed_time"),
+                    "bankQms": bank_qms,
+                    "ecosystemQms": ecosystem_qms,
+                    "tier": tier,
                 })
             return {"scans": formatted_scans, "totalScans": len(formatted_scans)}
         except Exception as e:
@@ -2541,13 +2748,44 @@ async def quick_scan(domain: str):
 
 
 # ============================================================================
-# LLM INTEGRATION — Migration roadmap + Executive brief via Google Gemini
+# LLM INTEGRATION — Migration roadmap + Executive brief via Gemma 3 4B (Ollama)
 # ============================================================================
+
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:4b")
+
+
+async def _ollama_chat(messages: list, temperature: float = 0.4, timeout: float = 60.0) -> Optional[str]:
+    """
+    Call the local Ollama API (Gemma 3 4B).
+    Returns the assistant content string, or None on failure.
+    POST http://localhost:11434/api/chat
+    """
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(
+                f"{OLLAMA_BASE_URL}/api/chat",
+                json={
+                    "model": OLLAMA_MODEL,
+                    "messages": messages,
+                    "stream": False,
+                    "options": {"temperature": temperature},
+                },
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                return data.get("message", {}).get("content")
+            else:
+                logger.error(f"[OLLAMA] Error {resp.status_code}: {resp.text[:200]}")
+    except Exception as e:
+        logger.error(f"[OLLAMA] Request failed: {e}")
+    return None
+
 
 class LLMRoadmapRequest(BaseModel):
     scan_id: str
-    provider: str = "gemini"        # "gemini"
-    api_key: Optional[str] = None   # User's API key or env var
+    provider: str = "ollama"
+    api_key: Optional[str] = None   # Kept for backwards-compat but unused
 
 
 def _build_llm_prompt(results: dict) -> str:
@@ -2609,7 +2847,8 @@ Return valid JSON with this exact structure:
 @app.post("/api/llm/roadmap")
 async def generate_llm_roadmap(request: LLMRoadmapRequest):
     """
-    Generate a migration roadmap and executive brief using Google Gemini.
+    Generate a migration roadmap and executive brief using Gemma 3 4B via Ollama.
+    Falls back to deterministic roadmap if Ollama is unavailable.
     """
     if request.scan_id not in SCAN_STORE or not SCAN_STORE[request.scan_id].get("results"):
         raise HTTPException(status_code=404, detail="Scan not found or incomplete")
@@ -2617,63 +2856,38 @@ async def generate_llm_roadmap(request: LLMRoadmapRequest):
     results = SCAN_STORE[request.scan_id]["results"]
     prompt = _build_llm_prompt(results)
 
-    # Resolve API key: request body > env var
-    api_key = request.api_key or os.environ.get("GEMINI_API_KEY")
+    content = await _ollama_chat(
+        messages=[
+            {"role": "system", "content": "You are a cryptography consultant. Return valid JSON only."},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.3,
+        timeout=90.0,
+    )
 
-    if not api_key:
-        # Return a structured fallback roadmap without LLM
-        return _generate_fallback_roadmap(results)
+    if not content:
+        return _generate_fallback_roadmap(results, error="Ollama unavailable — using deterministic roadmap")
 
+    # Parse LLM response (strip markdown fences if present)
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            # Google Gemini API
-            resp = await client.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
-                json={
-                    "contents": [{
-                        "parts": [{
-                            "text": "You are a cryptography consultant. Return valid JSON only.\n\n" + prompt
-                        }]
-                    }],
-                    "generationConfig": {
-                        "temperature": 0.3,
-                        "maxOutputTokens": 4096,
-                        "responseMimeType": "application/json",
-                    },
-                },
-                headers={"Content-Type": "application/json"},
-            )
-            if resp.status_code == 200:
-                resp_data = resp.json()
-                content = resp_data["candidates"][0]["content"]["parts"][0]["text"]
-            else:
-                logger.error(f"Gemini API error: {resp.status_code} {resp.text[:200]}")
-                return _generate_fallback_roadmap(results, error=f"Gemini API error: {resp.status_code}")
+        cleaned = content.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.split("\n", 1)[1]
+            if "```" in cleaned:
+                cleaned = cleaned[:cleaned.rfind("```")]
+        llm_data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        llm_data = {"executiveBrief": content, "roadmap": [], "raw": True}
 
-        # Parse LLM response
-        try:
-            # Strip markdown code fences if present
-            cleaned = content.strip()
-            if cleaned.startswith("```"):
-                cleaned = cleaned.split("\n", 1)[1]
-                if cleaned.endswith("```"):
-                    cleaned = cleaned[:-3]
-            llm_data = json.loads(cleaned)
-        except json.JSONDecodeError:
-            llm_data = {"executiveBrief": content, "roadmap": [], "raw": True}
-
-        return {
-            "status": "generated",
-            "provider": "gemini",
-            "domain": results.get("domain", "unknown"),
-            "bankQms": results.get("bankQms"),
-            "data": llm_data,
-            "source": "llm",
-        }
-
-    except Exception as e:
-        logger.error(f"Gemini request failed: {e}")
-        return _generate_fallback_roadmap(results, error=str(e))
+    return {
+        "status": "generated",
+        "provider": "ollama",
+        "model": OLLAMA_MODEL,
+        "domain": results.get("domain", "unknown"),
+        "bankQms": results.get("bankQms"),
+        "data": llm_data,
+        "source": "llm",
+    }
 
 
 def _generate_fallback_roadmap(results: dict, error: str = None) -> dict:
@@ -2976,7 +3190,7 @@ class IntegrationSettings(BaseModel):
     siem_type: Optional[str] = "splunk"
     siem_endpoint: Optional[str] = None
     siem_token: Optional[str] = None
-    llm_provider: Optional[str] = "gemini"
+    llm_provider: Optional[str] = "openai"
     llm_api_key: Optional[str] = None
     urlscan_api_key: Optional[str] = None
     shodan_api_key: Optional[str] = None
@@ -3540,10 +3754,17 @@ REGULATORY COMPLIANCE:
 
 @app.post("/api/chat")
 async def chat_endpoint(request: ChatRequest):
-    """Quantum Threat Intelligence Chatbot — analyzes scan results with Gemini."""
+    """Quantum Threat Intelligence Chatbot — analyzes scan results with Gemma 3 4B (Ollama)."""
     scan_context = ""
-    if request.scan_id and request.scan_id in SCAN_STORE:
-        results = SCAN_STORE[request.scan_id].get("results", {})
+
+    # Resolve scan results: check SCAN_STORE first, then file cache
+    scan_id = request.scan_id
+    if scan_id:
+        if scan_id not in SCAN_STORE:
+            cached = _load_scan_from_file(scan_id)
+            if cached:
+                SCAN_STORE[scan_id] = cached
+        results = SCAN_STORE.get(scan_id, {}).get("results", {})
         if results:
             scan_context = _build_chat_context(results)
 
@@ -3561,41 +3782,100 @@ Your role:
 {scan_context}
 
 RULES:
-- Always reference specific findings from the scan data above
+- Always reference specific findings from the scan data above when available
 - Use financial impact numbers (estimate in crore/lakh)
 - Cite specific regulations (RBI, NIST, CERT-In, SEBI)
 - Suggest concrete next steps with timelines
 - Keep responses concise (200-400 words)
 - Format with bullet points and sections using markdown"""
 
-    api_key = os.environ.get("GEMINI_API_KEY") or INTEGRATION_SETTINGS.get("llm_api_key")
-    if not api_key:
-        return _chat_fallback(request.message, scan_context)
+    content = await _ollama_chat(
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": request.message},
+        ],
+        temperature=0.4,
+        timeout=45.0,
+    )
 
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
-                json={
-                    "contents": [
-                        {"role": "user", "parts": [{"text": system_prompt}]},
-                        {"role": "model", "parts": [{"text": "I'm ready to analyze. What would you like to know?"}]},
-                        {"role": "user", "parts": [{"text": request.message}]},
-                    ],
-                    "generationConfig": {"temperature": 0.4, "maxOutputTokens": 2048},
-                },
-                headers={"Content-Type": "application/json"},
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                content = data["candidates"][0]["content"]["parts"][0]["text"]
-                return {"response": content, "source": "gemini"}
-            else:
-                logger.error(f"[CHAT] Gemini error: {resp.status_code}")
-                return _chat_fallback(request.message, scan_context)
-    except Exception as e:
-        logger.error(f"[CHAT] Gemini failed: {e}")
-        return _chat_fallback(request.message, scan_context)
+    if content:
+        followups = _generate_followups(request.message, scan_context)
+        return {"response": content, "source": "gemma3", "followups": followups}
+    result = _chat_fallback(request.message, scan_context)
+    result["followups"] = _generate_followups(request.message, scan_context)
+    return result
+
+
+def _generate_followups(user_msg: str, scan_context: str) -> list:
+    """Generate contextual follow-up suggestions based on the user's question and scan data."""
+    msg = user_msg.lower()
+    followups = []
+
+    # Context-aware suggestions
+    if any(w in msg for w in ["analyze", "summary", "finding", "critical", "scan"]):
+        followups = [
+            "What are the most urgent fixes?",
+            "Explain the HNDL risk for our data",
+            "Show RBI compliance gaps",
+        ]
+    elif any(w in msg for w in ["rsa", "vulnerable", "quantum", "shor", "key"]):
+        followups = [
+            "What's the migration timeline for RSA?",
+            "Compare RSA vs ECDSA quantum risk",
+            "What PQC algorithms should we adopt?",
+        ]
+    elif any(w in msg for w in ["hndl", "harvest", "decrypt"]):
+        followups = [
+            "Which data classes are most at risk?",
+            "How to prioritize PQC migration?",
+            "What is Mosca's Theorem?",
+        ]
+    elif any(w in msg for w in ["rbi", "regulation", "compliance", "nist"]):
+        followups = [
+            "What's the NQM Feb 2026 deadline?",
+            "Generate a compliance checklist",
+            "What penalties for non-compliance?",
+        ]
+    elif any(w in msg for w in ["migration", "roadmap", "plan", "upgrade"]):
+        followups = [
+            "Estimate budget for PQC migration",
+            "Which vendors need upgrading first?",
+            "Show hybrid TLS config examples",
+        ]
+    elif any(w in msg for w in ["executive", "board", "brief"]):
+        followups = [
+            "Quantify financial exposure in crore",
+            "Compare us to industry average",
+            "Show the attack simulation timeline",
+        ]
+    elif any(w in msg for w in ["tls", "cipher", "protocol", "header"]):
+        followups = [
+            "Which endpoints have deprecated TLS?",
+            "Show security header score breakdown",
+            "What misconfigurations were found?",
+        ]
+    elif any(w in msg for w in ["vpn", "ipsec", "ike"]):
+        followups = [
+            "Which VPN endpoints are vulnerable?",
+            "Compare IKEv1 vs IKEv2 quantum risk",
+            "Show VPN remediation steps",
+        ]
+    else:
+        # Generic followups based on scan context presence
+        if scan_context:
+            followups = [
+                "Analyze the scan results",
+                "Show critical vulnerabilities",
+                "Generate executive summary",
+            ]
+        else:
+            followups = [
+                "What can you help me with?",
+                "Explain quantum computing threats",
+                "What is post-quantum cryptography?",
+            ]
+
+    return followups[:3]
 
 
 def _chat_fallback(message: str, scan_context: str) -> dict:
@@ -3609,7 +3889,7 @@ def _chat_fallback(message: str, scan_context: str) -> dict:
             "**Actions:**\n1. Immediate: Disable deprecated features, upgrade TLS 1.0/1.1\n"
             "2. Short-term: Migrate to TLS 1.3 + ECDSA P-384\n"
             "3. Medium-term: Deploy hybrid PQC (ML-KEM + X25519)\n\n"
-            "*Set GEMINI_API_KEY for detailed AI analysis.*", "source": "fallback"}
+            "*Set OPENAI_API_KEY for detailed AI analysis.*", "source": "fallback"}
     elif any(w in msg for w in ["rsa", "vulnerable", "quantum", "shor"]):
         return {"response": "**Why RSA-2048 is Quantum-Vulnerable**\n\n"
             "RSA-2048 relies on factoring difficulty.\n\n"
@@ -4372,11 +4652,9 @@ async def generate_migration_guidance(scan_id: str):
     vpn_f = results.get("vpnFindings", [])
     bank_qms = results.get("bankQms", 0)
 
-    # Try Gemini first for personalized guidance
-    api_key = os.environ.get("GEMINI_API_KEY") or INTEGRATION_SETTINGS.get("llm_api_key")
-    if api_key:
-        context = _build_chat_context(results)
-        prompt = f"""Based on the following scan data, generate specific, copy-paste-ready configuration
+    # Try Gemma 3 4B via Ollama for personalized guidance
+    context = _build_chat_context(results)
+    prompt = f"""Based on the following scan data, generate specific, copy-paste-ready configuration
 commands for PQC migration. Include Nginx, Apache, OpenSSL, and Java/Spring configurations.
 
 {context}
@@ -4390,22 +4668,14 @@ Generate:
 
 Format as markdown with code blocks. Be specific to the findings."""
 
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}",
-                    json={
-                        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 4096},
-                    },
-                    headers={"Content-Type": "application/json"},
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    content = data["candidates"][0]["content"]["parts"][0]["text"]
-                    return {"guidance": content, "source": "gemini", "scan_id": scan_id, "domain": domain}
-        except Exception as e:
-            logger.error(f"[GUIDANCE] Gemini failed: {e}")
+    guidance_content = await _ollama_chat(
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.3,
+        timeout=60.0,
+    )
+    if guidance_content:
+        return {"guidance": guidance_content, "source": "gemma3", "model": OLLAMA_MODEL,
+                "scan_id": scan_id, "domain": domain}
 
     # Fallback: deterministic guidance based on scan data
     guidance_sections = []

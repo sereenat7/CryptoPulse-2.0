@@ -76,7 +76,7 @@ jobs:
           REDIS_URL: redis://localhost:6379/0
           SHODAN_API_KEY: ""
           CENSYS_PAT: ""
-          GEMINI_API_KEY: ""
+          OPENAI_API_KEY: ""
 
       - name: API smoke test (FastAPI TestClient)
         run: |

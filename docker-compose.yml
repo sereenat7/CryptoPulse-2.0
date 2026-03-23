@@ -49,7 +49,7 @@ services:
       - URLSCAN_API_KEY=${URLSCAN_API_KEY:-}
       - SHODAN_API_KEY=${SHODAN_API_KEY:-}
       - CENSYS_PAT=${CENSYS_PAT:-}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
     volumes:
       - .:/app
     working_dir: /app

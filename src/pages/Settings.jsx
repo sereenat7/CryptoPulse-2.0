@@ -267,10 +267,10 @@ export default function Settings() {
           <label style={labelStyle}>Provider</label>
           <select value={settings.llm_provider} onChange={e => setSettings(s => ({ ...s, llm_provider: e.target.value }))}
             style={{ ...inputStyle, fontFamily: 'inherit' }}>
-            <option value="gemini">Google Gemini 2.5 Flash</option>
+            <option value="openai">OpenAI GPT-4o Mini</option>
           </select>
           <p style={{ fontSize: '0.75rem', color: '#888', marginTop: 4 }}>
-            API keys are configured via environment variables (GEMINI_API_KEY, SHODAN_API_KEY, URLSCAN_API_KEY, CENSYS_PAT)
+            API keys are configured via environment variables (OPENAI_API_KEY, SHODAN_API_KEY, URLSCAN_API_KEY, CENSYS_PAT)
           </p>
         </div>
       </div>

@@ -22,22 +22,32 @@ from datetime import datetime, timezone
 
 logger = logging.getLogger("cryptopulse.vpn")
 
-# VPN hostname patterns banks typically use — expanded for Indian banking sector
+# VPN hostname patterns banks typically use — comprehensive list
 VPN_HOSTNAME_PATTERNS = [
     # Standard VPN prefixes
-    "vpn", "remotevpn", "sslvpn", "globalprotect", "anyconnect",
-    "remote", "ra", "access", "gateway", "gw",
+    "vpn", "vpn1", "vpn2", "remotevpn", "sslvpn", "globalprotect", "anyconnect",
+    "remote", "remoteaccess", "ra", "access", "gateway", "gw",
     # Product-specific prefixes
-    "citrix", "netscaler", "pulse", "f5",
+    "citrix", "netscaler", "pulse", "f5", "ivanti",
     # Additional common patterns
     "ras", "ssl", "tunnel", "connect", "gp",
     "ra-vpn", "ravpn", "ssl-vpn", "partner-vpn",
-    "ipsec",
+    "ipsec", "ikev2",
+    # Corporate / partner access
+    "extranet", "partner-access", "vendor-access", "b2b",
+    "cag", "cag1", "cag2",       # Citrix Access Gateway
+    "agee", "ag",                 # Citrix Access Gateway EE
+    "zscaler", "ztna",            # ZTNA proxies
     # Banking / financial network gateways
     "swift-gw", "swiftnet", "alliance-gateway",
-    "npci-connect", "settlement-gw",
-    # Fortinet patterns
-    "fortigate", "fortivpn",
+    "npci-connect", "settlement-gw", "rtgs-gw", "neft-gw",
+    "sfms", "sfms-gw",            # SFMS (Structured Financial Messaging System)
+    # Fortinet / Palo Alto / Check Point
+    "fortigate", "fortivpn", "forti",
+    "panorama", "prisma",
+    "checkpoint", "cpvpn",
+    # OTP / 2FA entry points often co-located with VPNs
+    "otp", "2fa", "mfa",
 ]
 
 # PNB-specific VPN hostnames to probe directly
@@ -50,17 +60,24 @@ PNB_SPECIFIC_HOSTNAMES = [
     "connect.pnb.co.in", "gw.pnb.co.in",
 ]
 
-# SSL-VPN ports to check — expanded for banking VPN products
+# SSL-VPN ports to check — comprehensive for banking VPN products
 SSL_VPN_PORTS = [
     443,    # Standard HTTPS / SSL-VPN
     4443,   # Cisco AnyConnect alternate
     8443,   # Palo Alto GlobalProtect / generic alt-HTTPS
     10443,  # Fortinet SSL-VPN
-    1194,   # OpenVPN
+    1194,   # OpenVPN (TCP)
     8888,   # Citrix Gateway
     9443,   # Citrix Gateway alternate
     444,    # Pulse Secure / Ivanti Connect Secure
     10000,  # Fortinet admin / SSL-VPN
+    4433,   # Alternate HTTPS
+    8080,   # HTTP proxy / alternate
+    8090,   # Alternate web
+    943,    # OpenVPN Access Server admin
+    1723,   # PPTP (legacy, high-risk)
+    1701,   # L2TP
+    8843,   # Meraki VPN
 ]
 
 # IKE ports
