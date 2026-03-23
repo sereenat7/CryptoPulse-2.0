@@ -1068,14 +1068,18 @@ async def start_scan(request: ScanRequest, req: Request):
         audit_log("SCAN_INVALID_DOMAIN", ip=client_ip, domain=request.domain, error=str(e))
         raise HTTPException(status_code=400, detail=str(e))
 
+    # Extract user_id from Authorization header (for authenticated scans)
+    user_id = await get_current_user(req)
+
     scan_id = generate_scan_id(domain)
     audit_log("SCAN_STARTED", scan_id=scan_id, domain=domain, ip=client_ip,
-              email=request.email or "anonymous")
+              email=request.email or "anonymous", user_id=user_id)
 
     SCAN_STORE[scan_id] = {
         "scanId": scan_id,
         "domain": domain,
         "email": request.email,
+        "user_id": user_id,
         "status": "pending",
         "progress": 0,
         "startTime": datetime.now(timezone.utc).isoformat(),
@@ -3705,8 +3709,280 @@ class ChatRequest(BaseModel):
     scan_id: Optional[str] = None
 
 
+# ── RAG: Chunk scan results into topical sections for precise retrieval ──
+
+def _chunk_scan_results(results: dict) -> list:
+    """
+    Split scan results into topical chunks, each tagged with keywords.
+    This enables keyword-based retrieval so only relevant context is sent to the LLM.
+    """
+    if not results:
+        return []
+
+    domain = results.get("domain", "unknown")
+    chunks = []
+
+    # Chunk 1: Overview / QMS scores
+    bank_qms = results.get("bankQms", "?")
+    eco_qms = results.get("ecosystemQms", "?")
+    tier = results.get("tier", "?")
+    hndl = results.get("hndlStatus", "?")
+    endpoints = results.get("endpoints", {})
+    chunks.append({
+        "topic": "overview",
+        "keywords": ["summary", "overview", "score", "qms", "tier", "risk", "overall",
+                     "analyze", "analysis", "scan", "result", "finding", "critical",
+                     "executive", "brief", "board", "status"],
+        "text": f"SCAN OVERVIEW FOR {domain}:\n"
+                f"Bank QMS Score: {bank_qms}/100 (Tier: {tier})\n"
+                f"Ecosystem QMS Score: {eco_qms}/100\n"
+                f"HNDL Status: {hndl}\n"
+                f"Endpoints: {endpoints.get('total',0)} total, {endpoints.get('successful',0)} successful",
+    })
+
+    # Chunk 2: TLS / Protocol details
+    tls_v = results.get("tlsVersions", {})
+    key_algos = results.get("keyAlgorithms", {})
+    deprecated = results.get("deprecatedFeatures", [])
+    chunks.append({
+        "topic": "tls_protocol",
+        "keywords": ["tls", "ssl", "protocol", "cipher", "encryption", "key", "rsa",
+                     "ecdsa", "algorithm", "deprecated", "version", "handshake",
+                     "quantum", "vulnerable", "shor", "grover", "pqc", "post-quantum",
+                     "migration", "upgrade"],
+        "text": f"TLS & CRYPTOGRAPHIC DETAILS FOR {domain}:\n"
+                f"TLS Versions: TLS 1.3={tls_v.get('tls13',0)}%, TLS 1.2={tls_v.get('tls12',0)}%, "
+                f"TLS 1.1/1.0={tls_v.get('tls11',0)}%\n"
+                f"Key Algorithms: RSA-2048={key_algos.get('rsa2048',0)}%, RSA-4096={key_algos.get('rsa4096',0)}%, "
+                f"ECDSA P-256={key_algos.get('ecdsaP256',0)}%, ECDSA P-384={key_algos.get('ecdsaP384',0)}%\n"
+                f"Deprecated Features: {', '.join(deprecated) if deprecated else 'None'}",
+    })
+
+    # Chunk 3: HTTP Security Headers
+    http_sec = results.get("httpSecurityResults", [])
+    http_avg = results.get("httpSecurityAvgScore", 0)
+    if http_sec:
+        lines = "\n".join(
+            f"  - {h.get('hostname','?')}: Grade {h.get('grade','?')} ({h.get('score',0)}/100), "
+            f"{h.get('headers_present',0)}/{h.get('headers_total',0)} headers"
+            + (", CORS wildcard!" if h.get('cors_wildcard') else "")
+            for h in http_sec[:10]
+        )
+        # Collect all issues across all endpoints
+        all_issues = []
+        for h in http_sec:
+            for iss in h.get("issues", []):
+                all_issues.append(f"  - [{iss.get('severity','?')}] {h.get('hostname','?')}: {iss.get('issue','?')}")
+        issue_text = "\n".join(all_issues[:15]) if all_issues else "  None"
+        chunks.append({
+            "topic": "http_headers",
+            "keywords": ["header", "hsts", "csp", "cors", "x-frame", "security header",
+                         "content-security", "xss", "clickjack", "permission", "referrer",
+                         "http", "web", "server", "grade"],
+            "text": f"HTTP SECURITY HEADERS (Avg Score: {http_avg}/100):\n{lines}\n\n"
+                    f"HEADER ISSUES:\n{issue_text}",
+        })
+
+    # Chunk 4: Misconfigurations
+    misconfigs = results.get("misconfigFindings", [])
+    if misconfigs:
+        lines = "\n".join(
+            f"  - [{m.get('risk','?')}] {m.get('description','?')} (path: {m.get('path','?')}, "
+            f"preview: {m.get('content_preview','')[:60]})"
+            for m in misconfigs[:10]
+        )
+        chunks.append({
+            "topic": "misconfigurations",
+            "keywords": ["misconfig", "exposed", "env", "git", "leak", "directory",
+                         "actuator", "phpinfo", "backup", "config", "vulnerability",
+                         "exposure", "sensitive", "file", "path"],
+            "text": f"MISCONFIGURATIONS FOUND ({len(misconfigs)}):\n{lines}",
+        })
+
+    # Chunk 5: DNSSEC
+    dnssec = results.get("dnssec", {})
+    if dnssec:
+        chunks.append({
+            "topic": "dnssec",
+            "keywords": ["dns", "dnssec", "spoof", "cache", "poison", "domain",
+                         "resolution", "dnskey", "ds record"],
+            "text": f"DNSSEC STATUS:\n"
+                    f"Enabled: {dnssec.get('enabled', False)}\n"
+                    f"DNSKEY Found: {dnssec.get('dnskey_found', False)}\n"
+                    f"DS Found: {dnssec.get('ds_found', False)}\n"
+                    f"Note: {dnssec.get('note', 'Not checked')}\n"
+                    f"Issues: {', '.join(dnssec.get('issues',[])) or 'None'}",
+        })
+
+    # Chunk 6: Certificate chain issues
+    cert_chain = results.get("certChainIssues", [])
+    if cert_chain:
+        lines = "\n".join(
+            f"  - {c.get('hostname','?')}: Grade {c.get('grade','?')}, "
+            + "; ".join(i.get('issue','') for i in c.get('issues',[])[:3])
+            for c in cert_chain[:10]
+        )
+        chunks.append({
+            "topic": "certificate_chain",
+            "keywords": ["certificate", "cert", "chain", "sha1", "sha-1", "expir",
+                         "intermediate", "self-signed", "ca", "validity", "expired",
+                         "renewal", "rotation"],
+            "text": f"CERTIFICATE CHAIN ISSUES:\n{lines}",
+        })
+
+    # Chunk 7: VPN findings
+    vpn = results.get("vpnFindings", [])
+    if vpn:
+        lines = "\n".join(
+            f"  - {v.get('hostname','?')}: {v.get('protocol','?')}, cipher={v.get('cipher','?')}, "
+            f"QMS={v.get('qms','?')}"
+            for v in vpn[:10]
+        )
+        chunks.append({
+            "topic": "vpn",
+            "keywords": ["vpn", "ipsec", "ike", "ikev1", "ikev2", "tunnel", "openvpn",
+                         "wireguard", "remote access"],
+            "text": f"VPN ENDPOINTS ({len(vpn)} scanned):\n{lines}",
+        })
+
+    # Chunk 8: API / JWT findings
+    api_f = results.get("apiFindings", [])
+    if api_f:
+        lines = "\n".join(
+            f"  - {a.get('url','?')}: JWT algo={a.get('jwt_algorithm','?')}, "
+            f"HTTPS={a.get('https',False)}"
+            for a in api_f[:10]
+        )
+        chunks.append({
+            "topic": "api",
+            "keywords": ["api", "jwt", "token", "rest", "endpoint", "json",
+                         "authentication", "oauth", "bearer"],
+            "text": f"API ENDPOINTS ({len(api_f)} scanned):\n{lines}",
+        })
+
+    # Chunk 9: Vendors / Ecosystem
+    vendors = results.get("vendors", [])
+    if vendors:
+        lines = "\n".join(
+            f"  - {v.get('name','?')} | Role: {v.get('role','?')} | QMS: {v.get('qms','?')} | Tier: {v.get('tier','?')}"
+            for v in vendors[:15]
+        )
+        chunks.append({
+            "topic": "vendors",
+            "keywords": ["vendor", "ecosystem", "third-party", "supply chain", "cdn",
+                         "provider", "infrastructure", "akamai", "cloudflare", "aws"],
+            "text": f"VENDORS / ECOSYSTEM ({len(vendors)}):\n{lines}",
+        })
+
+    # Chunk 10: Confidentiality Horizon / HNDL / Mosca
+    horizon = results.get("confidentialityHorizon", {})
+    if horizon and isinstance(horizon, dict):
+        lines = "\n".join(
+            f"  - {k}: status={v.get('status','?')}, years_remaining={v.get('years_remaining','?')}"
+            for k, v in horizon.items()
+        )
+        chunks.append({
+            "topic": "hndl_horizon",
+            "keywords": ["hndl", "harvest", "decrypt", "mosca", "horizon", "confidentiality",
+                         "data class", "timeline", "crqc", "quantum computer", "years",
+                         "financial", "customer", "pii"],
+            "text": f"CONFIDENTIALITY HORIZON (Mosca Theorem):\n"
+                    f"HNDL Status: {results.get('hndlStatus','?')}\n"
+                    f"CRQC Estimate: {results.get('crqcEstimate','2032-2035')}\n{lines}",
+        })
+
+    # Chunk 11: Regulatory compliance
+    reg = results.get("regulatoryCompliance", {})
+    if reg:
+        chunks.append({
+            "topic": "compliance",
+            "keywords": ["rbi", "regulation", "compliance", "nist", "nqm", "sebi",
+                         "cert-in", "audit", "policy", "mandate", "deadline", "penalty",
+                         "framework", "standard"],
+            "text": f"REGULATORY COMPLIANCE:\n{json.dumps(reg, indent=2)}",
+        })
+
+    return chunks
+
+
+def _retrieve_relevant_chunks(query: str, chunks: list, max_chunks: int = 5) -> list:
+    """
+    Keyword-based retrieval: score each chunk by keyword overlap with user query.
+    Returns top-N most relevant chunks. Always includes the overview chunk.
+    """
+    if not chunks:
+        return []
+
+    query_lower = query.lower()
+    query_words = set(query_lower.split())
+
+    scored = []
+    for chunk in chunks:
+        # Score = number of keyword hits in the query
+        score = 0
+        for kw in chunk["keywords"]:
+            kw_lower = kw.lower()
+            # Check both exact word match and substring match
+            if kw_lower in query_words:
+                score += 3  # Exact word match
+            elif kw_lower in query_lower:
+                score += 2  # Substring match
+            # Also check if query words appear in the keyword
+            for qw in query_words:
+                if len(qw) > 3 and qw in kw_lower:
+                    score += 1
+
+        # Overview chunk always gets a baseline score
+        if chunk["topic"] == "overview":
+            score += 5
+
+        scored.append((score, chunk))
+
+    # Sort by relevance score descending
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    # Return top chunks (always include at least overview)
+    selected = [c for _, c in scored[:max_chunks] if _ > 0]
+
+    # Ensure overview is always included
+    topics = {c["topic"] for c in selected}
+    if "overview" not in topics:
+        overview = next((c for c in chunks if c["topic"] == "overview"), None)
+        if overview:
+            selected.insert(0, overview)
+
+    return selected[:max_chunks]
+
+
+def _build_rag_context(results: dict, user_query: str) -> str:
+    """
+    RAG pipeline: chunk scan results, retrieve relevant chunks based on query,
+    and build a focused context string for the LLM.
+    """
+    chunks = _chunk_scan_results(results)
+    if not chunks:
+        return ""
+
+    relevant = _retrieve_relevant_chunks(user_query, chunks, max_chunks=5)
+
+    context_parts = []
+    for chunk in relevant:
+        context_parts.append(chunk["text"])
+
+    topics_used = [c["topic"] for c in relevant]
+    all_topics = [c["topic"] for c in chunks]
+    other_topics = [t for t in all_topics if t not in topics_used]
+
+    header = f"[RAG: Retrieved {len(relevant)}/{len(chunks)} scan sections relevant to your query]"
+    footer = ""
+    if other_topics:
+        footer = f"\n[Other scan sections available: {', '.join(other_topics)}]"
+
+    return header + "\n\n" + "\n\n".join(context_parts) + footer
+
+
 def _build_chat_context(results: dict) -> str:
-    """Build scan context string for the chatbot LLM."""
+    """Build full scan context string for the chatbot LLM (non-RAG fallback)."""
     domain = results.get("domain", "unknown")
     bank_qms = results.get("bankQms", "?")
     eco_qms = results.get("ecosystemQms", "?")
@@ -3731,6 +4007,30 @@ def _build_chat_context(results: dict) -> str:
         for k, v in (horizon if isinstance(horizon, dict) else {}).items()
     )
 
+    # New scan data: HTTP security headers, DNSSEC, misconfigurations, cert chain
+    http_sec = results.get("httpSecurityResults", [])
+    http_avg = results.get("httpSecurityAvgScore", 0)
+    misconfigs = results.get("misconfigFindings", [])
+    misconfig_count = results.get("misconfigCount", 0)
+    dnssec = results.get("dnssec", {})
+    cert_chain = results.get("certChainIssues", [])
+
+    http_sec_lines = "\n".join(
+        f"  - {h.get('hostname','?')}: Grade {h.get('grade','?')} ({h.get('score',0)}/100), "
+        f"{h.get('headers_present',0)}/{h.get('headers_total',0)} headers, "
+        f"CORS wildcard: {h.get('cors_wildcard', False)}"
+        for h in http_sec[:10]
+    )
+    misconfig_lines = "\n".join(
+        f"  - [{m.get('risk','?')}] {m.get('description','?')} (path: {m.get('path','?')})"
+        for m in misconfigs[:10]
+    )
+    cert_chain_lines = "\n".join(
+        f"  - {c.get('hostname','?')}: Grade {c.get('grade','?')}, Issues: "
+        + "; ".join(i.get('issue','?') for i in c.get('issues',[])[:3])
+        for c in cert_chain[:10]
+    )
+
     return f"""CURRENT SCAN DATA FOR {domain}:
 Bank QMS Score: {bank_qms}/100 (Tier: {tier})
 Ecosystem QMS Score: {eco_qms}/100
@@ -3741,6 +4041,17 @@ Key Algorithms: RSA-2048={key_algos.get('rsa2048',0)}%, RSA-4096={key_algos.get(
 Deprecated Features: {', '.join(deprecated) if deprecated else 'None'}
 VPN Endpoints: {len(vpn)} scanned
 API Endpoints: {len(api_f)} scanned
+
+HTTP SECURITY HEADERS (Avg Score: {http_avg}/100):
+{http_sec_lines or '  Not scanned'}
+
+MISCONFIGURATIONS FOUND ({misconfig_count}):
+{misconfig_lines or '  None found'}
+
+DNSSEC: {"ENABLED" if dnssec.get("enabled") else "NOT ENABLED"} — {dnssec.get("note", "Not checked")}
+
+CERTIFICATE CHAIN ISSUES:
+{cert_chain_lines or '  No chain issues detected'}
 
 VENDORS ({len(vendors)}):
 {vendor_lines or '  None discovered'}
@@ -3754,8 +4065,9 @@ REGULATORY COMPLIANCE:
 
 @app.post("/api/chat")
 async def chat_endpoint(request: ChatRequest):
-    """Quantum Threat Intelligence Chatbot — analyzes scan results with Gemma 3 4B (Ollama)."""
+    """Quantum Threat Intelligence Chatbot — analyzes scan results with Gemma 3 4B (Ollama) + RAG."""
     scan_context = ""
+    rag_context = ""
 
     # Resolve scan results: check SCAN_STORE first, then file cache
     scan_id = request.scan_id
@@ -3766,7 +4078,13 @@ async def chat_endpoint(request: ChatRequest):
                 SCAN_STORE[scan_id] = cached
         results = SCAN_STORE.get(scan_id, {}).get("results", {})
         if results:
+            # RAG: retrieve only chunks relevant to the user's question
+            rag_context = _build_rag_context(results, request.message)
+            # Full context as fallback
             scan_context = _build_chat_context(results)
+
+    # Use RAG context (focused) if available, else full dump
+    active_context = rag_context or scan_context
 
     system_prompt = f"""You are CryptoPulse Quantum Threat Intelligence Assistant — an expert AI security analyst
 specializing in post-quantum cryptography risk assessment for Indian financial institutions.
@@ -3778,8 +4096,9 @@ Your role:
 - Explain HNDL (Harvest Now, Decrypt Later) attacks with specific timelines
 - Reference Mosca's Theorem for data class risk assessment
 - Be direct, specific, and use the actual scan data — never be generic
+- When asked about specific scan findings (headers, misconfigs, VPN, API, certs, DNSSEC), reference the exact data provided
 
-{scan_context}
+{active_context}
 
 RULES:
 - Always reference specific findings from the scan data above when available
@@ -3787,7 +4106,8 @@ RULES:
 - Cite specific regulations (RBI, NIST, CERT-In, SEBI)
 - Suggest concrete next steps with timelines
 - Keep responses concise (200-400 words)
-- Format with bullet points and sections using markdown"""
+- Format with bullet points and sections using markdown
+- If asked about a topic not in the retrieved context, say what you know and mention other available scan sections"""
 
     content = await _ollama_chat(
         messages=[
@@ -3800,7 +4120,8 @@ RULES:
 
     if content:
         followups = _generate_followups(request.message, scan_context)
-        return {"response": content, "source": "gemma3", "followups": followups}
+        return {"response": content, "source": "gemma3", "followups": followups,
+                "rag_sections": len(rag_context.split("\n\n")) - 1 if rag_context else 0}
     result = _chat_fallback(request.message, scan_context)
     result["followups"] = _generate_followups(request.message, scan_context)
     return result
@@ -3997,6 +4318,9 @@ async def start_bulk_scan(request: BulkScanRequest, req: Request):
         except Exception:
             raise HTTPException(status_code=400, detail=f"Invalid domain: {d}")
 
+    # Extract user_id from Authorization header (for authenticated scans)
+    user_id = await get_current_user(req)
+
     bulk_id = f"BULK-{hashlib.sha256(f'{validated}-{time.time()}'.encode()).hexdigest()[:8].upper()}"
     scans = {}
     for domain in validated:
@@ -4004,12 +4328,14 @@ async def start_bulk_scan(request: BulkScanRequest, req: Request):
         SCAN_STORE[sid] = {
             "scanId": sid, "domain": domain, "status": "pending",
             "progress": 0, "startTime": datetime.now(timezone.utc).isoformat(),
+            "user_id": user_id,
         }
         scans[domain] = {"scanId": sid, "status": "pending", "progress": 0}
 
     BULK_SCAN_STORE[bulk_id] = {
         "bulkScanId": bulk_id, "domains": validated, "scans": scans,
         "startTime": datetime.now(timezone.utc).isoformat(), "status": "scanning",
+        "user_id": user_id,
     }
 
     async def _run_bulk():
