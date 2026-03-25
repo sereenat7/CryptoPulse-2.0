@@ -2013,6 +2013,364 @@ async def get_results(scan_id: str):
 
 
 # ============================================================================
+# ASSET OVERVIEW — Dynamic metrics derived from scan data
+# ============================================================================
+
+@app.get("/api/asset-overview/{scan_id}")
+async def get_asset_overview(scan_id: str):
+    """
+    Compute asset overview metrics from real scan data.
+    Returns discovery counts, risk distribution, certificate timelines,
+    IP breakdown, asset inventory, crypto details, DNS records, and alerts.
+    """
+    results = await _resolve_scan_results(scan_id)
+    domain = results.get("domain", "")
+
+    # ── Gather raw TLS results from SCAN_STORE for per-endpoint detail ──
+    scan_entry = SCAN_STORE.get(scan_id, {})
+    # The CBOM contains component-level detail
+    cbom = scan_entry.get("cbom", {})
+    cbom_components = cbom.get("components", []) if isinstance(cbom, dict) else []
+
+    endpoints_info = results.get("endpoints", {})
+    vendors = results.get("vendors", [])
+    vpn_findings = results.get("vpnFindings", [])
+    api_findings = results.get("apiFindings", [])
+    http_sec = results.get("httpSecurityResults", [])
+    cert_chain_issues = results.get("certChainIssues", [])
+    deprecated = results.get("deprecatedFeatures", [])
+    key_algorithms = results.get("keyAlgorithms", {})
+    tls_versions = results.get("tlsVersions", {})
+    dnssec = results.get("dnssec", {})
+    misconfig_findings = results.get("misconfigFindings", [])
+
+    # ── 1. Asset Discovery ──
+    # Domains: main domain + discovered subdomains (from endpoints)
+    total_endpoints = endpoints_info.get("total", 0)
+    successful_endpoints = endpoints_info.get("successful", 0)
+    web_count = endpoints_info.get("web", 0)
+    api_count = endpoints_info.get("api", 0)
+    legacy_count = endpoints_info.get("legacy", 0)
+    internal_count = endpoints_info.get("internal", 0)
+    vpn_count = endpoints_info.get("vpn", 0)
+
+    # SSL certificates from CBOM components
+    cert_components = [c for c in cbom_components if c.get("type") == "crypto-asset"
+                       and "certificate" in c.get("name", "").lower()]
+    ssl_cert_count = len(cert_components) if cert_components else successful_endpoints
+
+    # Software components from CBOM
+    software_components = [c for c in cbom_components
+                           if c.get("type") in ("library", "crypto-asset", "protocol")]
+
+    discovery = {
+        "domains": 1 + len(vendors),  # main domain + vendor domains
+        "sslCertificates": ssl_cert_count,
+        "ipAddresses": successful_endpoints,
+        "softwareComponents": len(software_components) if software_components else len(cbom_components),
+    }
+
+    # ── 2. Overall Asset Summary ──
+    total_assets = total_endpoints + len(vendors)
+    # Classify high-risk: vendors with critical/at-risk tier + deprecated features
+    high_risk_vendors = [v for v in vendors if v.get("tier") in ("critical", "at-risk")]
+    # Expiring certs: from cert chain issues
+    expiring_certs = len([c for c in cert_chain_issues if c.get("issues")])
+
+    asset_summary = {
+        "totalAssets": total_assets,
+        "publicWebApps": web_count,
+        "apis": api_count + len(api_findings),
+        "servers": successful_endpoints,
+        "vpnEndpoints": vpn_count + len(vpn_findings),
+        "legacyEndpoints": legacy_count,
+        "internalEndpoints": internal_count,
+        "expiringCertificates": expiring_certs,
+        "highRiskAssets": len(high_risk_vendors) + len(deprecated),
+    }
+
+    # ── 3. Asset Type Distribution ──
+    type_distribution = [
+        {"name": "Web Applications", "value": web_count},
+        {"name": "APIs", "value": api_count + len(api_findings)},
+        {"name": "Servers", "value": successful_endpoints - web_count - api_count},
+        {"name": "VPN Endpoints", "value": vpn_count + len(vpn_findings)},
+        {"name": "Legacy", "value": legacy_count},
+        {"name": "Internal", "value": internal_count},
+    ]
+    type_distribution = [t for t in type_distribution if t["value"] > 0]
+
+    # ── 4. Risk Distribution ──
+    risk_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+    for v in vendors:
+        tier = v.get("tier", "moderate")
+        if tier == "critical":
+            risk_counts["critical"] += 1
+        elif tier == "at-risk":
+            risk_counts["high"] += 1
+        elif tier == "challenging":
+            risk_counts["medium"] += 1
+        else:
+            risk_counts["low"] += 1
+
+    # Add endpoint-level risk from deprecated features and misconfigs
+    risk_counts["high"] += len(deprecated)
+    risk_counts["medium"] += len(misconfig_findings)
+
+    total_risk_items = sum(risk_counts.values()) or 1
+    high_risk_pct = round((risk_counts["critical"] + risk_counts["high"]) / total_risk_items * 100)
+
+    risk_distribution = [
+        {"name": "Critical", "value": risk_counts["critical"], "color": "#b91c1c"},
+        {"name": "High", "value": risk_counts["high"], "color": "#dc2626"},
+        {"name": "Medium", "value": risk_counts["medium"], "color": "#d97706"},
+        {"name": "Low", "value": risk_counts["low"], "color": "#22c55e"},
+    ]
+
+    # ── 5. Certificate Expiry Timeline ──
+    cert_expiry_buckets = {"0-30": 0, "30-60": 0, "60-90": 0, "90+": 0}
+    for comp in cbom_components:
+        props = comp.get("properties", [])
+        for p in props:
+            if p.get("name") == "days_until_expiry":
+                try:
+                    days = int(p["value"])
+                    if days <= 30:
+                        cert_expiry_buckets["0-30"] += 1
+                    elif days <= 60:
+                        cert_expiry_buckets["30-60"] += 1
+                    elif days <= 90:
+                        cert_expiry_buckets["60-90"] += 1
+                    else:
+                        cert_expiry_buckets["90+"] += 1
+                except (ValueError, TypeError):
+                    pass
+
+    # If no cert data in CBOM, derive from cert chain issues
+    if sum(cert_expiry_buckets.values()) == 0:
+        # Use the endpoint count as "90+" (valid certs)
+        cert_expiry_buckets["90+"] = max(successful_endpoints - expiring_certs, 0)
+        cert_expiry_buckets["0-30"] = expiring_certs
+
+    cert_expiry_timeline = [
+        {"range": "0-30 Days", "count": cert_expiry_buckets["0-30"]},
+        {"range": "30-60 Days", "count": cert_expiry_buckets["30-60"]},
+        {"range": "60-90 Days", "count": cert_expiry_buckets["60-90"]},
+        {"range": "90+ Days", "count": cert_expiry_buckets["90+"]},
+    ]
+
+    # ── 6. IP Version Breakdown ──
+    # Derive from DNS / endpoint data
+    ipv4_count = successful_endpoints  # most endpoints are IPv4
+    ipv6_count = 0
+    # Check DNSSEC / DNS records for AAAA
+    dns_records = dnssec.get("records", []) if isinstance(dnssec, dict) else []
+    for rec in dns_records:
+        if rec.get("type") == "AAAA":
+            ipv6_count += 1
+
+    total_ip = ipv4_count + ipv6_count or 1
+    ip_breakdown = {
+        "ipv4": round(ipv4_count / total_ip * 100),
+        "ipv6": round(ipv6_count / total_ip * 100),
+        "ipv4Count": ipv4_count,
+        "ipv6Count": ipv6_count,
+    }
+
+    # ── 7. Asset Inventory Table ──
+    inventory = []
+    # Add main domain
+    bank_qms = results.get("bankQms", 0)
+    key_info = results.get("keyInfo", {})
+    risk_level = "Low"
+    if bank_qms < 20:
+        risk_level = "Critical"
+    elif bank_qms < 40:
+        risk_level = "High"
+    elif bank_qms < 60:
+        risk_level = "Medium"
+
+    inventory.append({
+        "name": domain,
+        "url": f"https://{domain}",
+        "type": "Web App",
+        "owner": "Primary",
+        "riskLevel": risk_level,
+        "certStatus": "Valid" if expiring_certs == 0 else "Expiring",
+        "keyLength": f"{key_info.get('size', 'N/A')}-bit" if key_info.get('size') else "N/A",
+        "lastScan": results.get("scanDate", ""),
+    })
+
+    # Add vendors
+    for v in vendors:
+        v_risk = "Low"
+        v_tier = v.get("tier", "moderate")
+        if v_tier == "critical":
+            v_risk = "Critical"
+        elif v_tier == "at-risk":
+            v_risk = "High"
+        elif v_tier == "challenging":
+            v_risk = "Medium"
+
+        inventory.append({
+            "name": v.get("name", ""),
+            "url": f"https://{v.get('name', '')}",
+            "type": v.get("role", "vendor").replace("_", " ").title(),
+            "owner": v.get("role", "vendor").replace("_", " ").title(),
+            "riskLevel": v_risk,
+            "certStatus": "Valid",
+            "keyLength": "N/A",
+            "lastScan": results.get("scanDate", ""),
+        })
+
+    # Add VPN endpoints
+    for vf in vpn_findings:
+        vf_risk = "High" if (vf.get("score", 100) < 50) else "Medium" if (vf.get("score", 100) < 75) else "Low"
+        inventory.append({
+            "name": vf.get("hostname", ""),
+            "url": f"https://{vf.get('hostname', '')}",
+            "type": "VPN Gateway",
+            "owner": "Infrastructure",
+            "riskLevel": vf_risk,
+            "certStatus": "Valid",
+            "keyLength": "N/A",
+            "lastScan": results.get("scanDate", ""),
+        })
+
+    # Add API endpoints
+    for af in api_findings:
+        af_risk = "High" if (af.get("score", 100) < 50) else "Medium" if (af.get("score", 100) < 75) else "Low"
+        inventory.append({
+            "name": af.get("hostname", ""),
+            "url": f"https://{af.get('hostname', '')}",
+            "type": "API",
+            "owner": "DevOps",
+            "riskLevel": af_risk,
+            "certStatus": "Valid",
+            "keyLength": "N/A",
+            "lastScan": results.get("scanDate", ""),
+        })
+
+    # ── 8. Crypto & Security Overview ──
+    cipher_suite = results.get("cipherSuite", "Unknown")
+    tls_version = results.get("tlsVersion", "Unknown")
+
+    crypto_overview = {
+        "primaryKeyLength": f"{key_info.get('size', 'N/A')}-bit" if key_info.get('size') else "N/A",
+        "primaryAlgorithm": key_info.get("algorithm", "Unknown"),
+        "cipherSuite": cipher_suite,
+        "tlsVersion": tls_version,
+        "tlsDistribution": tls_versions,
+        "keyAlgorithmDistribution": key_algorithms,
+    }
+
+    # Per-vendor crypto details from CBOM
+    crypto_details = []
+    for comp in cbom_components:
+        props = {p.get("name"): p.get("value") for p in comp.get("properties", [])}
+        if props.get("tls_version") or props.get("cipher_suite"):
+            crypto_details.append({
+                "domain": comp.get("name", ""),
+                "keyLength": props.get("key_size", "N/A"),
+                "cipherSuite": props.get("cipher_suite", "N/A"),
+                "tlsVersion": props.get("tls_version", "N/A"),
+                "certificateAuthority": props.get("issuer", "N/A"),
+            })
+
+    # If CBOM didn't have details, build from primary scan
+    if not crypto_details:
+        crypto_details.append({
+            "domain": domain,
+            "keyLength": f"{key_info.get('size', 'N/A')}-bit" if key_info.get('size') else "N/A",
+            "cipherSuite": cipher_suite,
+            "tlsVersion": tls_version,
+            "certificateAuthority": "N/A",
+        })
+
+    # ── 9. DNS / Nameserver Records ──
+    dns_record_list = []
+    if isinstance(dnssec, dict):
+        for rec in dnssec.get("records", []):
+            dns_record_list.append({
+                "hostname": rec.get("name", domain),
+                "type": rec.get("type", "A"),
+                "ipAddress": rec.get("value", ""),
+                "ttl": rec.get("ttl", ""),
+            })
+    # Add main domain A record if no DNS data
+    if not dns_record_list:
+        dns_record_list.append({
+            "hostname": domain,
+            "type": "A",
+            "ipAddress": "Resolved",
+            "ttl": "N/A",
+        })
+
+    # ── 10. Alerts / Findings ──
+    alerts = []
+    alerts.append({
+        "type": "info",
+        "message": f"Full scan completed for {domain}",
+        "timestamp": results.get("scanDate", ""),
+    })
+
+    if deprecated:
+        for dep in deprecated:
+            alerts.append({
+                "type": "warning",
+                "message": f"Weak cipher detected: {dep}",
+                "timestamp": results.get("scanDate", ""),
+            })
+
+    if expiring_certs > 0:
+        alerts.append({
+            "type": "warning",
+            "message": f"{expiring_certs} certificate(s) expiring soon",
+            "timestamp": results.get("scanDate", ""),
+        })
+
+    if results.get("hndlStatus") == "OPEN":
+        alerts.append({
+            "type": "critical",
+            "message": "HNDL (Harvest Now, Decrypt Later) window is OPEN",
+            "timestamp": results.get("scanDate", ""),
+        })
+
+    for mf in misconfig_findings[:5]:
+        alerts.append({
+            "type": "critical" if mf.get("risk") == "CRITICAL" else "warning",
+            "message": f"Misconfiguration: {mf.get('title', mf.get('path', 'Unknown'))}",
+            "timestamp": results.get("scanDate", ""),
+        })
+
+    # New assets discovered (vendors)
+    if vendors:
+        alerts.append({
+            "type": "info",
+            "message": f"{len(vendors)} third-party vendor(s) discovered in ecosystem",
+            "timestamp": results.get("scanDate", ""),
+        })
+
+    return {
+        "scanId": scan_id,
+        "domain": domain,
+        "scanDate": results.get("scanDate", ""),
+        "discovery": discovery,
+        "assetSummary": asset_summary,
+        "typeDistribution": type_distribution,
+        "riskDistribution": risk_distribution,
+        "highRiskPercentage": high_risk_pct,
+        "certExpiryTimeline": cert_expiry_timeline,
+        "ipBreakdown": ip_breakdown,
+        "assetInventory": inventory,
+        "cryptoOverview": crypto_overview,
+        "cryptoDetails": crypto_details,
+        "dnsRecords": dns_record_list,
+        "alerts": alerts,
+    }
+
+
+# ============================================================================
 # CBOM ENDPOINT — Real CycloneDX 1.5 data
 # ============================================================================
 

@@ -100,7 +100,7 @@ MISCONFIG_PROBES = [
     {"path": "/config.yml", "risk": "HIGH", "desc": "Configuration file exposed"},
 ]
 
-USER_AGENT = "CryptoPulse-Security-Scanner/2.0 (research@cryptopulse.in)"
+USER_AGENT = "CryptoPulse-Security-Scanner/3.0 (research@cryptopulse.in)"
 TIMEOUT = 8
 
 
@@ -136,7 +136,9 @@ def scan_security_headers(hostname: str, port: int = 443) -> Dict[str, Any]:
 
         # Check dangerous Server header leak
         server_header = result["server"]
-        if server_header and any(v in server_header.lower() for v in ["apache/", "nginx/", "iis/", "tomcat/"]):
+        if server_header and any(v in server_header.lower() for v in
+                              ["apache/", "nginx/", "iis/", "tomcat/",
+                               "openresty/", "jetty/", "express"]):
             result["issues"].append({
                 "severity": "MEDIUM",
                 "header": "Server",
@@ -152,7 +154,16 @@ def scan_security_headers(hostname: str, port: int = 443) -> Dict[str, Any]:
                 "issue": f"Technology stack exposed: {powered_by}",
             })
 
-        # Check each security header
+        # ── Cookie analysis ──
+        result["cookies"] = _analyze_cookies(resp)
+        for cookie in result["cookies"]:
+            for issue in cookie.get("issues", []):
+                result["issues"].append(issue)
+
+        # ── Redirect chain (captured separately) ──
+        result["redirect_chain"] = []
+
+        # ── Security headers check ──
         total_weight = sum(h["weight"] for h in SECURITY_HEADERS.values())
         earned = 0
 
@@ -179,7 +190,7 @@ def scan_security_headers(hostname: str, port: int = 443) -> Dict[str, Any]:
                     result["issues"].append({
                         "severity": "HIGH",
                         "header": header_name,
-                        "issue": f"Critical security header missing: {header_name}",
+                        "issue": f"Critical security header not observed: {header_name}",
                     })
 
         # Check CORS misconfiguration
@@ -215,6 +226,152 @@ def scan_security_headers(hostname: str, port: int = 443) -> Dict[str, Any]:
         logger.warning(f"[HTTP-SEC] Header scan failed for {hostname}: {e}")
 
     return result
+
+
+def _analyze_cookies(resp) -> List[Dict[str, Any]]:
+    """Analyze Set-Cookie headers for security flags."""
+    cookies = []
+    raw_cookies = [
+        v for k, v in resp.getheaders()
+        if k.lower() == "set-cookie"
+    ]
+
+    for raw in raw_cookies:
+        cookie = {"raw": raw[:200], "issues": []}
+        parts = raw.split(";")
+        if parts:
+            name_val = parts[0].strip()
+            cookie["name"] = name_val.split("=")[0].strip() if "=" in name_val else name_val
+
+        flags_lower = raw.lower()
+        cookie["secure"] = "secure" in flags_lower
+        cookie["httponly"] = "httponly" in flags_lower
+        cookie["samesite"] = None
+
+        for part in parts:
+            p = part.strip().lower()
+            if p.startswith("samesite="):
+                cookie["samesite"] = p.split("=")[1].strip()
+
+        # Session cookie heuristics
+        name_lower = cookie.get("name", "").lower()
+        is_session = any(kw in name_lower for kw in [
+            "session", "sess", "sid", "token", "auth", "jwt", "csrf",
+            "jsessionid", "phpsessid", "asp.net_sessionid",
+        ])
+        cookie["likely_session"] = is_session
+
+        if is_session:
+            if not cookie["secure"]:
+                cookie["issues"].append({
+                    "severity": "HIGH",
+                    "header": "Set-Cookie",
+                    "issue": f"Session cookie '{cookie['name']}' missing Secure flag — "
+                             f"transmitted over unencrypted connections",
+                })
+            if not cookie["httponly"]:
+                cookie["issues"].append({
+                    "severity": "HIGH",
+                    "header": "Set-Cookie",
+                    "issue": f"Session cookie '{cookie['name']}' missing HttpOnly flag — "
+                             f"accessible to JavaScript (XSS risk)",
+                })
+            if not cookie["samesite"] or cookie["samesite"] == "none":
+                cookie["issues"].append({
+                    "severity": "MEDIUM",
+                    "header": "Set-Cookie",
+                    "issue": f"Session cookie '{cookie['name']}' has "
+                             f"SameSite={cookie['samesite'] or 'not set'} — CSRF risk",
+                })
+
+        cookies.append(cookie)
+
+    return cookies
+
+
+def map_redirect_chain(hostname: str, max_hops: int = 10) -> List[Dict[str, Any]]:
+    """
+    Map the full HTTP/HTTPS redirect chain from port 80 and 443.
+    Returns list of redirect hops with status codes and locations.
+    """
+    chain = []
+
+    for scheme, default_port, use_ssl in [("http", 80, False), ("https", 443, True)]:
+        current_host = hostname
+        current_path = "/"
+        current_port = default_port
+
+        for hop in range(max_hops):
+            try:
+                if use_ssl:
+                    ctx = ssl.create_default_context()
+                    ctx.check_hostname = False
+                    ctx.verify_mode = ssl.CERT_NONE
+                    conn = http.client.HTTPSConnection(
+                        current_host, current_port, timeout=5, context=ctx
+                    )
+                else:
+                    conn = http.client.HTTPConnection(
+                        current_host, current_port, timeout=5
+                    )
+
+                conn.request("HEAD", current_path,
+                             headers={"User-Agent": USER_AGENT})
+                resp = conn.getresponse()
+                resp.read()
+                conn.close()
+
+                entry = {
+                    "hop": hop + 1,
+                    "url": f"{scheme}://{current_host}{current_path}",
+                    "status": resp.status,
+                    "location": resp.getheader("Location", ""),
+                    "server": resp.getheader("Server", ""),
+                }
+                chain.append(entry)
+
+                if resp.status not in (301, 302, 303, 307, 308):
+                    break
+
+                location = resp.getheader("Location", "")
+                if not location:
+                    break
+
+                # Parse next hop
+                if location.startswith("https://"):
+                    use_ssl = True
+                    scheme = "https"
+                    rest = location[8:]
+                elif location.startswith("http://"):
+                    use_ssl = False
+                    scheme = "http"
+                    rest = location[7:]
+                elif location.startswith("/"):
+                    current_path = location
+                    continue
+                else:
+                    break
+
+                if "/" in rest:
+                    current_host = rest.split("/")[0]
+                    current_path = "/" + "/".join(rest.split("/")[1:])
+                else:
+                    current_host = rest
+                    current_path = "/"
+
+                if ":" in current_host:
+                    current_port = int(current_host.split(":")[1])
+                    current_host = current_host.split(":")[0]
+                else:
+                    current_port = 443 if use_ssl else 80
+
+            except Exception:
+                break
+
+        if chain:
+            break  # Got chain from HTTP, skip HTTPS start
+
+    return chain
 
 
 def _validate_header(header_name: str, value: str, issues: list):
@@ -441,7 +598,7 @@ def check_dnssec(domain: str) -> Dict[str, Any]:
         result["note"] = "DS record in parent zone but DNSKEY not returned"
     else:
         result["enabled"] = False
-        result["note"] = "DNSSEC not enabled — DNS responses are unauthenticated"
-        result["issues"].append("No DNSSEC — vulnerable to DNS spoofing/cache poisoning")
+        result["note"] = "DNSSEC not observed in this scan — DNS responses may be unauthenticated"
+        result["issues"].append("DNSSEC not observed — DNS responses may be vulnerable to spoofing/cache poisoning")
 
     return result

@@ -28,6 +28,7 @@ import {
     Code,
     Skull,
     Flag,
+    Layers,
 } from 'lucide-react';
 import { BarChart as ReBarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, PieChart, Pie, Legend } from 'recharts';
 import ThreatAssistant from '../components/ThreatAssistant';
@@ -41,6 +42,7 @@ import EmergingTechDashboard from '../components/EmergingTechDashboard';
 import ContagionAnalysis from '../components/ContagionAnalysis';
 import HNDLSimulator from '../components/HNDLSimulator';
 import IndiaNQMTracker from '../components/IndiaNQMTracker';
+import AssetOverview from '../components/AssetOverview';
 import { API_BASE } from '../config';
 
 function getTier(qms) { return getTierFromQms(qms); }
@@ -128,6 +130,7 @@ export default function Results() {
         remediation: 'recommend',
         intelligence: 'predict',
         governance: 'comply',
+        overview: 'discovery',
     });
 
     const switchSubTab = (tab, sub) => {
@@ -168,6 +171,16 @@ export default function Results() {
                 { key: 'nqm', label: 'NQM', icon: Flag },
                 { key: 'innovate', label: 'Innovate', icon: Cpu },
                 { key: 'certify', label: 'Certify', icon: Award },
+            ],
+        },
+        overview: {
+            label: 'Overview',
+            icon: Layers,
+            subTabs: [
+                { key: 'discovery', label: 'Discovery', icon: Search },
+                { key: 'inventory', label: 'Inventory', icon: Globe },
+                { key: 'crypto', label: 'Crypto', icon: Key },
+                { key: 'alerts', label: 'Alerts', icon: Shield },
             ],
         },
     };
@@ -1481,6 +1494,16 @@ const displayYear = (typeof horizon === 'object'
                         Upgrade to Professional <ArrowLeft size={16} style={{ transform: 'rotate(180deg)' }} />
                     </Link>
                 </div>
+            </div>
+            </div>
+            )}
+
+            {/* ═══════ TAB: OVERVIEW ═══════ */}
+            {activeTab === 'overview' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
+            <PhaseDivider id="phase-overview" icon={<Layers size={16} color="#111111" />} label="Asset Overview" sublabel="Comprehensive asset discovery, risk distribution, crypto inventory, and alerts" />
+            <div style={{ marginBottom: '2rem' }}>
+                <AssetOverview scanId={scanId} />
             </div>
             </div>
             )}

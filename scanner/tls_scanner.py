@@ -530,3 +530,87 @@ def categorize_endpoint(hostname: str, tls_result: Dict = None) -> str:
         return "legacy"
 
     return "web"
+
+
+def check_server_cipher_preference(hostname: str, port: int = 443,
+                                    resolved_ip: str = None) -> Dict[str, Any]:
+    """
+    Check whether the server enforces its own cipher preference order.
+    Connects with two different cipher orderings and compares the negotiated cipher.
+    """
+    if not resolved_ip:
+        resolved_ip = resolve_with_fallback(hostname)
+    if not resolved_ip:
+        return {"server_preference": None, "note": "Unable to resolve hostname"}
+
+    def _handshake_with_ciphers(ciphers_str: str) -> Optional[str]:
+        try:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            ctx.set_ciphers(ciphers_str)
+            with socket.create_connection((resolved_ip, port), timeout=5) as sock:
+                with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+                    cipher = ssock.cipher()
+                    return cipher[0] if cipher else None
+        except Exception:
+            return None
+
+    # Order 1: AES-GCM first
+    order1_ciphers = "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305:ECDHE-RSA-AES256-GCM-SHA384"
+    # Order 2: ChaCha20 first
+    order2_ciphers = "ECDHE-RSA-CHACHA20-POLY1305:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384"
+
+    cipher1 = _handshake_with_ciphers(order1_ciphers)
+    cipher2 = _handshake_with_ciphers(order2_ciphers)
+
+    if cipher1 and cipher2:
+        server_prefers = cipher1 == cipher2
+        return {
+            "server_preference": server_prefers,
+            "cipher_with_order1": cipher1,
+            "cipher_with_order2": cipher2,
+            "note": ("Server enforces its own cipher preference" if server_prefers
+                     else "Server follows client cipher preference (weaker posture)"),
+        }
+    return {"server_preference": None, "note": "Unable to determine — handshake failed"}
+
+
+def fingerprint_waf_cdn(headers: Dict[str, str]) -> Optional[Dict[str, str]]:
+    """
+    Fingerprint WAF/CDN from HTTP response headers.
+    Returns provider identification and evidence.
+    """
+    if not headers:
+        return None
+
+    headers_lower = {k.lower(): v for k, v in headers.items()}
+    all_headers_str = " ".join(f"{k}:{v}" for k, v in headers_lower.items()).lower()
+
+    signatures = {
+        "Cloudflare": ["cf-ray", "cf-cache-status", "cloudflare"],
+        "Akamai": ["x-akamai", "akamai", "x-check-cacheable"],
+        "AWS CloudFront": ["x-amz-cf-id", "x-amz-cf-pop", "cloudfront"],
+        "Fastly": ["x-fastly-request-id", "fastly", "x-served-by"],
+        "Imperva/Incapsula": ["x-iinfo", "incap_ses", "visid_incap"],
+        "Azure CDN": ["x-azure-ref", "x-ms-ref", "x-fd-healthprobe"],
+        "Google Cloud": ["x-goog", "x-cloud-trace-context"],
+        "Sucuri WAF": ["x-sucuri-id", "sucuri"],
+        "F5 BIG-IP": ["x-wa-info", "bigip", "bigipserver"],
+        "Barracuda WAF": ["barra_counter_session"],
+        "ModSecurity": ["mod_security", "modsecurity"],
+    }
+
+    for provider, indicators in signatures.items():
+        for indicator in indicators:
+            if indicator in all_headers_str:
+                return {
+                    "provider": provider,
+                    "evidence": f"Header indicator: {indicator}",
+                    "tls_termination": "edge" if provider in (
+                        "Cloudflare", "Akamai", "AWS CloudFront", "Fastly",
+                        "Azure CDN"
+                    ) else "origin",
+                }
+
+    return None
