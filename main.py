@@ -1163,18 +1163,26 @@ async def check_task_status(task_id: str):
         raise HTTPException(status_code=500, detail=f"Could not check task: {str(e)}")
 
 
-async def real_scan_pipeline(scan_id: str, domain: str):
+async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep"):
     """
-    REAL 5-layer scanning pipeline with SSE progress streaming.
-    
+    REAL multi-layer scanning pipeline with SSE progress streaming.
+
+    Modes: quick, standard, deep, aggressive
+
     Layer 1: CT Log search via crt.sh
+    Layer 1.5 (aggressive): DNS brute-force + passive DNS + OSINT + SPF/DMARC mining
     Layer 2: DNS resolution of discovered subdomains
     Layer 3: TLS handshake scanning of live hosts
-    Layer 4: CNAME chain ecosystem discovery
-    Layer 5: QMS calculation + CBOM generation
-    
+    Layer 3.5 (aggressive): Multi-port TLS scanning on alternate ports
+    Layer 4: CNAME chain ecosystem discovery + DNS record vendor mining
+    Layer 5: VPN discovery & scanning
+    Layer 6: API/JWT/OAuth discovery & scanning
+    Layer 7: HTTP security headers + DNSSEC
+    Layer 8: QMS calculation + CBOM generation
+
     Every data point comes from a real network operation.
     """
+    is_aggressive = scan_mode == "aggressive"
     def emit(step_id, text, progress):
         if scan_id in SCAN_STORE:
             SCAN_STORE[scan_id]["progress"] = progress
@@ -1217,15 +1225,52 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     await asyncio.sleep(0.3)
 
     # ═══════════════════════════════════════════════════════════════
+    # LAYER 1.5 (aggressive): DNS Brute-Force + Passive DNS + OSINT
+    # ═══════════════════════════════════════════════════════════════
+    dns_mined_vendors = []
+    if is_aggressive:
+        step += 1
+        yield emit(step, f"[AGGRESSIVE] Running DNS brute-force + passive DNS + SPF/DMARC mining", 14)
+
+        try:
+            from scanner.discovery import dns_brute_force, passive_dns_sources, dns_record_mining, BANKING_SUBDOMAIN_WORDLIST
+
+            # Run all aggressive discovery in parallel
+            brute_result, passive_result, dns_mine_result = await asyncio.gather(
+                dns_brute_force(domain, BANKING_SUBDOMAIN_WORDLIST),
+                passive_dns_sources(domain),
+                dns_record_mining(domain),
+                return_exceptions=True,
+            )
+
+            pre_count = len(subdomains)
+            if isinstance(brute_result, set):
+                subdomains.update(brute_result)
+            if isinstance(passive_result, set):
+                subdomains.update(passive_result)
+            if isinstance(dns_mine_result, dict):
+                dns_mined_vendors = dns_mine_result.get("discovered_vendors", [])
+
+            new_count = len(subdomains) - pre_count
+            step += 1
+            yield emit(step, f"[AGGRESSIVE] +{new_count} new subdomains from brute-force/passive DNS, "
+                        f"{len(dns_mined_vendors)} vendors from SPF/DMARC/MX", 17)
+        except Exception as e:
+            logger.warning(f"[AGGRESSIVE] Enrichment failed: {e}")
+            step += 1
+            yield emit(step, f"[AGGRESSIVE] Enrichment partially failed: {str(e)[:60]}", 17)
+        await asyncio.sleep(0.3)
+
+    # ═══════════════════════════════════════════════════════════════
     # LAYER 2: DNS Resolution — Filter to live hosts
     # ═══════════════════════════════════════════════════════════════
     step += 1
-    if cached and cached.get("live_hosts"):
+    if cached and cached.get("live_hosts") and not is_aggressive:
         live_hosts = cached["live_hosts"]
         yield emit(step, f"[DNS] Using cached DNS results — {len(live_hosts)} live hosts", 18)
     else:
         yield emit(step, f"[DNS] Resolving {len(subdomains)} hostnames via Google/Cloudflare DNS", 18)
-        live_hosts = await resolve_subdomains(subdomains, bank_domain=domain)
+        live_hosts = await resolve_subdomains(subdomains, bank_domain=domain, aggressive=is_aggressive)
 
     step += 1
     yield emit(step, f"[DNS] {len(live_hosts)} live hosts confirmed, {len(subdomains) - len(live_hosts)} NXDOMAIN", 28)
@@ -1235,8 +1280,9 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     # LAYER 3: TLS Handshake Scanning
     # ═══════════════════════════════════════════════════════════════
 
-    # Scan up to 60 hosts for thorough coverage (up from 30)
-    hosts_to_scan = live_hosts[:60]
+    # Host limit driven by scan mode
+    max_tls_hosts = 100 if is_aggressive else 60
+    hosts_to_scan = live_hosts[:max_tls_hosts]
 
     step += 1
     yield emit(step, f"[TLS] Starting TLS handshake scan on {len(hosts_to_scan)} endpoints (5 concurrent)", 32)
@@ -1291,6 +1337,41 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         await asyncio.sleep(0.3)
 
     # ═══════════════════════════════════════════════════════════════
+    # LAYER 3.5 (aggressive): Multi-port TLS scanning
+    # ═══════════════════════════════════════════════════════════════
+    if is_aggressive:
+        step += 1
+        yield emit(step, f"[MULTIPORT] Probing alternate ports (8443, 4443, 9443...) on {min(len(successful_tls), 30)} hosts", 56)
+        try:
+            from scanner.discovery import probe_alternate_ports
+            from scanner.tls_scanner import scan_single_host as tls_scan_single
+            multiport_results = []
+            loop = asyncio.get_event_loop()
+            for host_result in successful_tls[:30]:
+                hostname = host_result.get("hostname", "")
+                if not hostname:
+                    continue
+                open_ports = await probe_alternate_ports(hostname, [8443, 4443, 8080, 9443, 10443, 444])
+                for port in open_ports:
+                    try:
+                        port_tls = await loop.run_in_executor(None, tls_scan_single, hostname, port)
+                        if port_tls and not port_tls.get("error"):
+                            port_tls["category"] = host_result.get("category", "web")
+                            multiport_results.append(port_tls)
+                    except Exception:
+                        pass
+            if multiport_results:
+                tls_results.extend(multiport_results)
+                successful_tls.extend([r for r in multiport_results if not r.get("error")])
+            step += 1
+            yield emit(step, f"[MULTIPORT] Found {len(multiport_results)} additional TLS endpoints on alternate ports", 58)
+        except Exception as e:
+            logger.warning(f"[MULTIPORT] Multi-port scan failed: {e}")
+            step += 1
+            yield emit(step, f"[MULTIPORT] Multi-port scan skipped: {str(e)[:60]}", 58)
+        await asyncio.sleep(0.3)
+
+    # ═══════════════════════════════════════════════════════════════
     # LAYER 4: CNAME Chain Ecosystem Discovery
     # ═══════════════════════════════════════════════════════════════
     step += 1
@@ -1300,9 +1381,10 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     vendor_tls_results = {}
     ecosystem_hosts = set()
 
-    # Check CNAME chains for all live hosts (increased from 20 to 40)
+    # Check CNAME chains — limit driven by mode
+    max_cname = 80 if is_aggressive else 40
     cname_count = 0
-    for host in live_hosts[:40]:  # Expanded for better vendor coverage
+    for host in live_hosts[:max_cname]:
         chain = await resolve_cname_chain(host["hostname"])
         if chain:
             cname_count += 1
@@ -1347,7 +1429,8 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         yield emit(step, f"[ECOSYSTEM] TLS scanning {len(scannable_vendor_hosts)} vendor endpoints "
                     f"({len(vendor_data) - len(scannable_vendor_hosts)} CDN edges skipped)", 68)
 
-        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(scannable_vendor_hosts)[:30]]
+        max_vendor_scan = 60 if is_aggressive else 30
+        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(scannable_vendor_hosts)[:max_vendor_scan]]
         vendor_tls_raw = await scan_hosts_batch(vendor_hosts_list, max_concurrent=5)
 
         # Group vendor TLS results by vendor domain
@@ -1363,6 +1446,19 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         step += 1
         yield emit(step, f"[ECOSYSTEM] {vendor_success} vendor TLS handshakes captured", 68)
         await asyncio.sleep(0.3)
+
+    # Merge DNS-mined vendors (SPF/DMARC/MX) into vendor_data
+    if dns_mined_vendors:
+        for dv in dns_mined_vendors:
+            vd = dv.get("domain", "")
+            if vd and vd not in vendor_data:
+                vendor_data[vd] = {
+                    "role": dv.get("role", "Third-party Service"),
+                    "discovered_via": dv.get("evidence", "dns_record_mining"),
+                    "cname_target": "",
+                    "is_cdn_edge": False,
+                    "scannable_domain": vd,
+                }
 
     # ═══════════════════════════════════════════════════════════════
     # LAYER 5: VPN Discovery & Scanning
@@ -1406,7 +1502,8 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         if api_endpoints:
             step += 1
             yield emit(step, f"[API] Found {len(api_endpoints)} API candidates — scanning JWT/OAuth", 78)
-            api_results = await scan_api_endpoints_batch(api_endpoints[:20], max_concurrent=4)
+            max_api = 50 if is_aggressive else 20
+            api_results = await scan_api_endpoints_batch(api_endpoints[:max_api], max_concurrent=4)
             jwt_found = [a for a in api_results if a.get("jwt_algorithm")]
             oauth_found = [a for a in api_results if a.get("oauth_signing_algs")]
             step += 1
@@ -1428,14 +1525,15 @@ async def real_scan_pipeline(scan_id: str, domain: str):
     dnssec_result = {}
     try:
         step += 1
-        # Pick top 10 successful hosts for header scanning (main domain first)
+        # Pick top N successful hosts for header scanning (main domain first)
+        max_http = 25 if is_aggressive else 10
         header_targets = [domain]
-        for r in successful_tls[:9]:
+        for r in successful_tls[:max_http - 1]:
             h = r.get("hostname", "")
             if h and h not in header_targets:
                 header_targets.append(h)
         yield emit(step, f"[HEADERS] Scanning HTTP security headers on {len(header_targets)} endpoints", 81)
-        http_security_results = await scan_http_security_batch(header_targets[:10], max_concurrent=5)
+        http_security_results = await scan_http_security_batch(header_targets[:max_http], max_concurrent=5)
 
         # Summarise header scan
         avg_score = 0
@@ -1463,6 +1561,53 @@ async def real_scan_pipeline(scan_id: str, domain: str):
         step += 1
         yield emit(step, f"[HEADERS] HTTP security scan skipped: {str(e)[:60]}", 82)
     await asyncio.sleep(0.3)
+
+    # ── Extract vendors from CSP headers + HTML script tags ──
+    try:
+        from scanner.http_security_scanner import extract_vendors_from_html
+        csp_vendor_count = 0
+        html_vendor_count = 0
+
+        # CSP vendors from header scan results
+        for r in http_security_results:
+            for cv in r.get("security_headers", {}).get("csp_vendors", []):
+                vd = cv.get("domain", "")
+                if vd and vd not in vendor_data:
+                    vendor_data[vd] = {
+                        "role": cv.get("role", "Third-party Service"),
+                        "discovered_via": f"CSP header on {r.get('hostname', '')}",
+                        "cname_target": "",
+                        "scannable_domain": vd,
+                    }
+                    csp_vendor_count += 1
+
+        # HTML resource vendors from top endpoints
+        html_targets = list(header_targets[:5]) if 'header_targets' in dir() else []
+        if not html_targets and successful_tls:
+            html_targets = [t["hostname"] for t in successful_tls[:5]]
+        loop = asyncio.get_event_loop()
+        for ht in html_targets:
+            try:
+                html_vendors = await loop.run_in_executor(None, extract_vendors_from_html, ht)
+                for hv in html_vendors:
+                    vd = hv.get("domain", "")
+                    if vd and vd not in vendor_data:
+                        vendor_data[vd] = {
+                            "role": hv.get("role", "Third-party Service"),
+                            "discovered_via": f"HTML resource on {ht}",
+                            "cname_target": "",
+                            "scannable_domain": vd,
+                        }
+                        html_vendor_count += 1
+            except Exception:
+                pass
+
+        if csp_vendor_count or html_vendor_count:
+            step += 1
+            yield emit(step, f"[VENDORS] +{csp_vendor_count} from CSP headers, +{html_vendor_count} from HTML resources "
+                        f"(total: {len(vendor_data)} vendors)", 83)
+    except Exception as e:
+        logger.warning(f"[VENDORS] CSP/HTML vendor extraction failed: {e}")
 
     # DNSSEC check
     try:
@@ -1866,7 +2011,12 @@ async def scan_stream(domain: str, request: Request, scan_id: Optional[str] = No
         if user_id and not SCAN_STORE[scan_id].get("user_id"):
             SCAN_STORE[scan_id]["user_id"] = user_id
 
-    return EventSourceResponse(real_scan_pipeline(scan_id, domain))
+    # Extract scan mode from query params (default: deep)
+    scan_mode = request.query_params.get("mode", "deep")
+    if scan_mode not in ("quick", "standard", "deep", "aggressive"):
+        scan_mode = "deep"
+
+    return EventSourceResponse(real_scan_pipeline(scan_id, domain, scan_mode=scan_mode))
 
 
 @app.get("/api/scan/{scan_id}")

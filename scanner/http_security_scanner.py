@@ -118,6 +118,7 @@ def scan_security_headers(hostname: str, port: int = 443) -> Dict[str, Any]:
         "grade": "F",
         "issues": [],
         "server": None,
+        "csp_vendors": [],
         "error": None,
     }
 
@@ -179,6 +180,10 @@ def scan_security_headers(hostname: str, port: int = 443) -> Dict[str, Any]:
 
                 # Validate specific header values
                 _validate_header(header_name, value, result["issues"])
+
+                # Extract vendors from CSP header
+                if header_name == "Content-Security-Policy":
+                    result["csp_vendors"] = extract_vendors_from_csp(value)
             else:
                 result["headers_missing"].append({
                     "header": header_name,
@@ -435,6 +440,164 @@ def _validate_header(header_name: str, value: str, issues: list):
                 "header": header_name,
                 "issue": f"X-Content-Type-Options should be 'nosniff', got: {value}",
             })
+
+
+def extract_vendors_from_csp(csp_header: str) -> List[Dict[str, str]]:
+    """
+    Parse Content-Security-Policy header to extract third-party vendor domains.
+    Checks script-src, connect-src, img-src, font-src, style-src directives.
+    Returns list of {domain, directive, role} dicts.
+    """
+    if not csp_header:
+        return []
+
+    vendors = []
+    seen = set()
+    directives_to_check = [
+        "script-src", "connect-src", "img-src", "font-src",
+        "style-src", "media-src", "frame-src",
+    ]
+
+    # Parse CSP into directive -> values
+    parts = csp_header.split(';')
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        tokens = part.split()
+        if not tokens:
+            continue
+        directive = tokens[0].lower()
+        if directive not in directives_to_check:
+            continue
+
+        for token in tokens[1:]:
+            token = token.strip("'\"")
+            # Skip CSP keywords and data: URIs
+            if token.startswith(("'", "data:", "blob:", "https:", "http:", "*")):
+                if token.startswith(("https://", "http://")):
+                    try:
+                        from urllib.parse import urlparse
+                        parsed = urlparse(token)
+                        token = parsed.hostname or ""
+                    except Exception:
+                        continue
+                else:
+                    continue
+
+            # Must look like a domain (has a dot, no spaces)
+            if '.' not in token or ' ' in token or '/' in token:
+                continue
+            # Skip self and wildcards that are just *
+            if token == '*' or token.startswith('*.'):
+                token = token.lstrip('*.')
+
+            if token and token not in seen:
+                seen.add(token)
+                # Simple role classification
+                role = "Third-party Service"
+                t = token.lower()
+                if any(kw in t for kw in ["cdn", "cloudflare", "akamai", "cloudfront", "fastly"]):
+                    role = "CDN/Infrastructure"
+                elif any(kw in t for kw in ["analytics", "google-analytics", "gtm", "segment"]):
+                    role = "Analytics"
+                elif any(kw in t for kw in ["font", "typekit", "googleapis.com/css"]):
+                    role = "Fonts/Styling"
+                elif any(kw in t for kw in ["sentry", "bugsnag", "datadog", "newrelic"]):
+                    role = "Monitoring"
+                elif any(kw in t for kw in ["stripe", "razorpay", "paypal", "billdesk"]):
+                    role = "Payment Processing"
+
+                vendors.append({
+                    "domain": token,
+                    "directive": directive,
+                    "role": role,
+                })
+
+    return vendors
+
+
+def extract_vendors_from_html(hostname: str, port: int = 443) -> List[Dict[str, str]]:
+    """
+    Fetch the homepage HTML and extract third-party vendor domains from
+    <script src>, <link href>, <img src>, and inline JS resource URLs.
+    Returns list of {domain, tag, role} dicts.
+    """
+    import re
+    from urllib.parse import urlparse
+
+    vendors = []
+    seen = set()
+
+    try:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        conn = http.client.HTTPSConnection(hostname, port, timeout=TIMEOUT, context=ctx)
+        conn.request("GET", "/", headers={"User-Agent": USER_AGENT})
+        resp = conn.getresponse()
+        body = resp.read(50000).decode("utf-8", errors="ignore")
+        conn.close()
+    except Exception:
+        return []
+
+    # Extract URLs from src= and href= attributes
+    url_pattern = re.compile(r'(?:src|href)\s*=\s*["\']?(https?://[^"\'>\s]+)', re.IGNORECASE)
+    matches = url_pattern.findall(body)
+
+    # Also check for //cdn.example.com style URLs
+    protocol_relative = re.compile(r'(?:src|href)\s*=\s*["\']?//([^"\'>\s/]+)', re.IGNORECASE)
+    matches.extend(["https://" + m for m in protocol_relative.findall(body)])
+
+    for url in matches:
+        try:
+            parsed = urlparse(url)
+            domain = parsed.hostname
+            if not domain or '.' not in domain:
+                continue
+            # Skip self-referencing
+            if domain.endswith(hostname) or hostname.endswith(domain):
+                continue
+            # Skip common non-vendor domains
+            if domain in seen:
+                continue
+            seen.add(domain)
+
+            # Classify vendor role
+            role = "Third-party Service"
+            d = domain.lower()
+            if any(kw in d for kw in ["cdn", "cloudflare", "akamai", "cloudfront", "fastly", "jsdelivr", "unpkg", "cdnjs"]):
+                role = "CDN/Infrastructure"
+            elif any(kw in d for kw in ["google-analytics", "googletagmanager", "gtm", "analytics", "segment", "hotjar", "mixpanel"]):
+                role = "Analytics/Tracking"
+            elif any(kw in d for kw in ["fonts.googleapis", "typekit", "fontawesome", "fonts.gstatic"]):
+                role = "Fonts/Styling"
+            elif any(kw in d for kw in ["sentry", "bugsnag", "datadog", "newrelic", "dynatrace"]):
+                role = "Monitoring/APM"
+            elif any(kw in d for kw in ["stripe", "razorpay", "paypal", "billdesk", "paytm", "phonepe", "cashfree"]):
+                role = "Payment Processing"
+            elif any(kw in d for kw in ["recaptcha", "hcaptcha", "gstatic"]):
+                role = "Security/CAPTCHA"
+            elif any(kw in d for kw in ["jquery", "bootstrap", "react", "angular", "vue"]):
+                role = "Frontend Framework"
+            elif any(kw in d for kw in ["facebook", "twitter", "linkedin", "instagram", "youtube"]):
+                role = "Social Media"
+            elif any(kw in d for kw in ["amazonaws", "azure", "cloud.google", "digitalocean"]):
+                role = "Cloud Infrastructure"
+            elif any(kw in d for kw in ["intercom", "zendesk", "freshdesk", "drift", "crisp", "tawk"]):
+                role = "Customer Support"
+            elif any(kw in d for kw in ["doubleclick", "adsense", "adroll", "advertising"]):
+                role = "Advertising"
+
+            vendors.append({
+                "domain": domain,
+                "tag": "html_resource",
+                "role": role,
+            })
+        except Exception:
+            continue
+
+    return vendors
 
 
 def probe_misconfigurations(hostname: str, port: int = 443) -> Dict[str, Any]:

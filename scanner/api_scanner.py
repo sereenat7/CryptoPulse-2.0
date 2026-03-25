@@ -55,6 +55,25 @@ API_DISCOVERY_PATHS = [
     "/api/graphql",
     # gRPC reflection
     "/grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo",
+    # Versioned API roots
+    "/api/v1",
+    "/api/v2",
+    "/api/v3",
+    "/api/v4",
+    # WebSocket endpoints
+    "/ws",
+    "/socket.io",
+    "/sockjs",
+    # Banking business lines
+    "/retail/api",
+    "/corporate/api",
+    "/treasury/api",
+    "/trade/api",
+    # Mobile app APIs
+    "/mobile/api",
+    "/app/api",
+    "/m-api",
+    "/mbank/api",
 ]
 
 # RBI Account Aggregator FIP endpoints (India-specific) — expanded
@@ -74,6 +93,17 @@ AA_FRAMEWORK_PATHS = [
     # SWIFT / Alliance Gateway
     "/swift/v1/fin",
     "/swiftnet/v1/connect",
+    # India payments expanded
+    "/upi/v2/status",
+    "/bbps/api/v1/status",
+    "/imps/api/transfer",
+    "/neft/api/v1/transfer",
+    "/rtgs/api/v1/transfer",
+    # KYC / Identity
+    "/api/kyc/verify",
+    "/api/aadhaar/verify",
+    "/api/pan/verify",
+    "/api/ckyc/search",
 ]
 
 # JWT signing algorithm risk mapping
@@ -179,6 +209,18 @@ async def discover_api_endpoints(domain: str, subdomains: Set[str],
             "discovery_method": "standard_check",
         })
 
+    # Method 4: Parse robots.txt for hidden API paths
+    robots_paths = await _parse_robots_txt(domain)
+    for path in robots_paths:
+        key = f"{domain}{path}"
+        if key not in seen:
+            seen.add(key)
+            api_endpoints.append({
+                "hostname": domain,
+                "path": path,
+                "discovery_method": "robots_txt",
+            })
+
     logger.info(f"[API] Discovered {len(api_endpoints)} API endpoints for {domain}")
     return api_endpoints
 
@@ -278,15 +320,14 @@ async def scan_api_endpoint(endpoint: Dict) -> Dict:
             result["api_docs_url"] = api_docs.get("url", "")
             result["api_docs_type"] = api_docs.get("type", "")
 
-    # Step 6: AA framework — skip if WAF-protected
-    if not result["waf_protected"]:
-        aa_data = await _check_aa_framework(hostname)
-        if aa_data:
-            result["aa_framework"] = True
-            result["aa_endpoints"] = aa_data.get("endpoints", [])
-            if aa_data.get("jwt_algorithm"):
-                result["jwt_algorithm"] = result["jwt_algorithm"] or aa_data["jwt_algorithm"]
-                result["jwt_algorithms_detected"].append(aa_data["jwt_algorithm"])
+    # Step 6: AA framework — AA framework paths are often whitelisted even behind WAFs
+    aa_data = await _check_aa_framework(hostname)
+    if aa_data:
+        result["aa_framework"] = True
+        result["aa_endpoints"] = aa_data.get("endpoints", [])
+        if aa_data.get("jwt_algorithm"):
+            result["jwt_algorithm"] = result["jwt_algorithm"] or aa_data["jwt_algorithm"]
+            result["jwt_algorithms_detected"].append(aa_data["jwt_algorithm"])
 
     # Step 7: mTLS check — skip if WAF-protected (403 is likely WAF, not mTLS)
     if not result["waf_protected"]:
@@ -387,66 +428,169 @@ async def _discover_oauth_config(hostname: str) -> Optional[Dict]:
 
 async def _detect_jwt_algorithm(hostname: str) -> Optional[Dict]:
     """
-    Detect JWT signing algorithm by examining response headers.
-    JWT headers are base64-encoded and reveal the signing algorithm
-    without needing the signing key.
+    Detect JWT signing algorithm by examining response headers, cookies,
+    and body content across multiple HTTP methods and endpoints.
     """
+    import re
     algorithms = []
     source = None
 
-    # Try common endpoints that might return JWTs
+    jwt_pattern = re.compile(r'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+')
+
+    # Endpoints likely to return JWTs or auth info
     test_paths = [
         "/api/v1/health",
         "/api/health",
         "/health",
         "/api/status",
         "/",
+        "/login",
+        "/api/login",
+        "/auth/token",
+        "/oauth/token",
+        "/api/v1/auth",
+        "/api/auth/login",
     ]
+
+    # User agents — some servers return different auth for mobile vs browser
+    user_agents = [
+        "CryptoPulse-Security-Scanner/2.0",
+        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Mobile Safari/537.36",
+    ]
+
+    def _scan_response_for_jwt(resp, path_label):
+        """Scan a response's headers, cookies, and body for JWT tokens."""
+        found_algs = []
+        found_source = None
+
+        # Check all response headers for JWT tokens
+        for header_name, header_value in resp.headers.items():
+            jwt_alg = _extract_jwt_alg_from_value(header_value)
+            if jwt_alg:
+                found_algs.append(jwt_alg)
+                found_source = f"header:{header_name} at {path_label}"
+
+        # Check Set-Cookie headers for JWT tokens
+        for cookie_val in resp.headers.get_list("set-cookie") if hasattr(resp.headers, 'get_list') else []:
+            if "eyJ" in cookie_val:
+                matches = jwt_pattern.findall(cookie_val)
+                for m in matches[:2]:
+                    alg = _extract_jwt_alg(m)
+                    if alg:
+                        found_algs.append(alg)
+                        found_source = found_source or f"set-cookie at {path_label}"
+
+        # Check WWW-Authenticate for Bearer realm + algorithm hints
+        www_auth = resp.headers.get("www-authenticate", "")
+        if "Bearer" in www_auth:
+            found_source = found_source or f"www-authenticate-bearer at {path_label}"
+            # Some servers include algorithm info in WWW-Authenticate
+            if "algorithm=" in www_auth.lower():
+                for part in www_auth.split(","):
+                    if "algorithm=" in part.lower():
+                        alg_val = part.split("=", 1)[1].strip().strip('"')
+                        if alg_val.upper() in JWT_RISK_MAP:
+                            found_algs.append(alg_val.upper())
+
+        # Check response body for JWT patterns
+        if resp.status_code in (200, 201, 301, 302, 401, 403):
+            try:
+                body = resp.text[:8000]
+                matches = jwt_pattern.findall(body)
+                for match in matches[:3]:
+                    alg = _extract_jwt_alg(match)
+                    if alg:
+                        found_algs.append(alg)
+                        found_source = found_source or f"body at {path_label}"
+
+                # Check for JWKS inline (reveals supported algorithms)
+                if '"keys"' in body and '"kty"' in body:
+                    try:
+                        data = json.loads(body)
+                        for key in data.get("keys", []):
+                            alg = key.get("alg")
+                            if alg:
+                                found_algs.append(alg)
+                                found_source = found_source or f"jwks at {path_label}"
+                    except (json.JSONDecodeError, ValueError):
+                        pass
+            except Exception:
+                pass
+
+        return found_algs, found_source
 
     async with httpx.AsyncClient(
         timeout=5.0,
         verify=False,
         follow_redirects=True,
-        headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
+        headers={"User-Agent": user_agents[0]}
     ) as client:
+        # Phase 1: GET requests on standard paths
         for path in test_paths:
             try:
-                url = f"https://{hostname}{path}"
-                resp = await client.get(url)
-
-                # Check all response headers for JWT tokens
-                for header_name, header_value in resp.headers.items():
-                    jwt_alg = _extract_jwt_alg_from_value(header_value)
-                    if jwt_alg:
-                        algorithms.append(jwt_alg)
-                        source = f"header:{header_name} at {path}"
-
-                # Check WWW-Authenticate header for bearer info
-                www_auth = resp.headers.get("www-authenticate", "")
-                if "Bearer" in www_auth:
-                    source = source or f"www-authenticate at {path}"
-
-                # Check response body for JWT patterns
-                if resp.status_code in (200, 401, 403):
-                    try:
-                        body = resp.text
-                        # Look for JWT patterns (three dot-separated base64 sections)
-                        import re
-                        jwt_pattern = re.compile(r'eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+')
-                        matches = jwt_pattern.findall(body[:5000])
-                        for match in matches[:3]:
-                            alg = _extract_jwt_alg(match)
-                            if alg:
-                                algorithms.append(alg)
-                                source = source or f"body at {path}"
-                    except Exception:
-                        pass
-
-                if algorithms:
+                resp = await client.get(f"https://{hostname}{path}")
+                algs, src = _scan_response_for_jwt(resp, path)
+                if algs:
+                    algorithms.extend(algs)
+                    source = source or src
                     break
-
             except Exception:
                 continue
+
+        # Phase 2: Try POST to auth endpoints (may trigger JWT in response)
+        if not algorithms:
+            auth_posts = [
+                ("/api/login", {"username": "", "password": ""}),
+                ("/auth/token", {"grant_type": "client_credentials"}),
+                ("/oauth/token", {"grant_type": "client_credentials"}),
+                ("/api/v1/auth/login", {"username": "", "password": ""}),
+            ]
+            for path, body in auth_posts:
+                try:
+                    resp = await client.post(
+                        f"https://{hostname}{path}",
+                        json=body,
+                        headers={"Content-Type": "application/json", "User-Agent": user_agents[0]},
+                    )
+                    algs, src = _scan_response_for_jwt(resp, f"POST {path}")
+                    if algs:
+                        algorithms.extend(algs)
+                        source = source or src
+                        break
+                except Exception:
+                    continue
+
+        # Phase 3: Try mobile user-agent on root (some servers return tokens for mobile)
+        if not algorithms:
+            try:
+                resp = await client.get(
+                    f"https://{hostname}/",
+                    headers={"User-Agent": user_agents[1]},
+                )
+                algs, src = _scan_response_for_jwt(resp, "/ (mobile-ua)")
+                if algs:
+                    algorithms.extend(algs)
+                    source = source or src
+            except Exception:
+                pass
+
+        # Phase 4: Check JWKS URI directly
+        if not algorithms:
+            for jwks_path in ["/.well-known/jwks.json", "/jwks", "/api/jwks"]:
+                try:
+                    resp = await client.get(f"https://{hostname}{jwks_path}")
+                    if resp.status_code == 200:
+                        try:
+                            data = resp.json()
+                            for key in data.get("keys", []):
+                                alg = key.get("alg")
+                                if alg:
+                                    algorithms.append(alg)
+                                    source = source or f"jwks at {jwks_path}"
+                        except (json.JSONDecodeError, ValueError):
+                            pass
+                except Exception:
+                    continue
 
     if algorithms:
         unique_algs = list(set(algorithms))
@@ -591,6 +735,34 @@ async def _check_mtls(hostname: str) -> Optional[Dict]:
         return None
     except Exception:
         return None
+
+
+async def _parse_robots_txt(hostname: str) -> List[str]:
+    """
+    Fetch robots.txt and extract Disallow paths that look like API endpoints.
+    Many organisations inadvertently list internal API paths in robots.txt.
+    """
+    api_patterns = ["/api/", "/v1/", "/v2/", "/v3/", "/graphql", "/admin/",
+                    "/internal/", "/gateway/", "/service/"]
+    discovered: List[str] = []
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=5.0, verify=False,
+            headers={"User-Agent": "CryptoPulse-Security-Scanner/2.0"}
+        ) as client:
+            resp = await client.get(f"https://{hostname}/robots.txt")
+            if resp.status_code == 200:
+                for line in resp.text.splitlines():
+                    line = line.strip()
+                    if line.lower().startswith("disallow:"):
+                        path = line.split(":", 1)[1].strip()
+                        if path and any(pat in path.lower() for pat in api_patterns):
+                            discovered.append(path)
+    except Exception as e:
+        logger.debug(f"[API] robots.txt fetch failed for {hostname}: {e}")
+
+    return discovered
 
 
 async def scan_api_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 3) -> List[Dict]:

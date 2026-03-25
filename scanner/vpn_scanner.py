@@ -60,6 +60,16 @@ PNB_SPECIFIC_HOSTNAMES = [
     "connect.pnb.co.in", "gw.pnb.co.in",
 ]
 
+PNB_BANK_IN_SPECIFIC_HOSTNAMES = [
+    "vpn.pnb.bank.in", "remote.pnb.bank.in", "sslvpn.pnb.bank.in",
+    "globalprotect.pnb.bank.in", "anyconnect.pnb.bank.in",
+    "gateway.pnb.bank.in", "ra.pnb.bank.in", "access.pnb.bank.in",
+    "citrix.pnb.bank.in", "netscaler.pnb.bank.in", "pulse.pnb.bank.in",
+    "f5.pnb.bank.in", "ras.pnb.bank.in", "tunnel.pnb.bank.in",
+    "connect.pnb.bank.in", "gw.pnb.bank.in", "extranet.pnb.bank.in",
+    "b2b.pnb.bank.in", "partner.pnb.bank.in", "ztna.pnb.bank.in",
+]
+
 # SSL-VPN ports to check — comprehensive for banking VPN products
 SSL_VPN_PORTS = [
     443,    # Standard HTTPS / SSL-VPN
@@ -116,6 +126,16 @@ VPN_FINGERPRINT_PATHS = [
         "product": "F5 BIG-IP APM",
         "paths": ["/my.policy", "/tmui/login.jsp"],
         "response_markers": ["F5", "BIG-IP", "my.policy", "tmui"],
+    },
+    {
+        "product": "Check Point VPN",
+        "paths": ["/sslvpn/Login/Login", "/cgi-bin/home.tcl"],
+        "response_markers": ["Check Point", "checkpoint", "CPHAP", "SmartConsole"],
+    },
+    {
+        "product": "SonicWall SMA",
+        "paths": ["/cgi-bin/welcome", "/cgi-bin/portal"],
+        "response_markers": ["SonicWall", "sonicwall", "SMA", "NetExtender"],
     },
 ]
 
@@ -180,8 +200,9 @@ async def discover_vpn_endpoints(domain: str, subdomains: Set[str],
 
     # Method 2b: Probe PNB-specific hostnames if scanning a PNB domain
     if "pnb" in domain.lower():
+        all_pnb = PNB_SPECIFIC_HOSTNAMES + PNB_BANK_IN_SPECIFIC_HOSTNAMES
         loop = asyncio.get_event_loop()
-        for candidate in PNB_SPECIFIC_HOSTNAMES:
+        for candidate in all_pnb:
             if candidate not in seen_hosts:
                 try:
                     await loop.run_in_executor(None, socket.gethostbyname, candidate)
@@ -335,54 +356,7 @@ def _ssl_vpn_check(hostname: str, port: int) -> Optional[Dict]:
                     "port": port,
                 }
 
-                # Try to identify VPN product via deep fingerprinting
-                product_identified = False
-                try:
-                    # Phase 1: Probe known VPN-specific URL paths
-                    for fp in VPN_FINGERPRINT_PATHS:
-                        if product_identified:
-                            break
-                        for path in fp["paths"]:
-                            try:
-                                req = (f"GET {path} HTTP/1.1\r\n"
-                                       f"Host: {hostname}\r\n"
-                                       f"User-Agent: CryptoPulse-Scanner/2.0\r\n"
-                                       f"Connection: close\r\n\r\n").encode()
-                                ssock.send(req)
-                                response = ssock.recv(8192).decode("utf-8", errors="ignore")
-                                for marker in fp["response_markers"]:
-                                    if marker in response:
-                                        result["product"] = fp["product"]
-                                        result["fingerprint_path"] = path
-                                        result["fingerprint_marker"] = marker
-                                        product_identified = True
-                                        break
-                                if product_identified:
-                                    break
-                            except Exception:
-                                continue
-
-                    # Phase 2: Fallback — generic GET / with broad signature matching
-                    if not product_identified:
-                        ssock.send(b"GET / HTTP/1.1\r\nHost: " + hostname.encode() + b"\r\n\r\n")
-                        response = ssock.recv(4096).decode("utf-8", errors="ignore")
-                        for fp in VPN_FINGERPRINT_PATHS:
-                            for marker in fp["response_markers"]:
-                                if marker in response:
-                                    result["product"] = fp["product"]
-                                    result["fingerprint_marker"] = marker
-                                    product_identified = True
-                                    break
-                            if product_identified:
-                                break
-
-                    if not product_identified:
-                        result["product"] = "Unknown SSL-VPN"
-                except Exception:
-                    if not product_identified:
-                        result["product"] = "SSL-VPN (banner unavailable)"
-
-                # Extract certificate info
+                # Extract certificate info first (uses the initial connection)
                 if cert_der:
                     from cryptography import x509
                     cert_obj = x509.load_der_x509_certificate(cert_der)
@@ -399,7 +373,94 @@ def _ssl_vpn_check(hostname: str, port: int) -> Optional[Dict]:
                     result["cert_validity_days"] = valid_days
                     result["cert_subject"] = cert_obj.subject.rfc4514_string()
 
-                return result
+        # Product fingerprinting — use fresh connections per probe
+        # (can't reuse socket after Connection: close or server-side close)
+        product_identified = False
+
+        # Phase 1: Probe known VPN-specific URL paths with fresh connections
+        for fp in VPN_FINGERPRINT_PATHS:
+            if product_identified:
+                break
+            for path in fp["paths"]:
+                try:
+                    probe_ctx = ssl.create_default_context()
+                    probe_ctx.check_hostname = False
+                    probe_ctx.verify_mode = ssl.CERT_NONE
+                    with socket.create_connection((hostname, port), timeout=5) as psock:
+                        with probe_ctx.wrap_socket(psock, server_hostname=hostname) as pssock:
+                            req = (f"GET {path} HTTP/1.1\r\n"
+                                   f"Host: {hostname}\r\n"
+                                   f"User-Agent: CryptoPulse-Scanner/2.0\r\n"
+                                   f"Connection: close\r\n\r\n").encode()
+                            pssock.send(req)
+                            response = pssock.recv(8192).decode("utf-8", errors="ignore")
+                            for marker in fp["response_markers"]:
+                                if marker in response:
+                                    result["product"] = fp["product"]
+                                    result["fingerprint_path"] = path
+                                    result["fingerprint_marker"] = marker
+                                    product_identified = True
+                                    break
+                except Exception:
+                    continue
+                if product_identified:
+                    break
+
+        # Phase 2: Fallback — generic GET / with broad signature matching
+        if not product_identified:
+            try:
+                probe_ctx = ssl.create_default_context()
+                probe_ctx.check_hostname = False
+                probe_ctx.verify_mode = ssl.CERT_NONE
+                with socket.create_connection((hostname, port), timeout=5) as psock:
+                    with probe_ctx.wrap_socket(psock, server_hostname=hostname) as pssock:
+                        pssock.send(b"GET / HTTP/1.1\r\nHost: " + hostname.encode() +
+                                    b"\r\nUser-Agent: CryptoPulse-Scanner/2.0\r\nConnection: close\r\n\r\n")
+                        response = pssock.recv(8192).decode("utf-8", errors="ignore")
+                        # Check fingerprints
+                        for fp in VPN_FINGERPRINT_PATHS:
+                            for marker in fp["response_markers"]:
+                                if marker in response:
+                                    result["product"] = fp["product"]
+                                    result["fingerprint_marker"] = marker
+                                    product_identified = True
+                                    break
+                            if product_identified:
+                                break
+                        # Phase 3: Check Server/X-Powered-By headers for product hints
+                        if not product_identified:
+                            resp_lower = response.lower()
+                            header_fingerprints = [
+                                ("Cisco AnyConnect", ["anyconnect", "webvpn", "cisco"]),
+                                ("Palo Alto GlobalProtect", ["globalprotect", "panos", "palo alto"]),
+                                ("Fortinet FortiGate", ["fortigate", "fortinet", "fortitoken", "forticlient"]),
+                                ("Citrix NetScaler Gateway", ["citrix", "netscaler", "nsc_"]),
+                                ("F5 BIG-IP APM", ["big-ip", "f5-", "bigip"]),
+                                ("Pulse Secure / Ivanti", ["pulse secure", "ivanti", "dana-na"]),
+                                ("Check Point VPN", ["check point", "checkpoint", "cphap"]),
+                                ("SonicWall SMA", ["sonicwall", "netextender"]),
+                                ("Sophos XG", ["sophos", "cyberoam"]),
+                                ("WatchGuard", ["watchguard", "firebox"]),
+                                ("Juniper SRX", ["juniper", "junos", "srx"]),
+                                ("Barracuda", ["barracuda", "cloudgen"]),
+                                ("Array Networks", ["array networks", "arrayos"]),
+                            ]
+                            for prod_name, markers in header_fingerprints:
+                                for m in markers:
+                                    if m in resp_lower:
+                                        result["product"] = prod_name
+                                        result["fingerprint_marker"] = m
+                                        product_identified = True
+                                        break
+                                if product_identified:
+                                    break
+            except Exception:
+                pass
+
+        if not product_identified:
+            result["product"] = "Unknown SSL-VPN"
+
+        return result
     except (socket.timeout, ConnectionRefusedError, OSError, ssl.SSLError):
         return None
     except Exception as e:
