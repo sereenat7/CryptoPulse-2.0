@@ -12,6 +12,7 @@ from scanner.qms_engine import (
     calculate_confidentiality_horizon, get_threat_attribution, get_tier
 )
 from scanner.cbom_generator import generate_cbom
+from scanner.pipeline import ScanPipeline, run_scan
 
 __all__ = [
     "validate_domain", "ct_log_search", "resolve_subdomains",
@@ -20,4 +21,5 @@ __all__ = [
     "categorize_endpoint", "calculate_endpoint_qms", "calculate_bank_qms",
     "calculate_ecosystem_qms", "calculate_confidentiality_horizon",
     "get_threat_attribution", "get_tier", "generate_cbom",
+    "ScanPipeline", "run_scan",
 ]

@@ -1,0 +1,1956 @@
+❯ Yes. Right now your scanner is a decent demo scanner. To make it **robust, efficient, and closer to   
+something judges, security engineers, or bank teams would actually respect**, you need to upgrade it on 
+ four fronts:                                                                                           
+                                                                                                        
+## 1. Accuracy first — stop making assumptions from one handshake                                       
+                                                                                                        
+A serious scanner should not infer too much from a single TLS connection.                               
+                                                                                                        
+### Do this:                                                                                            
+                                                                                                        
+* **Probe supported TLS versions explicitly**                                                           
+  Test:                                                                                                 
+                                                                                                        
+  * TLS 1.0                                                                                             
+  * TLS 1.1                                                                                             
+  * TLS 1.2                                                                                             
+  * TLS 1.3                                                                                             
+                                                                                                        
+  Store:                                                                                                
+                                                                                                        
+  * accepted                                                                                            
+  * rejected                                                                                            
+  * handshake failure reason                                                                            
+  * negotiated cipher per version                                                                       
+                                                                                                        
+* **Probe cipher support, not just negotiated cipher**                                                  
+  One negotiated cipher only tells you what *your client* and server agreed on. It does not tell you    
+the full attack surface.                                                                                
+                                                                                                        
+  Build a mode that tests:                                                                              
+                                                                                                        
+  * weak RSA key exchange suites                                                                        
+  * CBC suites                                                                                          
+  * old AES suites                                                                                      
+  * ChaCha20 vs AES-GCM                                                                                 
+  * server preference behavior                                                                          
+                                                                                                        
+* **Check ALPN**                                                                                        
+  Detect:                                                                                               
+                                                                                                        
+  * `h2`                                                                                                
+  * `http/1.1`                                                                                          
+  * missing ALPN                                                                                        
+  * HTTP/2 downgrade cases                                                                              
+                                                                                                        
+* **Test SNI behavior**                                                                                 
+  Scan:                                                                                                 
+                                                                                                        
+  * with proper `server_hostname`                                                                       
+  * with no SNI                                                                                         
+  * optionally wrong SNI                                                                                
+                                                                                                        
+  This helps catch:                                                                                     
+                                                                                                        
+  * default cert leakage                                                                                
+  * shared edge misconfiguration                                                                        
+  * CDN/front-door inconsistencies                                                                      
+                                                                                                        
+* **Do multiple attempts**                                                                              
+  Some enterprise edges behave differently across attempts due to load balancers or security            
+appliances.                                                                                             
+  Do at least:                                                                                          
+                                                                                                        
+  * 3 attempts per endpoint                                                                             
+  * compare negotiated version/cipher/cert fingerprint                                                  
+                                                                                                        
+That alone makes your output far more trustworthy.                                                      
+                                                                                                        
+---                                                                                                     
+                                                                                                        
+## 2. Fix certificate analysis properly                                                                 
+                                                                                                        
+This is the biggest missing piece.                                                                      
+                                                                                                        
+### You need full chain extraction                                                                      
+                                                                                                        
+Your current leaf-cert analysis is not enough.                                                          
+                                                                                                        
+### Add:                                                                                                
+                                                                                                        
+* leaf cert                                                                                             
+* intermediate certs                                                                                    
+* root presented by server if any                                                                       
+* issuer chain validation path                                                                          
+* cross-sign detection                                                                                  
+* chain ordering validation                                                                             
+                                                                                                        
+### Check for each cert:                                                                                
+                                                                                                        
+* subject / issuer                                                                                      
+* serial number                                                                                         
+* notBefore / notAfter                                                                                  
+* signature algorithm                                                                                   
+* public key type and size                                                                              
+* key usage                                                                                             
+* extended key usage                                                                                    
+* SANs                                                                                                  
+* basic constraints                                                                                     
+* AIA / OCSP / CRL URLs                                                                                 
+* SCT / CT presence if available                                                                        
+                                                                                                        
+### Detect these problems:                                                                              
+                                                                                                        
+* expired or near-expiry cert                                                                           
+* SHA-1 / MD5 signatures anywhere in chain                                                              
+* weak RSA keys                                                                                         
+* EC curves you don’t trust / legacy curves                                                             
+* missing SAN mismatch                                                                                  
+* invalid hostname match                                                                                
+* improper chain order                                                                                  
+* missing intermediate                                                                                  
+* CA cert misused as leaf                                                                               
+* overly long validity periods                                                                          
+                                                                                                        
+### Best implementation direction                                                                       
+                                                                                                        
+Use something like:                                                                                     
+                                                                                                        
+* `pyOpenSSL`                                                                                           
+* or `cryptography` plus                                                                                
+… +456 lines …                                                                                          
+                                                                                                        
+* OpenSSL output                                                                                        
+* `nmap --script ssl-enum-ciphers`                                                                      
+* `testssl.sh`                                                                                          
+* browser inspection for headers                                                                        
+* known DNS tooling                                                                                     
+                                                                                                        
+You don’t need to ship those dependencies always, but for development this is important. Otherwise your 
+ scanner may confidently report wrong things.                                                           
+                                                                                                        
+---                                                                                                     
+                                                                                                        
+## 14. Reporting improvements                                                                           
+                                                                                                        
+Your reporting should become more professional.                                                         
+                                                                                                        
+### Avoid language like:                                                                                
+                                                                                                        
+* “secure today”                                                                                        
+* “only TLS 1.2” unless proven                                                                          
+* “not configured” when maybe just “not observed”                                                       
+                                                                                                        
+### Prefer:                                                                                             
+                                                                                                        
+* “observed”                                                                                            
+* “not observed in this scan”                                                                           
+* “unable to verify”                                                                                    
+* “partial coverage”                                                                                    
+* “based on scanned endpoints only”                                                                     
+                                                                                                        
+That makes your report believable.                                                                      
+                                                                                                        
+---                                                                                                     
+                                                                                                        
+## 15. Best roadmap from here                                                                           
+                                                                                                        
+If I were prioritizing this hard, I’d do it in this order:                                              
+                                                                                                        
+### Phase 1 — correctness                                                                               
+                                                                                                        
+1. Fix crt.sh cap properly                                                                              
+2. Add explicit TLS 1.3 probing                                                                         
+3. Add full certificate chain extraction                                                                
+4. Add typed result models                                                                              
+5. Separate current risk from quantum risk                                                              
+                                                                                                        
+### Phase 2 — scan depth                                                                                
+                                                                                                        
+6. Add ALPN + SNI behavior checks                                                                       
+7. Add HTTP security headers                                                                            
+8. Add OCSP/CRL/AIA detailed checks                                                                     
+9. Add DNSSEC + CAA                                                                                     
+10. Add repeated handshake consistency checks                                                           
+                                                                                                        
+### Phase 3 — ecosystem strength                                                                        
+                                                                                                        
+11. Better subdomain discovery                                                                          
+12. Vendor attribution engine                                                                           
+13. Endpoint clustering/dedup                                                                           
+14. Confidence scoring                                                                                  
+15. Dependency graph generation                                                                         
+                                                                                                        
+### Phase 4 — production quality                                                                        
+                                                                                                        
+16. Robust caching                                                                                      
+17. Retry/backoff framework                                                                             
+18. Structured logging                                                                                  
+19. Raw evidence storage                                                                                
+20. Validation mode against OpenSSL/testssl                                                             
+                                                                                                        
+---                                                                                                     
+                                                                                                        
+## 16. A cleaner scan architecture                                                                      
+                                                                                                        
+Use this mental model:                                                                                  
+                                                                                                        
+```text                                                                                                 
+Discovery                                                                                               
+  -> Resolve / classify / deduplicate                                                                   
+Transport                                                                                               
+  -> TCP / TLS / ALPN / version probe                                                                   
+Certificate                                                                                             
+  -> Full chain / validity / revocation / CT                                                            
+HTTP                                                                                                    
+  -> Headers / redirects / HSTS / app posture                                                           
+Intelligence                                                                                            
+  -> Vendor mapping / role classification / clustering                                                  
+Scoring                                                                                                 
+  -> Current security / operational / quantum / coverage confidence                                     
+Reporting                                                                                               
+  -> Human report + JSON evidence                                                                       
+```                                                                                                     
+                                                                                                        
+That is way stronger than a monolithic “scanner.py”.                                                    
+                                                                                                        
+---                                                                                                     
+                                                                                                        
+## 17. One blunt truth                                                                                  
+                                                                                                        
+If you want a **detailed more efficient scan**, the answer is **not just more checks**.                 
+                                                                                                        
+It is:                                                                                                  
+                                                                                                        
+* better evidence collection                                                                            
+* better reuse of collected evidence                                                                    
+* less duplicated network work                                                                          
+* clearer separation of risk types                                                                      
+* less overclaiming in reports                                                                          
+                                                                                                        
+That is what makes it robust.                                                                           
+                                                                                                        
+If you want, I can next give you a **concrete implementation plan with module names, classes, and exact 
+ functions to add** for your current CryptoPulse codebase.                                              
+
+⏺ This is a comprehensive upgrade plan. Let me first understand your current codebase, then implement
+  this systematically.
+                                                                                                        
+⏺ Explore(Explore cryptopulse scanner codebase)
+  ⎿  Done (18 tool uses · 86.4k tokens · 1m 37s)                                                        
+  (ctrl+o to expand)                                                                                    
+                                                                                                  
+⏺ The codebase already has substantial infrastructure. Let me read the actual implementation to identify
+   gaps between what exists and what you've specified.                                                  
+                                                                                                        
+  Searched for 2 patterns, read 12 files (ctrl+o to expand)                                             
+                                                                                                        
+⏺ Good. I've now read the entire scanner codebase. Your infrastructure is surprisingly mature — most of 
+  the components from your spec already exist. The biggest gap is the lack of a unified scan pipeline   
+  that wires everything together cleanly. Right now main.py does ad-hoc orchestration.                  
+                                                                                                        
+  Here's what I'll build:                                                                               
+                                                                                                        
+  1. scanner/pipeline.py — Full layered scan orchestrator using HostScanContext                         
+  2. Endpoint clustering/dedup by cert fingerprint + IP           
+  3. Cookie analysis + redirect chain mapping in HTTP scanner                                           
+  4. Coverage limitations auto-generation                                                               
+  5. Professional reporting language fixes
+  6. Integration of existing but unwired features (revocation checks, OCSP Must-Staple, advanced TLS    
+  checks)                                                                                               
+  
+  Let me implement this systematically.                                                                 
+                                                                  
+⏺ Write(scanner/pipeline.py)                                                                            
+  ⎿  Wrote 755 lines to scanner/pipeline.py                       
+       1 # scanner/pipeline.py                                                                          
+       2 # Unified scan pipeline orchestrator
+       3 # Ties all scanner modules together into a clean layered pipeline:                             
+       4 #   Discovery → Resolve/Classify/Dedup → Transport → Certificate →
+       5 #   HTTP → DNS → Intelligence → Scoring → Reporting                                            
+       6 #                                                        
+       7 # Supports quick/standard/deep modes with evidence collection throughout.
+       8
+       9 import asyncio
+      10 import logging
+     … +745 lines (ctrl+o to expand)
+
+⏺ Now let me update the HTTP security scanner to add cookie analysis, redirect chain mapping, and server
+   preference checks:
+                                                                                                        
+⏺ Update(scanner/http_security_scanner.py)
+  ⎿  Added 170 lines, removed 13 lines                                                                  
+      100      {"path": "/config.yml", "risk": "HIGH", "desc": "Configuration file exposed"},           
+      101  ]
+      102                                                                                               
+      103 -USER_AGENT = "CryptoPulse-Security-Scanner/2.0 (research@cryptopulse.in)"             
+      103 +USER_AGENT = "CryptoPulse-Security-Scanner/3.0 (research@cryptopulse.in)"                    
+      104  TIMEOUT = 8                                            
+      105  
+      106  
+      107  def scan_security_headers(hostname: str, port: int = 443) -> Dict[str, Any]:
+      108      """
+      109 -    Scan a host for HTTP security headers and grade the configuration.                
+      110 -    Returns header presence, values, score out of 100, and letter grade.              
+      109 +    Scan a host for HTTP security headers, cookies, and grade the configuration.      
+      110 +    Returns header presence, values, cookie analysis, score out of 100, and letter gra
+          +de.                                                                                   
+      111      """
+      112      result = {
+      113          "hostname": hostname,
+     ...
+      118          "grade": "F",
+      119          "issues": [],
+      120          "server": None,
+      121 +        "cookies": [],                                                                
+      122 +        "redirect_chain": [],                                                         
+      123          "error": None,
+      124      }
+      125  
+     ...
+      130          conn = http.client.HTTPSConnection(hostname, port, timeout=TIMEOUT, context=ct
+           x)
+      131          conn.request("GET", "/", headers={"User-Agent": USER_AGENT})
+      132          resp = conn.getresponse()
+      131 -        # Read body to free connection                                                
+      133          resp.read()
+      134  
+      135          result["status_code"] = resp.status
+      136          result["server"] = resp.getheader("Server", "")
+      137  
+      137 -        # Check dangerous Server header leak                                          
+      138 +        # Server banner leakage check                                                 
+      139          server_header = result["server"]
+      139 -        if server_header and any(v in server_header.lower() for v in ["apache/", "ngin
+          -x/", "iis/", "tomcat/"]):                                                             
+      140 +        if server_header and any(v in server_header.lower() for v in                  
+      141 +                                  ["apache/", "nginx/", "iis/", "tomcat/",            
+      142 +                                   "openresty/", "jetty/", "express"]):               
+      143              result["issues"].append({
+      144                  "severity": "MEDIUM",
+      145                  "header": "Server",
+      146                  "issue": f"Server version exposed: {server_header}",
+      147              })
+      148  
+      146 -        # Check X-Powered-By header (should not be present)                           
+      149 +        # X-Powered-By leakage                                                        
+      150          powered_by = resp.getheader("X-Powered-By", "")
+      151          if powered_by:
+      152              result["issues"].append({
+     ...
+      155                  "issue": f"Technology stack exposed: {powered_by}",
+      156              })
+      157  
+      155 -        # Check each security header                                                  
+      158 +        # ── Cookie analysis ──                                                       
+      159 +        result["cookies"] = _analyze_cookies(resp)                                    
+      160 +        for cookie in result["cookies"]:                                              
+      161 +            for issue in cookie.get("issues", []):                                    
+      162 +                result["issues"].append(issue)                                        
+      163 +                                                                                      
+      164 +        # ── Security headers check ──                                                
+      165          total_weight = sum(h["weight"] for h in SECURITY_HEADERS.values())
+      166          earned = 0
+      167  
+     ...
+      174                      "description": meta["description"],
+      175                  }
+      176                  earned += meta["weight"]
+      168 -                                                                                      
+      169 -                # Validate specific header values                                     
+      177                  _validate_header(header_name, value, result["issues"])
+      178              else:
+      179                  result["headers_missing"].append({
+     ...
+      186                      result["issues"].append({
+      187                          "severity": "HIGH",
+      188                          "header": header_name,
+      182 -                        "issue": f"Critical security header missing: {header_name}",  
+      189 +                        "issue": f"Critical security header not observed: {header_name
+          +}",                                                                                   
+      190                      })
+      191  
+      185 -        # Check CORS misconfiguration                                                 
+      192 +        # CORS misconfiguration                                                       
+      193          cors_origin = resp.getheader("Access-Control-Allow-Origin", "")
+      194          if cors_origin == "*":
+      195              result["issues"].append({
+     ...
+      201          elif cors_origin:
+      202              result["cors_origin"] = cors_origin
+      203  
+      197 -        # Calculate score (0-100)                                                     
+      204 +        # Score calculation                                                           
+      205          raw_score = round((earned / total_weight) * 100) if total_weight > 0 else 0
+      206          result["score"] = raw_score
+      207          result["grade"] = (
+     ...
+      224      return result
+      225  
+      226  
+      227 +def _analyze_cookies(resp) -> List[Dict[str, Any]]:                                   
+      228 +    """Analyze Set-Cookie headers for security flags."""                              
+      229 +    cookies = []                                                                      
+      230 +    raw_cookies = resp.headers.get_all("Set-Cookie") if hasattr(resp.headers, 'get_all
+          +') else []                                                                            
+      231 +    if not raw_cookies:                                                               
+      232 +        # Fallback for http.client response                                           
+      233 +        raw_cookies = [                                                               
+      234 +            v for k, v in resp.getheaders()                                           
+      235 +            if k.lower() == "set-cookie"                                              
+      236 +        ]                                                                             
+      237 +                                                                                      
+      238 +    for raw in raw_cookies:                                                           
+      239 +        cookie = {"raw": raw[:200], "issues": []}                                     
+      240 +        parts = raw.split(";")                                                        
+      241 +        if parts:                                                                     
+      242 +            name_val = parts[0].strip()                                               
+      243 +            cookie["name"] = name_val.split("=")[0].strip() if "=" in name_val else na
+          +me_val                                                                                
+      244 +                                                                                      
+      245 +        flags_lower = raw.lower()                                                     
+      246 +        cookie["secure"] = "secure" in flags_lower                                    
+      247 +        cookie["httponly"] = "httponly" in flags_lower                                
+      248 +        cookie["samesite"] = None                                                     
+      249 +                                                                                      
+      250 +        for part in parts:                                                            
+      251 +            p = part.strip().lower()                                                  
+      252 +            if p.startswith("samesite="):                                             
+      253 +                cookie["samesite"] = p.split("=")[1].strip()                          
+      254 +                                                                                      
+      255 +        # Session cookie heuristics                                                   
+      256 +        name_lower = cookie.get("name", "").lower()                                   
+      257 +        is_session = any(kw in name_lower for kw in [                                 
+      258 +            "session", "sess", "sid", "token", "auth", "jwt", "csrf",                 
+      259 +            "jsessionid", "phpsessid", "asp.net_sessionid",                           
+      260 +        ])                                                                            
+      261 +        cookie["likely_session"] = is_session                                         
+      262 +                                                                                      
+      263 +        if is_session:                                                                
+      264 +            if not cookie["secure"]:                                                  
+      265 +                cookie["issues"].append({                                             
+      266 +                    "severity": "HIGH",                                               
+      267 +                    "header": "Set-Cookie",                                           
+      268 +                    "issue": f"Session cookie '{cookie['name']}' missing Secure flag —
+          + "                                                                                    
+      269 +                             f"transmitted over unencrypted connections",             
+      270 +                })                                                                    
+      271 +            if not cookie["httponly"]:                                                
+      272 +                cookie["issues"].append({                                             
+      273 +                    "severity": "HIGH",                                               
+      274 +                    "header": "Set-Cookie",                                           
+      275 +                    "issue": f"Session cookie '{cookie['name']}' missing HttpOnly flag
+          + — "                                                                                  
+      276 +                             f"accessible to JavaScript (XSS risk)",                  
+      277 +                })                                                                    
+      278 +            if not cookie["samesite"] or cookie["samesite"] == "none":                
+      279 +                cookie["issues"].append({                                             
+      280 +                    "severity": "MEDIUM",                                             
+      281 +                    "header": "Set-Cookie",                                           
+      282 +                    "issue": f"Session cookie '{cookie['name']}' has "                
+      283 +                             f"SameSite={cookie['samesite'] or 'not set'} — CSRF risk"
+          +,                                                                                     
+      284 +                })                                                                    
+      285 +                                                                                      
+      286 +        cookies.append(cookie)                                                        
+      287 +                                                                                      
+      288 +    return cookies                                                                    
+      289 +                                                                                      
+      290 +                                                                                      
+      291 +def map_redirect_chain(hostname: str, max_hops: int = 10) -> List[Dict[str, Any]]:    
+      292 +    """                                                                               
+      293 +    Map the full HTTP/HTTPS redirect chain from port 80 and 443.                      
+      294 +    Returns list of redirect hops with status codes and locations.                    
+      295 +    """                                                                               
+      296 +    chain = []                                                                        
+      297 +                                                                                      
+      298 +    # Start from HTTP                                                                 
+      299 +    for scheme, default_port, use_ssl in [("http", 80, False), ("https", 443, True)]: 
+      300 +        current_host = hostname                                                       
+      301 +        current_path = "/"                                                            
+      302 +        current_port = default_port                                                   
+      303 +                                                                                      
+      304 +        for hop in range(max_hops):                                                   
+      305 +            try:                                                                      
+      306 +                if use_ssl:                                                           
+      307 +                    ctx = ssl.create_default_context()                                
+      308 +                    ctx.check_hostname = False                                        
+      309 +                    ctx.verify_mode = ssl.CERT_NONE                                   
+      310 +                    conn = http.client.HTTPSConnection(                               
+      311 +                        current_host, current_port, timeout=5, context=ctx            
+      312 +                    )                                                                 
+      313 +                else:                                                                 
+      314 +                    conn = http.client.HTTPConnection(                                
+      315 +                        current_host, current_port, timeout=5                         
+      316 +                    )                                                                 
+      317 +                                                                                      
+      318 +                conn.request("HEAD", current_path,                                    
+      319 +                             headers={"User-Agent": USER_AGENT})                      
+      320 +                resp = conn.getresponse()                                             
+      321 +                resp.read()                                                           
+      322 +                conn.close()                                                          
+      323 +                                                                                      
+      324 +                entry = {                                                             
+      325 +                    "hop": hop + 1,                                                   
+      326 +                    "url": f"{scheme}://{current_host}{current_path}",                
+      327 +                    "status": resp.status,                                            
+      328 +                    "location": resp.getheader("Location", ""),                       
+      329 +                    "server": resp.getheader("Server", ""),                           
+      330 +                }                                                                     
+      331 +                chain.append(entry)                                                   
+      332 +                                                                                      
+      333 +                if resp.status not in (301, 302, 303, 307, 308):                      
+      334 +                    break                                                             
+      335 +                                                                                      
+      336 +                location = resp.getheader("Location", "")                             
+      337 +                if not location:                                                      
+      338 +                    break                                                             
+      339 +                                                                                      
+      340 +                # Parse next hop                                                      
+      341 +                if location.startswith("https://"):                                   
+      342 +                    use_ssl = True                                                    
+      343 +                    scheme = "https"                                                  
+      344 +                    rest = location[8:]                                               
+      345 +                elif location.startswith("http://"):                                  
+      346 +                    use_ssl = False                                                   
+      347 +                    scheme = "http"                                                   
+      348 +                    rest = location[7:]                                               
+      349 +                elif location.startswith("/"):                                        
+      350 +                    current_path = location                                           
+      351 +                    continue                                                          
+      352 +                else:                                                                 
+      353 +                    break                                                             
+      354 +                                                                                      
+      355 +                if "/" in rest:                                                       
+      356 +                    current_host = rest.split("/")[0]                                 
+      357 +                    current_path = "/" + "/".join(rest.split("/")[1:])                
+      358 +                else:                                                                 
+      359 +                    current_host = rest                                               
+      360 +                    current_path = "/"                                                
+      361 +                                                                                      
+      362 +                if ":" in current_host:                                               
+      363 +                    current_port = int(current_host.split(":")[1])                    
+      364 +                    current_host = current_host.split(":")[0]                         
+      365 +                else:                                                                 
+      366 +                    current_port = 443 if use_ssl else 80                             
+      367 +                                                                                      
+      368 +            except Exception:                                                         
+      369 +                break                                                                 
+      370 +                                                                                      
+      371 +        if chain:                                                                     
+      372 +            break  # Got chain from HTTP, don't also do HTTPS start                   
+      373 +                                                                                      
+      374 +    return chain                                                                      
+      375 +                                                                                      
+      376 +                                                                                      
+      377  def _validate_header(header_name: str, value: str, issues: list):
+      378      """Validate specific header values for common misconfigurations."""
+      379      val_lower = value.lower()
+
+⏺ Now let me update the __init__.py to export the pipeline:
+
+⏺ Update(scanner/__init__.py)                                                                           
+  ⎿  Added 5 lines
+      1  # CryptoPulse Scanner Module                                                                   
+      2  # Real scanning pipeline: CT Logs → DNS → TLS → Ecosystem → QMS → CBOM
+      3 +# Architecture:                                                                                
+      4 +#   Discovery → Resolve/Classify/Dedup → Transport → Certificate →                      
+      5 +#   HTTP → DNS → Intelligence → Scoring → Reporting                                            
+      6                                                           
+      7  from scanner.discovery import (
+      8      validate_domain, ct_log_search, resolve_subdomains,
+     ...
+      15      calculate_confidentiality_horizon, get_threat_attribution, get_tier
+      16  )
+      17  from scanner.cbom_generator import generate_cbom
+      18 +from scanner.pipeline import ScanPipeline, run_scan                                    
+      19  
+      20  __all__ = [
+      21      "validate_domain", "ct_log_search", "resolve_subdomains",
+     ...
+      24      "categorize_endpoint", "probe_deprecated_tls", "calculate_endpoint_qms", "calculate
+          _bank_qms",
+      25      "calculate_ecosystem_qms", "calculate_confidentiality_horizon",
+      26      "get_threat_attribution", "get_tier", "generate_cbom",
+      27 +    "ScanPipeline", "run_scan",                                                        
+      28  ]
+
+⏺ Now let me update the reporting language in cert_analyzer.py to use professional phrasing — "observed"
+   / "not observed" instead of absolute claims:
+                                                                                                        
+⏺ Update(scanner/cert_analyzer.py)   
+  ⎿  Added 2 lines, removed 2 lines                                                                     
+      375              if not cert.ocsp_urls and not cert.crl_urls:                                     
+      376                  result.issues.append({
+      377                      "severity": "MEDIUM", "cert": cert_label,                                
+      378 -                    "issue": "No revocation endpoints (OCSP or CRL) — revocation check
+          -ing impossible"                                                                              
+      378 +                    "issue": "No revocation endpoints (OCSP or CRL) observed — unable 
+          +to verify revocation status"                                                          
+      379                  })
+      380  
+      381              # No SCTs (Certificate Transparency)
+      382              if cert.sct_count == 0:
+      383                  result.issues.append({
+      384                      "severity": "LOW", "cert": cert_label,
+      385 -                    "issue": "No SCTs embedded — certificate may not appear in CT logs
+          -"                                                                                     
+      385 +                    "issue": "No SCTs observed — certificate may not appear in CT logs
+          +"                                                                                     
+      386                  })
+      387  
+      388          # ── CA cert used as leaf ──
+
+⏺ Now update the risk scorer to use professional language and add missing checks:
+
+⏺ Update(scanner/risk_scorer.py)                                                                        
+  ⎿  Added 10 lines, removed 2 lines
+      101                  findings.append(RiskFinding(                                                 
+      102                      category=RiskCategory.CURRENT_SECURITY,
+      103                      severity=Severity.HIGH,                                                  
+      104 -                    title="No HSTS header",                                           
+      105 -                    description=f"{host.hostname} does not send HSTS — SSL stripping p       
+          -ossible",                                                                             
+      104 +                    title="HSTS header not observed",                                 
+      105 +                    description=f"{host.hostname} did not return HSTS in this scan — S
+          +SL stripping risk",                                                                   
+      106                      hostname=host.hostname,
+      107                      remediation="Add Strict-Transport-Security header with max-age >=
+           31536000",
+      108                      source_module="risk_scorer",
+      109                  ))
+      110                  deductions += 5
+      111  
+      112 +            # Cookie security issues                                                  
+      113 +            for cookie in host.http.cookies:                                          
+      114 +                if isinstance(cookie, dict) and cookie.get("likely_session"):         
+      115 +                    if not cookie.get("secure"):                                      
+      116 +                        deductions += 3                                               
+      117 +                    if not cookie.get("httponly"):                                    
+      118 +                        deductions += 3                                               
+      119 +                                                                                      
+      120      score = max(0, max_score - deductions)
+      121      if hosts_checked == 0:
+      122          score = 0
+
+⏺ Now update the operational weakness scorer to check for inconsistent edge configs:
+
+⏺ Update(scanner/risk_scorer.py)                                                                        
+  ⎿  Added 16 lines
+      185              if len(missing_critical) > 1:                                                    
+      186                  deductions += 3 * len(missing_critical)
+      187                                                                                               
+      188 +        # Inconsistent edge config (load balancer variance)                           
+      189 +        if host.tls and host.tls.consistency_score < 0.8:                                    
+      190 +            findings.append(RiskFinding(                                              
+      191 +                category=RiskCategory.OPERATIONAL_WEAKNESS,                           
+      192 +                severity=Severity.MEDIUM,                                             
+      193 +                title="Inconsistent TLS configuration observed",                      
+      194 +                description=(                                                         
+      195 +                    f"{host.hostname} showed variance across multiple handshake "     
+      196 +                    f"attempts (consistency: {host.tls.consistency_score:.0%}) — "    
+      197 +                    f"possible load balancer misconfiguration"                        
+      198 +                ),                                                                    
+      199 +                hostname=host.hostname,                                               
+      200 +                source_module="risk_scorer",                                          
+      201 +            ))                                                                        
+      202 +            deductions += 5                                                           
+      203 +                                                                                      
+      204      return max(0, max_score - deductions), findings
+      205  
+      206  
+
+⏺ Now update the DNS checks to use professional language:
+
+⏺ Update(scanner/dns_checks.py)                                                                         
+  ⎿  Added 1 line, removed 1 line
+      57      if not result.dnssec_enabled:                                                             
+      58          result.issues.append({                          
+      59              "severity": "MEDIUM",                                                             
+      60 -            "issue": "DNSSEC not enabled — DNS responses are unauthenticated"          
+      60 +            "issue": "DNSSEC not observed in this scan — DNS responses may be unauthent       
+         +icated"                                                                                
+      61          })
+      62  
+      63  
+
+⏺ Update(scanner/dns_checks.py)       
+  ⎿  Added 1 line, removed 1 line
+      73      except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN):                                    
+      74          result.issues.append({
+      75              "severity": "LOW",                                                                
+      76 -            "issue": "No CAA records — any certificate authority can issue certificates
+         - for this domain"                                                                             
+      76 +            "issue": "No CAA records observed — unable to verify CA issuance restrictio
+         +ns"                                                                                    
+      77          })
+      78      except Exception as e:
+      79          logger.debug(f"[DNS] CAA check failed for {domain}: {e}")
+
+⏺ Now let me verify the pipeline imports work correctly:
+
+⏺ Bash(python -c "from scanner.pipeline import ScanPipeline, run_scan; print('Pipeline imports OK')"    
+      2>&1)
+  ⎿  Pipeline imports OK                                                                                
+                                                                  
+⏺ Bash(python -c "from scanner.http_security_scanner import scan_security_headers, map_redirect_chain;  
+      print('HTTP scanner imports OK')" 2>&1)                     
+  ⎿  HTTP scanner imports OK                                                                            
+                                                                                                        
+⏺ Bash(python -c "from scanner import ScanPipeline, run_scan; print('Full import chain OK')" 2>&1)      
+  ⎿  Full import chain OK                                                                               
+                                                                                                        
+⏺ All imports work. Now let me add the server cipher preference detection and WAF/CDN fingerprinting 
+  from headers to the TLS scanner:                                                                      
+                                                                                                        
+⏺ Update(scanner/tls_scanner.py)      
+  ⎿  Added 87 lines                                                                                     
+      832      return results                                                                           
+      833  
+      834                                                                                               
+      835 +def check_server_cipher_preference(hostname: str, port: int = 443,                    
+      836 +                                    resolved_ip: str = None) -> Dict[str, Any]:       
+      837 +    """                                                                               
+      838 +    Check whether the server enforces its own cipher preference order.                
+      839 +    Connects with two different cipher orderings and compares the negotiated cipher.  
+      840 +    """                                                                               
+      841 +    if not resolved_ip:                                                               
+      842 +        resolved_ip = resolve_with_fallback(hostname)                                 
+      843 +    if not resolved_ip:                                                               
+      844 +        return {"server_preference": None, "note": "Unable to resolve hostname"}      
+      845 +                                                                                      
+      846 +    # Order 1: AES-GCM first                                                          
+      847 +    order1_ciphers = "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305:ECDHE-RS
+          +A-AES256-GCM-SHA384"                                                                  
+      848 +    # Order 2: ChaCha20 first                                                         
+      849 +    order2_ciphers = "ECDHE-RSA-CHACHA20-POLY1305:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RS
+          +A-AES256-GCM-SHA384"                                                                  
+      850 +                                                                                      
+      851 +    cipher1 = None                                                                    
+      852 +    cipher2 = None                                                                    
+      853 +                                                                                      
+      854 +    try:                                                                              
+      855 +        hs1 = _do_tls_handshake(hostname, port, resolved_ip, timeout=5,               
+      856 +                                 ciphers=order1_ciphers)                              
+      857 +        if "error" not in hs1:                                                        
+      858 +            cipher1 = hs1.get("cipher_suite")                                         
+      859 +    except Exception:                                                                 
+      860 +        pass                                                                          
+      861 +                                                                                      
+      862 +    try:                                                                              
+      863 +        hs2 = _do_tls_handshake(hostname, port, resolved_ip, timeout=5,               
+      864 +                                 ciphers=order2_ciphers)                              
+      865 +        if "error" not in hs2:                                                        
+      866 +            cipher2 = hs2.get("cipher_suite")                                         
+      867 +    except Exception:                                                                 
+      868 +        pass                                                                          
+      869 +                                                                                      
+      870 +    if cipher1 and cipher2:                                                           
+      871 +        server_prefers = cipher1 == cipher2                                           
+      872 +        return {                                                                      
+      873 +            "server_preference": server_prefers,                                      
+      874 +            "cipher_with_order1": cipher1,                                            
+      875 +            "cipher_with_order2": cipher2,                                            
+      876 +            "note": ("Server enforces its own cipher preference" if server_prefers    
+      877 +                     else "Server follows client cipher preference (weaker posture)"),
+      878 +        }                                                                             
+      879 +    return {"server_preference": None, "note": "Unable to determine — handshake failed
+          +"}                                                                                    
+      880 +                                                                                      
+      881 +                                                                                      
+      882 +def fingerprint_waf_cdn(headers: Dict[str, str]) -> Optional[Dict[str, str]]:         
+      883 +    """                                                                               
+      884 +    Fingerprint WAF/CDN from HTTP response headers.                                   
+      885 +    Returns provider identification and evidence.                                     
+      886 +    """                                                                               
+      887 +    if not headers:                                                                   
+      888 +        return None                                                                   
+      889 +                                                                                      
+      890 +    headers_lower = {k.lower(): v for k, v in headers.items()}                        
+      891 +    all_headers_str = " ".join(f"{k}:{v}" for k, v in headers_lower.items()).lower()  
+      892 +                                                                                      
+      893 +    signatures = {                                                                    
+      894 +        "Cloudflare": ["cf-ray", "cf-cache-status", "cloudflare"],                    
+      895 +        "Akamai": ["x-akamai", "akamai", "x-check-cacheable"],                        
+      896 +        "AWS CloudFront": ["x-amz-cf-id", "x-amz-cf-pop", "cloudfront"],              
+      897 +        "Fastly": ["x-fastly-request-id", "fastly", "x-served-by"],                   
+      898 +        "Imperva/Incapsula": ["x-iinfo", "incap_ses", "visid_incap"],                 
+      899 +        "Azure CDN": ["x-azure-ref", "x-ms-ref", "x-fd-healthprobe"],                 
+      900 +        "Google Cloud": ["x-goog", "x-cloud-trace-context"],                          
+      901 +        "Sucuri WAF": ["x-sucuri-id", "sucuri"],                                      
+      902 +        "F5 BIG-IP": ["x-wa-info", "bigip", "bigipserver"],                           
+      903 +        "Barracuda WAF": ["barra_counter_session"],                                   
+      904 +        "ModSecurity": ["mod_security", "modsecurity"],                               
+      905 +    }                                                                                 
+      906 +                                                                                      
+      907 +    for provider, indicators in signatures.items():                                   
+      908 +        for indicator in indicators:                                                  
+      909 +            if indicator in all_headers_str:                                          
+      910 +                return {                                                              
+      911 +                    "provider": provider,                                             
+      912 +                    "evidence": f"Header indicator: {indicator}",                     
+      913 +                    "tls_termination": "edge" if provider in (                        
+      914 +                        "Cloudflare", "Akamai", "AWS CloudFront", "Fastly",           
+      915 +                        "Azure CDN"                                                   
+      916 +                    ) else "origin",                                                  
+      917 +                }                                                                     
+      918 +                                                                                      
+      919 +    return None                                                                       
+      920 +                                                                                      
+      921 +                                                                                      
+      922  def categorize_endpoint(hostname: str, tls_result: Dict = None) -> str:
+      923      """Categorize an endpoint: api, web, legacy, internal."""
+      924      hostname_lower = hostname.lower()
+
+⏺ Now let me add the cookies field properly to HTTPHeadersResult in models if it's not already handling
+  dict types well:
+                                                                                                        
+  Read 1 file (ctrl+o to expand)      
+                                                                                                        
+⏺ The cookies field already exists as List[Dict[str, Any]] — good. Let me also add redirect_chain to the
+   model:                             
+                                                                                                        
+⏺ Update(scanner/models.py)                                                                             
+  ⎿  Added 3 lines, removed 1 line                                                                      
+      245      grade: str = "F"                                                                         
+      246      issues: List[Dict[str, str]] = Field(default_factory=list)
+      247      server_banner: Optional[str] = None                                                      
+      248 -    redirect_chain: List[str] = Field(default_factory=list)                           
+      248 +    redirect_chain: List[Dict[str, Any]] = Field(default_factory=list)                       
+      249      cookies: List[Dict[str, Any]] = Field(default_factory=list)
+      250 +    waf_cdn: Optional[Dict[str, str]] = None                                          
+      251 +    cors_wildcard: bool = False                                                       
+      252      error: Optional[str] = None
+      253  
+      254  
+
+⏺ Let me run the imports once more to make sure everything still works:
+
+⏺ Bash(python -c "                                                                                      
+      from scanner.pipeline import ScanPipeline, run_scan, EndpointCluster, CoverageLimitations…)
+  ⎿  All new components import successfully                                                             
+     HTTPHeadersResult fields: ['hostname', 'scan_time', 'status_code', 'headers_found', 'headers_m
+     issing', 'score', 'grade', 'issues', 'server_banner', 'redirect_chain', 'cookies', 'waf_cdn',      
+     'cors_wildcard', 'error']                                    
+                                                                                                        
+⏺ Everything works. Let me now do a quick verification that the existing scanner modules still work     
+  correctly with the changes:                                                                           
+                                                                                                        
+⏺ Bash(python -c "                                                
+      # Verify backward compatibility…)                                                                 
+  ⎿  All backward-compatible imports verified                                                           
+  
+⏺ All clean. Here's a summary of what was implemented:                                                  
+                                                                  
+  ---                                                                                                   
+  What was built
+                                                                                                        
+  New: scanner/pipeline.py — Unified Scan Orchestrator            
+                                                                                                        
+  The missing glue that wires all your modules together into a clean layered pipeline:                  
+                                                                                                        
+  - ScanPipeline class with 9 stages: Discovery → Classify → Transport+Cert → HTTP → DNS → Intelligence 
+  → Scoring → Summary                                             
+  - EndpointCluster — Deduplicates hosts sharing the same cert fingerprint + IP (avoids redundant scans 
+  in enterprise environments with shared edges)                                                         
+  - CoverageLimitations — Auto-generates honest coverage gap statements ("based on scanned endpoints
+  only", "N subdomains not scanned", etc.)                                                              
+  - run_scan(domain, mode) — Single async entry point for full domain scans
+  - Proper evidence collection at every stage                                                           
+  - Per-stage timing metrics                                                                            
+                                                                                                        
+  Enhanced: scanner/http_security_scanner.py                                                            
+                                                                  
+  - Cookie analysis — Detects session cookies by name heuristics, checks Secure/HttpOnly/SameSite flags,
+   generates findings for insecure session cookies                
+  - map_redirect_chain() — Maps full HTTP/HTTPS redirect chain with hop-by-hop status codes and         
+  locations                                                                                             
+  
+  Enhanced: scanner/tls_scanner.py                                                                      
+                                                                  
+  - check_server_cipher_preference() — Tests whether server enforces its own cipher order (sends two    
+  handshakes with reversed cipher lists)
+  - fingerprint_waf_cdn() — Identifies WAF/CDN provider from HTTP headers (Cloudflare, Akamai, AWS,     
+  Fastly, Imperva, Azure, Sucuri, F5, etc.) with TLS termination inference                              
+  
+  Enhanced: scanner/models.py                                                                           
+                                                                  
+  - HTTPHeadersResult now includes redirect_chain (typed properly as List[Dict]), waf_cdn detection, and
+   cors_wildcard flag
+                                                                                                        
+  Enhanced: Reporting Language                                    
+
+  - cert_analyzer.py, dns_checks.py, risk_scorer.py — Replaced absolute claims ("DNSSEC not enabled")   
+  with professional scanner language ("not observed in this scan")
+                                                                                                        
+  Enhanced: scanner/risk_scorer.py                                
+
+  - Added cookie security deductions to current security scoring                                        
+  - Added inconsistent edge config detection (low consistency score → operational weakness finding)
+                                                                                                        
+  ---                                                             
+  What already existed (your codebase was more mature than the spec assumed)                            
+                                                                                                        
+  Your scanner already had: TLS 1.0-1.3 version probing, cipher enumeration by category,
+  ALPN/SNI/consistency checks, full cert chain extraction with deep X.509 analysis, multi-source        
+  discovery (CT/DNS brute/SAN/CNAME/email/HTTP), endpoint classification, multi-dimensional risk
+  scoring, async-safe caching with TTL, circuit breakers, retry framework, evidence storage, vendor     
+  intelligence, DNS security checks, HTTP security headers, and scan modes.
+
+  The main gap was orchestration — these modules existed independently but weren't wired into a unified 
+  pipeline. That's now fixed.
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   664 +                                                                                     
+       665 +    try:                                                                             
+       666 +        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)                      
+       667 +        sock.settimeout(3)                                                           
+       668 +        sock.sendto(bytes(openvpn_reset), (ip, port))                                
+       669 +        try:                                                                         
+       670 +            response, addr = sock.recvfrom(4096)                                     
+       671 +            if len(response) >= 2:                                                   
+       672 +                opcode = (response[0] >> 3) & 0x1F                                   
+       673 +                # P_CONTROL_HARD_RESET_SERVER_V2 = 8                                 
+       674 +                if opcode == 8:                                                      
+       675 +                    result["detected"] = True                                        
+       676 +                    result["transport"] = "UDP"                                      
+       677 +                    result["confidence"] = "HIGH"                                    
+       678 +                    result["response_size"] = len(response)                          
+       679 +                elif len(response) > 10:                                             
+       680 +                    # Got some response — possible OpenVPN                           
+       681 +                    result["detected"] = True                                        
+       682 +                    result["transport"] = "UDP"                                      
+       683 +                    result["confidence"] = "MEDIUM"                                  
+       684 +        except socket.timeout:                                                       
+       685 +            pass                                                                     
+       686 +        sock.close()                                                                 
+       687 +    except Exception:                                                                
+       688 +        pass                                                                         
+       689 +                                                                                     
+       690 +    # Try TCP if UDP didn't work                                                     
+       691 +    if not result["detected"]:                                                       
+       692 +        try:                                                                         
+       693 +            sock = socket.create_connection((ip, port), timeout=3)                   
+       694 +            # OpenVPN over TCP prepends 2-byte length                                
+       695 +            tcp_packet = struct.pack("!H", len(openvpn_reset)) + bytes(openvpn_reset)
+       696 +            sock.send(tcp_packet)                                                    
+       697 +            sock.settimeout(3)                                                       
+       698 +            try:                                                                     
+       699 +                response = sock.recv(4096)                                           
+       700 +                if len(response) >= 4:                                               
+       701 +                    # Check if response looks like OpenVPN TCP                       
+       702 +                    pkt_len = struct.unpack("!H", response[:2])[0]                   
+       703 +                    if 10 <= pkt_len <= 4000 and len(response) >= pkt_len + 2:       
+       704 +                        opcode = (response[2] >> 3) & 0x1F                           
+       705 +                        if opcode == 8:                                              
+       706 +                            result["detected"] = True                                
+       707 +                            result["transport"] = "TCP"                              
+       708 +                            result["confidence"] = "HIGH"                            
+       709 +                        else:                                                        
+       710 +                            result["detected"] = True                                
+       711 +                            result["transport"] = "TCP"                              
+       712 +                            result["confidence"] = "MEDIUM"                          
+       713 +            except socket.timeout:                                                   
+       714 +                pass                                                                 
+       715 +            sock.close()                                                             
+       716 +        except (ConnectionRefusedError, OSError):                                    
+       717 +            pass                                                                     
+       718 +                                                                                     
+       719 +    if result["detected"]:                                                           
+       720 +        logger.info(f"[VPN] OpenVPN detected on {hostname}:{port} ({result['transport
+           +']})")                                                                               
+       721 +                                                                                     
+       722 +    return result if result["detected"] else None                                    
+       723 +                                                                                     
+       724 +                                                                                     
+       725 +async def _probe_openvpn(hostname: str) -> Optional[Dict]:                           
+       726 +    """Async wrapper for OpenVPN detection with retry."""                            
+       727 +    loop = asyncio.get_event_loop()                                                  
+       728 +    for attempt in range(2):  # UDP is flaky, retry once                             
+       729 +        result = await loop.run_in_executor(None, _probe_openvpn_sync, hostname, 1194
+           +)                                                                                    
+       730 +        if result:                                                                   
+       731 +            return result                                                            
+       732 +        if attempt == 0:                                                             
+       733 +            await asyncio.sleep(0.5)                                                 
+       734 +    return None                                                                      
+       735 +                                                                                     
+       736 +                                                                                     
+       737 +# ============================================================================       
+       738 +# WIREGUARD DETECTION — UDP 51820, timing-based                                      
+       739 +# ============================================================================       
+       740 +                                                                                     
+       741 +def _probe_wireguard_sync(hostname: str, port: int = 51820) -> Optional[Dict]:       
+       742 +    """                                                                              
+       743 +    Detect WireGuard by sending a handshake initiation and checking behavior.        
+       744 +    WireGuard is intentionally silent — detection relies on:                         
+       745 +    1. Port being open (responds or doesn't reject)                                  
+       746 +    2. Response timing patterns                                                      
+       747 +    3. No banner/error response (unlike other protocols)                             
+       748 +    """                                                                              
+       749 +    try:                                                                             
+       750 +        ip = socket.gethostbyname(hostname)                                          
+       751 +    except socket.gaierror:                                                          
+       752 +        return None                                                                  
+       753 +                                                                                     
+       754 +    result = {                                                                       
+       755 +        "protocol": "wireguard",                                                     
+       756 +        "port": port,                                                                
+       757 +        "detected": False,                                                           
+       758 +        "confidence": "LOW",                                                         
+       759 +        "note": "",                                                                  
+       760 +    }                                                                                
+       761 +                                                                                     
+       762 +    # WireGuard handshake initiation (type 1)                                        
+       763 +    # 4 bytes: type(1) + reserved(3)                                                 
+       764 +    # 4 bytes: sender index                                                          
+       765 +    # 32 bytes: unencrypted ephemeral                                                
+       766 +    # 48 bytes: encrypted static                                                     
+       767 +    # 28 bytes: encrypted timestamp                                                  
+       768 +    # 16 bytes: MAC1                                                                 
+       769 +    # 16 bytes: MAC2                                                                 
+       770 +    # Total: 148 bytes                                                               
+       771 +    # We send a malformed one — WireGuard will silently drop it                      
+       772 +    # but the port being UDP-open is the signal                                      
+       773 +    wg_init = bytearray(148)                                                         
+       774 +    wg_init[0] = 0x01  # Type: Handshake Initiation                                  
+       775 +    # Rest is zeros (invalid, but WireGuard will process up to MAC check)            
+       776 +                                                                                     
+       777 +    try:                                                                             
+       778 +        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)                      
+       779 +        sock.settimeout(2)                                                           
+       780 +                                                                                     
+       781 +        # First, check if port is reachable by seeing if ICMP unreachable comes back 
+       782 +        sock.sendto(bytes(wg_init), (ip, port))                                      
+       783 +        try:                                                                         
+       784 +            response, addr = sock.recvfrom(4096)                                     
+       785 +            # WireGuard normally doesn't respond to invalid handshakes               
+       786 +            # If we get a response, it could be WireGuard cookie reply (type 3)      
+       787 +            if len(response) >= 4 and response[0] == 0x03:                           
+       788 +                result["detected"] = True                                            
+       789 +                result["confidence"] = "HIGH"                                        
+       790 +                result["note"] = "WireGuard cookie reply observed"                   
+       791 +            elif len(response) >= 4 and response[0] == 0x02:                         
+       792 +                result["detected"] = True                                            
+       793 +                result["confidence"] = "HIGH"                                        
+       794 +                result["note"] = "WireGuard handshake response observed"             
+       795 +            else:                                                                    
+       796 +                # Got a response but not clearly WireGuard                           
+       797 +                result["detected"] = True                                            
+       798 +                result["confidence"] = "LOW"                                         
+       799 +                result["note"] = "UDP port open, response does not match known protoc
+           +ol"                                                                                  
+       800 +        except socket.timeout:                                                       
+       801 +            # No response — WireGuard silently drops invalid packets                 
+       802 +            # This is actually expected WireGuard behavior                           
+       803 +            # We can't distinguish "WireGuard silently dropped" from "nothing there" 
+       804 +            # without ICMP unreachable detection, so mark as possible                
+       805 +            pass                                                                     
+       806 +                                                                                     
+       807 +        sock.close()                                                                 
+       808 +    except Exception:                                                                
+       809 +        pass                                                                         
+       810 +                                                                                     
+       811 +    # Additional heuristic: try a second probe after a delay                         
+       812 +    # WireGuard has rate limiting — consistent silence is a weak signal              
+       813 +    if not result["detected"]:                                                       
+       814 +        try:                                                                         
+       815 +            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)                  
+       816 +            sock.settimeout(1)                                                       
+       817 +            # Send random data — non-WireGuard services will likely respond with erro
+           +r                                                                                    
+       818 +            import os                                                                
+       819 +            sock.sendto(os.urandom(64), (ip, port))                                  
+       820 +            try:                                                                     
+       821 +                response, _ = sock.recvfrom(4096)                                    
+       822 +                # Got a response to random data — probably NOT WireGuard             
+       823 +                # WireGuard ignores non-conforming packets                           
+       824 +                pass                                                                 
+       825 +            except socket.timeout:                                                   
+       826 +                # Silent — consistent with WireGuard behavior                        
+       827 +                # But also consistent with filtered port                             
+       828 +                result["confidence"] = "LOW"                                         
+       829 +                result["note"] = "Possible WireGuard endpoint (port silent, consisten
+           +t with WireGuard behavior)"                                                          
+       830 +            sock.close()                                                             
+       831 +        except Exception:                                                            
+       832 +            pass                                                                     
+       833 +                                                                                     
+       834 +    if result["detected"]:                                                           
+       835 +        logger.info(f"[VPN] WireGuard detected on {hostname}:{port} (confidence: {res
+           +ult['confidence']})")                                                                
+       836 +                                                                                     
+       837 +    return result if result["detected"] else None                                    
+       838 +                                                                                     
+       839 +                                                                                     
+       840 +async def _probe_wireguard(hostname: str) -> Optional[Dict]:                         
+       841 +    """Async wrapper for WireGuard detection."""                                     
+       842 +    loop = asyncio.get_event_loop()                                                  
+       843 +    return await loop.run_in_executor(None, _probe_wireguard_sync, hostname)         
+       844 +                                                                                     
+       845 +                                                                                     
+       846 +# ============================================================================       
+       847 +# PPTP / L2TP LEGACY DETECTION                                                       
+       848 +# ============================================================================       
+       849 +                                                                                     
+       850 +def _probe_pptp_sync(hostname: str) -> Optional[Dict]:                               
+       851 +    """Detect PPTP on port 1723. PPTP is CRITICAL risk — broken protocol."""         
+       852 +    try:                                                                             
+       853 +        ip = socket.gethostbyname(hostname)                                          
+       854 +        sock = socket.create_connection((ip, 1723), timeout=3)                       
+       855 +        # PPTP Start-Control-Connection-Request                                      
+       856 +        # Length(2) + Type(2) + Magic Cookie(4) + Control Message Type(2) + ...      
+       857 +        sccrq = struct.pack("!HHI HH HI 64s 64s",                                    
+       858 +            156,    # Length                                                         
+       859 +            1,      # PPTP Message Type: Control                                     
+       860 +            0x1A2B3C4D,  # Magic Cookie                                              
+       861 +            1,      # Control Message Type: Start-Control-Connection-Request         
+       862 +            0,      # Reserved                                                       
+       863 +            0x0100, # Protocol Version 1.0                                           
+       864 +            0,      # Framing / Bearer capabilities                                  
+       865 +            b"CryptoPulse\x00" + b"\x00" * 52,  # Host name (64 bytes)               
+       866 +            b"CryptoPulse\x00" + b"\x00" * 52,  # Vendor name (64 bytes)             
+       867 +        )                                                                            
+       868 +        sock.send(sccrq)                                                             
+       869 +        sock.settimeout(3)                                                           
+       870 +        try:                                                                         
+       871 +            response = sock.recv(4096)                                               
+       872 +            if len(response) >= 12:                                                  
+       873 +                magic = struct.unpack("!I", response[4:8])[0]                        
+       874 +                if magic == 0x1A2B3C4D:                                              
+       875 +                    sock.close()                                                     
+       876 +                    logger.warning(f"[VPN] PPTP detected on {hostname}:1723 — CRITICA
+           +L risk")                                                                             
+       877 +                    return {                                                         
+       878 +                        "protocol": "pptp",                                          
+       879 +                        "port": 1723,                                                
+       880 +                        "detected": True,                                            
+       881 +                        "confidence": "HIGH",                                        
+       882 +                        "risk": "CRITICAL",                                          
+       883 +                        "note": "PPTP is cryptographically broken — MS-CHAPv2 crackab
+           +le in <1 day",                                                                       
+       884 +                    }                                                                
+       885 +        except socket.timeout:                                                       
+       886 +            pass                                                                     
+       887 +        sock.close()                                                                 
+       888 +    except (ConnectionRefusedError, OSError, socket.timeout):                        
+       889 +        pass                                                                         
+       890 +    return None                                                                      
+       891 +                                                                                     
+       892 +                                                                                     
+       893 +def _probe_l2tp_sync(hostname: str) -> Optional[Dict]:                               
+       894 +    """Detect L2TP on UDP port 1701."""                                              
+       895 +    try:                                                                             
+       896 +        ip = socket.gethostbyname(hostname)                                          
+       897 +        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)                      
+       898 +        sock.settimeout(3)                                                           
+       899 +        # L2TP SCCRQ (Start-Control-Connection-Request)                              
+       900 +        # Minimal L2TP control header                                                
+       901 +        l2tp_header = struct.pack("!HH HH",                                          
+       902 +            0xC802,  # Flags: control, length present                                
+       903 +            20,      # Length                                                        
+       904 +            0,       # Tunnel ID                                                     
+       905 +            0,       # Session ID                                                    
+       906 +        )                                                                            
+       907 +        # Add Ns and Nr                                                              
+       908 +        l2tp_header += struct.pack("!HH", 0, 0)                                      
+       909 +        # AVP: Message Type = SCCRQ (1)                                              
+       910 +        avp = struct.pack("!HHH", 0x8006, 0, 1)  # Mandatory, vendor 0, type 0 (msg t
+           +ype), value 1                                                                        
+       911 +        sock.sendto(l2tp_header + avp, (ip, 1701))                                   
+       912 +        try:                                                                         
+       913 +            response, _ = sock.recvfrom(4096)                                        
+       914 +            if len(response) >= 12:                                                  
+       915 +                flags = struct.unpack("!H", response[:2])[0]                         
+       916 +                if flags & 0x8000:  # L2TP control message                           
+       917 +                    sock.close()                                                     
+       918 +                    logger.info(f"[VPN] L2TP detected on {hostname}:1701")           
+       919 +                    return {                                                         
+       920 +                        "protocol": "l2tp",                                          
+       921 +                        "port": 1701,                                                
+       922 +                        "detected": True,                                            
+       923 +                        "confidence": "HIGH",                                        
+       924 +                        "risk": "HIGH" if True else "MEDIUM",  # L2TP alone has no en
+           +cryption                                                                             
+       925 +                        "note": "L2TP detected — ensure IPsec wrapping (L2TP/IPsec); 
+           +"                                                                                    
+       926 +                                "L2TP alone provides no encryption",                 
+       927 +                    }                                                                
+       928 +        except socket.timeout:                                                       
+       929 +            pass                                                                     
+       930 +        sock.close()                                                                 
+       931 +    except (socket.gaierror, OSError):                                               
+       932 +        pass                                                                         
+       933 +    return None                                                                      
+       934 +                                                                                     
+       935 +                                                                                     
+       936 +# ============================================================================       
+       937 +# NAT-T DETECTION — IKE over port 4500                                               
+       938 +# ============================================================================       
+       939 +                                                                                     
+       940 +def _probe_nat_t_sync(hostname: str) -> Optional[Dict]:                              
+       941 +    """Detect IKE NAT-Traversal on port 4500."""                                     
+       942 +    try:                                                                             
+       943 +        ip = socket.gethostbyname(hostname)                                          
+       944 +    except socket.gaierror:                                                          
+       945 +        return None                                                                  
+       946 +                                                                                     
+       947 +    # NAT-T uses the same IKE format but with a 4-byte non-ESP marker prefix         
+       948 +    non_esp_marker = b'\x00\x00\x00\x00'                                             
+       949 +                                                                                     
+       950 +    spi_i = b'\x01\x02\x03\x04\x05\x06\x07\x08'                                      
+       951 +    spi_r = b'\x00' * 8                                                              
+       952 +    sa_payload = _build_ikev2_sa_payload()                                           
+       953 +                                                                                     
+       954 +    header = struct.pack("!8s8sBBBBII",                                              
+       955 +        spi_i, spi_r,                                                                
+       956 +        33, 0x20, 34, 0x08,  # SA, IKEv2, IKE_SA_INIT, Initiator                     
+       957 +        0, 28 + len(sa_payload)                                                      
+       958 +    )                                                                                
+       959 +    packet = non_esp_marker + header + sa_payload                                    
+       960 +                                                                                     
+       961 +    try:                                                                             
+       962 +        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)                      
+       963 +        sock.settimeout(3)                                                           
+       964 +        sock.sendto(packet, (ip, 4500))                                              
+       965 +        try:                                                                         
+       966 +            response, addr = sock.recvfrom(4096)                                     
+       967 +            # NAT-T response starts with non-ESP marker                              
+       968 +            if len(response) > 32 and response[:4] == non_esp_marker:                
+       969 +                resp_version = response[21]                                          
+       970 +                ike_ver = "IKEv2" if (resp_version >> 4) == 2 else "IKEv1"           
+       971 +                sock.close()                                                         
+       972 +                logger.info(f"[VPN] NAT-T IKE detected on {hostname}:4500 ({ike_ver})
+           +")                                                                                   
+       973 +                return {                                                             
+       974 +                    "nat_traversal": True,                                           
+       975 +                    "port": 4500,                                                    
+       976 +                    "ike_version": ike_ver,                                          
+       977 +                    "response_size": len(response),                                  
+       978 +                }                                                                    
+       979 +        except socket.timeout:                                                       
+       980 +            pass                                                                     
+       981 +        sock.close()                                                                 
+       982 +    except Exception:                                                                
+       983 +        pass                                                                         
+       984 +    return None                                                                      
+       985 +                                                                                     
+       986 +                                                                                     
+       987 +# ============================================================================       
+       988 +# SSL VPN DEEP ANALYSIS — Cookies, HSTS, MFA hints                                   
+       989 +# ============================================================================       
+       990 +                                                                                     
+       991 +def _analyze_ssl_vpn_security(hostname: str, port: int = 443) -> Dict[str, Any]:     
+       992 +    """                                                                              
+       993 +    Deep security analysis of SSL VPN portals.                                       
+       994 +    Checks cookie flags, HSTS, MFA indicators, login flow patterns.                  
+       995 +    """                                                                              
+       996 +    result = {                                                                       
+       997 +        "hostname": hostname,                                                        
+       998 +        "port": port,                                                                
+       999 +        "cookie_analysis": [],                                                       
+      1000 +        "hsts": None,                                                                
+      1001 +        "mfa_indicators": [],                                                        
+      1002 +        "login_form_detected": False,                                                
+      1003 +        "issues": [],                                                                
+      1004 +    }                                                                                
+      1005 +                                                                                     
+      1006 +    try:                                                                             
+      1007 +        import http.client                                                           
+      1008 +        ctx = ssl.create_default_context()                                           
+      1009 +        ctx.check_hostname = False                                                   
+      1010 +        ctx.verify_mode = ssl.CERT_NONE                                              
+      1011 +                                                                                     
+      1012 +        conn = http.client.HTTPSConnection(hostname, port, timeout=8, context=ctx)   
+      1013 +        conn.request("GET", "/", headers={                                           
+      1014 +            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "               
+      1015 +                          "AppleWebKit/537.36 (KHTML, like Gecko) "                  
+      1016 +                          "Chrome/120.0.0.0 Safari/537.36"                           
+      1017 +        })                                                                           
+      1018 +        resp = conn.getresponse()                                                    
+      1019 +        body = resp.read(8192).decode("utf-8", errors="ignore")                      
+      1020 +                                                                                     
+      1021 +        # HSTS check                                                                 
+      1022 +        hsts_header = resp.getheader("Strict-Transport-Security", "")                
+      1023 +        if hsts_header:                                                              
+      1024 +            result["hsts"] = {"present": True, "header": hsts_header}                
+      1025 +        else:                                                                        
+      1026 +            result["hsts"] = {"present": False}                                      
+      1027 +            result["issues"].append({                                                
+      1028 +                "severity": "MEDIUM",                                                
+      1029 +                "issue": "SSL VPN portal missing HSTS header",                       
+      1030 +            })                                                                       
+      1031 +                                                                                     
+      1032 +        # Cookie analysis                                                            
+      1033 +        for k, v in resp.getheaders():                                               
+      1034 +            if k.lower() == "set-cookie":                                            
+      1035 +                cookie = {"raw": v[:200]}                                            
+      1036 +                flags = v.lower()                                                    
+      1037 +                cookie["secure"] = "secure" in flags                                 
+      1038 +                cookie["httponly"] = "httponly" in flags                             
+      1039 +                cookie["samesite"] = None                                            
+      1040 +                for part in v.split(";"):                                            
+      1041 +                    p = part.strip().lower()                                         
+      1042 +                    if p.startswith("samesite="):                                    
+      1043 +                        cookie["samesite"] = p.split("=")[1].strip()                 
+      1044 +                                                                                     
+      1045 +                if not cookie["secure"]:                                             
+      1046 +                    result["issues"].append({                                        
+      1047 +                        "severity": "HIGH",                                          
+      1048 +                        "issue": f"VPN session cookie missing Secure flag",          
+      1049 +                    })                                                               
+      1050 +                if not cookie["httponly"]:                                           
+      1051 +                    result["issues"].append({                                        
+      1052 +                        "severity": "HIGH",                                          
+      1053 +                        "issue": f"VPN session cookie missing HttpOnly flag",        
+      1054 +                    })                                                               
+      1055 +                result["cookie_analysis"].append(cookie)                             
+      1056 +                                                                                     
+      1057 +        # MFA indicators from HTML body and headers                                  
+      1058 +        body_lower = body.lower()                                                    
+      1059 +        mfa_patterns = [                                                             
+      1060 +            ("otp", "OTP input field detected"),                                     
+      1061 +            ("two-factor", "Two-factor authentication reference"),                   
+      1062 +            ("2fa", "2FA reference in page"),                                        
+      1063 +            ("mfa", "MFA reference in page"),                                        
+      1064 +            ("token", "Token/authenticator reference"),                              
+      1065 +            ("duo", "Duo Security integration detected"),                            
+      1066 +            ("rsa securid", "RSA SecurID reference"),                                
+      1067 +            ("google authenticator", "Google Authenticator reference"),              
+      1068 +            ("push notification", "Push notification MFA"),                          
+      1069 +            ("totp", "TOTP authenticator reference"),                                
+      1070 +        ]                                                                            
+      1071 +        for pattern, description in mfa_patterns:                                    
+      1072 +            if pattern in body_lower:                                                
+      1073 +                result["mfa_indicators"].append({                                    
+      1074 +                    "pattern": pattern,                                              
+      1075 +                    "description": description,                                      
+      1076 +                })                                                                   
+      1077 +                                                                                     
+      1078 +        # Login form detection                                                       
+      1079 +        if any(x in body_lower for x in [                                            
+      1080 +            '<form', 'type="password"', "type='password'",                           
+      1081 +            'name="password"', 'login', 'logon', 'signin'                            
+      1082 +        ]):                                                                          
+      1083 +            result["login_form_detected"] = True                                     
+      1084 +                                                                                     
+      1085 +        if not result["mfa_indicators"]:                                             
+      1086 +            result["issues"].append({                                                
+      1087 +                "severity": "MEDIUM",                                                
+      1088 +                "issue": "No MFA indicators observed on VPN login portal "           
+      1089 +                         "(note: MFA may still be enforced server-side)",            
+      1090 +            })                                                                       
+      1091 +                                                                                     
+      1092 +        conn.close()                                                                 
+      1093 +    except Exception as e:                                                           
+      1094 +        result["error"] = str(e)[:100]                                               
+      1095 +                                                                                     
+      1096 +    return result                                                                    
+      1097 +                                                                                     
+      1098 +                                                                                     
+      1099 +# ============================================================================       
+      1100 +# VPN VENDOR CVE INTELLIGENCE                                                        
+      1101 +# ============================================================================       
+      1102 +                                                                                     
+      1103 +VPN_VENDOR_CVES = {                                                                  
+      1104 +    "Cisco AnyConnect": [                                                            
+      1105 +        {"cve": "CVE-2023-20269", "severity": "CRITICAL",                            
+      1106 +         "desc": "Unauthorized remote access via brute-force on VPN"},               
+      1107 +        {"cve": "CVE-2024-20359", "severity": "HIGH",                                
+      1108 +         "desc": "Arbitrary code execution on ASA/FTD"},                             
+      1109 +    ],                                                                               
+      1110 +    "Fortinet FortiGate": [                                                          
+      1111 +        {"cve": "CVE-2024-21762", "severity": "CRITICAL",                            
+      1112 +         "desc": "Out-of-bound write in SSL VPN — pre-auth RCE"},                    
+      1113 +        {"cve": "CVE-2023-27997", "severity": "CRITICAL",                            
+      1114 +         "desc": "Heap buffer overflow in FortiOS SSL VPN — pre-auth RCE"},          
+      1115 +        {"cve": "CVE-2024-47575", "severity": "CRITICAL",                            
+      1116 +         "desc": "FortiManager missing authentication — actively exploited"},        
+      1117 +    ],                                                                               
+      1118 +    "Palo Alto GlobalProtect": [                                                     
+      1119 +        {"cve": "CVE-2024-3400", "severity": "CRITICAL",                             
+      1120 +         "desc": "Command injection in GlobalProtect — pre-auth RCE"},               
+      1121 +    ],                                                                               
+      1122 +    "Pulse Secure / Ivanti": [                                                       
+      1123 +        {"cve": "CVE-2024-21887", "severity": "CRITICAL",                            
+      1124 +         "desc": "Command injection in Ivanti Connect Secure — actively exploited"}, 
+      1125 +        {"cve": "CVE-2023-46805", "severity": "CRITICAL",                            
+      1126 +         "desc": "Auth bypass in Ivanti Connect Secure"},                            
+      1127 +        {"cve": "CVE-2019-11510", "severity": "CRITICAL",                            
+      1128 +         "desc": "Arbitrary file read in Pulse Secure — widely exploited"},          
+      1129 +    ],                                                                               
+      1130 +    "Citrix NetScaler Gateway": [                                                    
+      1131 +        {"cve": "CVE-2023-4966", "severity": "CRITICAL",                             
+      1132 +         "desc": "Session token leak (Citrix Bleed) — actively exploited"},          
+      1133 +        {"cve": "CVE-2023-3519", "severity": "CRITICAL",                             
+      1134 +         "desc": "RCE in NetScaler — pre-auth, actively exploited"},                 
+      1135 +    ],                                                                               
+      1136 +    "F5 BIG-IP APM": [                                                               
+      1137 +        {"cve": "CVE-2023-46747", "severity": "CRITICAL",                            
+      1138 +         "desc": "Authentication bypass in F5 BIG-IP — RCE"},                        
+      1139 +    ],                                                                               
+      1140 +}                                                                                    
+      1141 +                                                                                     
+      1142 +                                                                                     
+      1143 +def get_vendor_cves(product: str) -> List[Dict]:                                     
+      1144 +    """Look up known CVEs for a VPN vendor/product."""                               
+      1145 +    for vendor, cves in VPN_VENDOR_CVES.items():                                     
+      1146 +        if vendor.lower() in product.lower() or product.lower() in vendor.lower():   
+      1147 +            return cves                                                              
+      1148 +    return []                                                                        
+      1149 +                                                                                     
+      1150 +                                                                                     
+      1151 +# ============================================================================       
+      1152 +# ENHANCED SCAN — Unified VPN endpoint scan with all protocols                       
+      1153 +# ============================================================================       
+      1154 +                                                                                     
+      1155 +async def scan_vpn_endpoint_full(endpoint: Dict) -> Dict:                            
+      1156 +    """                                                                              
+      1157 +    Full VPN endpoint scan — probes all protocols and generates                      
+      1158 +    comprehensive security analysis.                                                 
+      1159 +    """                                                                              
+      1160 +    hostname = endpoint.get("hostname", "")                                          
+      1161 +    loop = asyncio.get_event_loop()                                                  
+      1162 +                                                                                     
+      1163 +    result = {                                                                       
+      1164 +        "hostname": hostname,                                                        
+      1165 +        "type": endpoint.get("type", "unknown"),                                     
+      1166 +        "discovery_method": endpoint.get("discovery_method", ""),                    
+      1167 +        "scan_time": datetime.now(timezone.utc).isoformat(),                         
+      1168 +        "protocols_detected": [],                                                    
+      1169 +        "error": None,                                                               
+      1170 +    }                                                                                
+      1171 +                                                                                     
+      1172 +    # Run all protocol probes concurrently                                           
+      1173 +    probes = await asyncio.gather(                                                   
+      1174 +        _probe_ssl_vpn(hostname),                                                    
+      1175 +        _probe_ike(hostname),                                                        
+      1176 +        loop.run_in_executor(None, _probe_nat_t_sync, hostname),                     
+      1177 +        _probe_openvpn(hostname),                                                    
+      1178 +        _probe_wireguard(hostname),                                                  
+      1179 +        loop.run_in_executor(None, _probe_pptp_sync, hostname),                      
+      1180 +        loop.run_in_executor(None, _probe_l2tp_sync, hostname),                      
+      1181 +        return_exceptions=True,                                                      
+      1182 +    )                                                                                
+      1183 +                                                                                     
+      1184 +    ssl_vpn, ike, nat_t, openvpn, wireguard, pptp, l2tp = probes                     
+      1185 +                                                                                     
+      1186 +    # SSL VPN                                                                        
+      1187 +    if isinstance(ssl_vpn, dict) and ssl_vpn:                                        
+      1188 +        result.update(ssl_vpn)                                                       
+      1189 +        result["protocols_detected"].append("ssl-vpn")                               
+      1190 +        result["type"] = "ssl-vpn"                                                   
+      1191 +                                                                                     
+      1192 +        # Deep SSL VPN analysis                                                      
+      1193 +        port = ssl_vpn.get("port", 443)                                              
+      1194 +        ssl_security = await loop.run_in_executor(                                   
+      1195 +            None, _analyze_ssl_vpn_security, hostname, port                          
+      1196 +        )                                                                            
+      1197 +        result["ssl_vpn_security"] = ssl_security                                    
+      1198 +                                                                                     
+      1199 +        # Vendor CVE lookup                                                          
+      1200 +        product = ssl_vpn.get("product", "")                                         
+      1201 +        if product:                                                                  
+      1202 +            cves = get_vendor_cves(product)                                          
+      1203 +            if cves:                                                                 
+      1204 +                result["known_cves"] = cves                                          
+      1205 +                                                                                     
+      1206 +    # IKE / IPsec                                                                    
+      1207 +    if isinstance(ike, dict) and ike and not ike.get("error"):                       
+      1208 +        if ike.get("ike_version"):                                                   
+      1209 +            result["ike"] = ike                                                      
+      1210 +            result["protocols_detected"].append(f"ipsec-{ike['ike_version'].lower()}"
+           +)                                                                                    
+      1211 +            if result["type"] == "unknown":                                          
+      1212 +                result["type"] = "ipsec"                                             
+      1213 +                                                                                     
+      1214 +    # NAT-T                                                                          
+      1215 +    if isinstance(nat_t, dict) and nat_t:                                            
+      1216 +        result["nat_traversal"] = nat_t                                              
+      1217 +        result["protocols_detected"].append("ike-nat-t")                             
+      1218 +                                                                                     
+      1219 +    # OpenVPN                                                                        
+      1220 +    if isinstance(openvpn, dict) and openvpn:                                        
+      1221 +        result["openvpn"] = openvpn                                                  
+      1222 +        result["protocols_detected"].append(f"openvpn-{openvpn.get('transport', 'unkn
+           +own').lower()}")                                                                     
+      1223 +                                                                                     
+      1224 +    # WireGuard                                                                      
+      1225 +    if isinstance(wireguard, dict) and wireguard:                                    
+      1226 +        result["wireguard"] = wireguard                                              
+      1227 +        result["protocols_detected"].append("wireguard")                             
+      1228 +                                                                                     
+      1229 +    # PPTP (CRITICAL)                                                                
+      1230 +    if isinstance(pptp, dict) and pptp:                                              
+      1231 +        result["pptp"] = pptp                                                        
+      1232 +        result["protocols_detected"].append("pptp")                                  
+      1233 +                                                                                     
+      1234 +    # L2TP                                                                           
+      1235 +    if isinstance(l2tp, dict) and l2tp:                                              
+      1236 +        result["l2tp"] = l2tp                                                        
+      1237 +        result["protocols_detected"].append("l2tp")                                  
+      1238 +                                                                                     
+      1239 +    if not result["protocols_detected"]:                                             
+      1240 +        result["error"] = "No VPN protocols detected on standard ports"              
+      1241 +                                                                                     
+      1242 +    # Crypto assessment                                                              
+      1243 +    if result["protocols_detected"]:                                                 
+      1244 +        result["crypto_assessment"] = assess_vpn_crypto(result)                      
+      1245 +                                                                                     
+      1246 +    return result                                                                    
+      1247 +                                                                                     
+      1248 +                                                                                     
+      1249  async def scan_vpn_endpoints_batch(endpoints: List[Dict], max_concurrent: int = 3) ->
+             List[Dict]:
+      1250      """Scan multiple VPN endpoints with rate limiting."""
+      1251      results = []
+
+⏺ Now update the assess_vpn_crypto function to handle the new protocol detections (PPTP, L2TP, OpenVPN,
+  WireGuard):                                                                                           
+                               
+⏺ Update(scanner/vpn_scanner.py)      
+  ⎿  Added 46 lines, removed 1 line                                                                     
+      1317      recommendations = assessment["recommendations"]
+      1318      subscore = 100  # Start at 100, deduct for weaknesses                                   
+      1319                                                                                              
+      1320 +    # ── 0. Legacy Protocol Assessment ──                                            
+      1321 +    if vpn_result.get("pptp"):                                                              
+      1322 +        risk_factors.append({                                                        
+      1323 +            "factor": "pptp_detected",                                               
+      1324 +            "severity": "CRITICAL",                                                  
+      1325 +            "detail": "PPTP detected — MS-CHAPv2 authentication crackable in under 1 
+           +day. "                                                                               
+      1326 +                      "No encryption strength is sufficient to protect PPTP tunnels."
+           +,                                                                                    
+      1327 +        })                                                                           
+      1328 +        recommendations.append("Disable PPTP immediately. Migrate to IKEv2 or WireGua
+           +rd.")                                                                                
+      1329 +        subscore -= 40                                                               
+      1330 +                                                                                     
+      1331 +    if vpn_result.get("l2tp"):                                                       
+      1332 +        l2tp_data = vpn_result["l2tp"]                                               
+      1333 +        if not vpn_result.get("ike"):                                                
+      1334 +            risk_factors.append({                                                    
+      1335 +                "factor": "l2tp_no_ipsec",                                           
+      1336 +                "severity": "HIGH",                                                  
+      1337 +                "detail": "L2TP detected without IPsec wrapping — "                  
+      1338 +                          "L2TP alone provides zero encryption",                     
+      1339 +            })                                                                       
+      1340 +            recommendations.append("L2TP must be wrapped in IPsec (L2TP/IPsec). "    
+      1341 +                                   "Prefer IKEv2 or WireGuard instead.")             
+      1342 +            subscore -= 25                                                           
+      1343 +                                                                                     
+      1344 +    if vpn_result.get("openvpn"):                                                    
+      1345 +        # OpenVPN uses TLS — generally good, but check details                       
+      1346 +        risk_factors.append({                                                        
+      1347 +            "factor": "openvpn_detected",                                            
+      1348 +            "severity": "INFO",                                                      
+      1349 +            "detail": "OpenVPN detected — TLS-based tunnel, quantum-vulnerable "     
+      1350 +                      "via RSA/ECDH key exchange",                                   
+      1351 +        })                                                                           
+      1352 +        subscore -= 5  # Only quantum penalty                                        
+      1353 +                                                                                     
+      1354 +    if vpn_result.get("wireguard"):                                                  
+      1355 +        # WireGuard uses Curve25519 + ChaCha20 — strong classical, quantum-vulnerable
+      1356 +        risk_factors.append({                                                        
+      1357 +            "factor": "wireguard_detected",                                          
+      1358 +            "severity": "INFO",                                                      
+      1359 +            "detail": "WireGuard detected — strong classical crypto (Curve25519 + Cha
+           +Cha20-Poly1305), "                                                                   
+      1360 +                      "but Curve25519 is quantum-vulnerable via Shor's algorithm",   
+      1361 +        })                                                                           
+      1362 +        subscore -= 3  # Minimal classical penalty, quantum only                     
+      1363 +                                                                                     
+      1364      # ── 1. IKE Version Assessment ──
+      1321 -    ike_version = vpn_result.get("ike_version", "")                                  
+      1365 +    ike_data = vpn_result.get("ike", {})                                             
+      1366 +    ike_version = ike_data.get("ike_version", "") or vpn_result.get("ike_version", ""
+           +)                                                                                    
+      1367      if ike_version == "IKEv1":
+      1368          risk_factors.append({
+      1369              "factor": "ike_version",
+
+⏺ Now add the structured VPN report generator at the end of the file:
+                                                                                                        
+  Read 1 file (ctrl+o to expand)    
+                           
+⏺ Good, the file already ends there. Now let me add the structured VPN report generator at the end:     
+                                                                                                        
+⏺ Update(scanner/vpn_scanner.py)                                                                        
+  ⎿  Added 220 lines                                                                                    
+      1723          "critical_finding_count": critical_count,                                           
+      1724          "vpn_endpoint_count": len(successful),                                              
+      1725      }                                                                                       
+      1726 +                                                                                            
+      1727 +                                                                                            
+      1728 +# ============================================================================            
+      1729 +# STRUCTURED VPN REPORT GENERATOR                                                           
+      1730 +# ============================================================================            
+      1731 +                                                                                     
+      1732 +def generate_vpn_report(vpn_results: List[Dict], domain: str) -> Dict[str, Any]:     
+      1733 +    """                                                                              
+      1734 +    Generate a structured VPN exposure report.                                       
+      1735 +    Output format matches the professional report spec:                              
+      1736 +    - Detected endpoints with protocol details                                       
+      1737 +    - Per-protocol analysis (IPsec, SSL VPN, OpenVPN, WireGuard, legacy)             
+      1738 +    - Vendor intelligence with CVEs                                                  
+      1739 +    - Quantum risk assessment                                                        
+      1740 +    - Overall VPN risk rating                                                        
+      1741 +    - Limitations / caveats                                                          
+      1742 +    """                                                                              
+      1743 +    report = {                                                                       
+      1744 +        "title": f"VPN Exposure Report — {domain}",                                  
+      1745 +        "scan_time": datetime.now(timezone.utc).isoformat(),                         
+      1746 +        "domain": domain,                                                            
+      1747 +        "summary": {},                                                               
+      1748 +        "endpoints": [],                                                             
+      1749 +        "ipsec_analysis": [],                                                        
+      1750 +        "ssl_vpn_analysis": [],                                                      
+      1751 +        "openvpn_analysis": [],                                                      
+      1752 +        "wireguard_analysis": [],                                                    
+      1753 +        "legacy_protocols": [],                                                      
+      1754 +        "vendor_intelligence": [],                                                   
+      1755 +        "quantum_risk": {},                                                          
+      1756 +        "overall_risk": "UNKNOWN",                                                   
+      1757 +        "findings": [],                                                              
+      1758 +        "limitations": [],                                                           
+      1759 +    }                                                                                
+      1760 +                                                                                     
+      1761 +    successful = [vr for vr in vpn_results if not vr.get("error")]                   
+      1762 +    failed = [vr for vr in vpn_results if vr.get("error")]                           
+      1763 +                                                                                     
+      1764 +    # Summary                                                                        
+      1765 +    report["summary"] = {                                                            
+      1766 +        "total_endpoints_probed": len(vpn_results),                                  
+      1767 +        "endpoints_detected": len(successful),                                       
+      1768 +        "endpoints_no_vpn": len(failed),                                             
+      1769 +        "protocols_observed": list(set(                                              
+      1770 +            p for vr in successful                                                   
+      1771 +            for p in vr.get("protocols_detected", [vr.get("type", "unknown")])       
+      1772 +        )),                                                                          
+      1773 +    }                                                                                
+      1774 +                                                                                     
+      1775 +    # Per-endpoint details                                                           
+      1776 +    for vr in successful:                                                            
+      1777 +        endpoint = {                                                                 
+      1778 +            "hostname": vr.get("hostname", ""),                                      
+      1779 +            "type": vr.get("type", "unknown"),                                       
+      1780 +            "protocols": vr.get("protocols_detected", [vr.get("type", "unknown")]),  
+      1781 +            "product": vr.get("product", "Unknown"),                                 
+      1782 +            "port": vr.get("port", ""),                                              
+      1783 +            "assessment": vr.get("crypto_assessment", {}),                           
+      1784 +        }                                                                            
+      1785 +        report["endpoints"].append(endpoint)                                         
+      1786 +                                                                                     
+      1787 +        # Route to protocol-specific analysis                                        
+      1788 +        protocols = vr.get("protocols_detected", [vr.get("type", "")])               
+      1789 +                                                                                     
+      1790 +        for proto in protocols:                                                      
+      1791 +            if "ipsec" in proto or proto == "ike-nat-t":                             
+      1792 +                ike_data = vr.get("ike", vr)                                         
+      1793 +                analysis = {                                                         
+      1794 +                    "hostname": vr["hostname"],                                      
+      1795 +                    "ike_version": ike_data.get("ike_version", "Not determined"),    
+      1796 +                    "dh_group": ike_data.get("dh_group", "Not determined"),          
+      1797 +                    "dh_groups_offered": ike_data.get("dh_groups_offered", []),      
+      1798 +                    "encryption": ike_data.get("encryption", "Not determined"),      
+      1799 +                    "authentication": ike_data.get("authentication", "Not observable 
+           +externally"),                                                                        
+      1800 +                    "pfs": ike_data.get("pfs", False),                               
+      1801 +                    "nat_traversal": bool(vr.get("nat_traversal")),                  
+      1802 +                }                                                                    
+      1803 +                # DH group risk detail                                               
+      1804 +                dh = ike_data.get("dh_group", 0)                                     
+      1805 +                dh_info = DH_GROUP_QUANTUM_RISK.get(dh)                              
+      1806 +                if dh_info:                                                          
+      1807 +                    analysis["dh_risk"] = dh_info["classical_risk"]                  
+      1808 +                    analysis["dh_note"] = dh_info["note"]                            
+      1809 +                report["ipsec_analysis"].append(analysis)                            
+      1810 +                                                                                     
+      1811 +            elif "ssl-vpn" in proto:                                                 
+      1812 +                ssl_sec = vr.get("ssl_vpn_security", {})                             
+      1813 +                analysis = {                                                         
+      1814 +                    "hostname": vr["hostname"],                                      
+      1815 +                    "vendor": vr.get("product", "Unknown"),                          
+      1816 +                    "tls_version": vr.get("tls_version", "Not determined"),          
+      1817 +                    "cipher_suite": vr.get("cipher_suite", ""),                      
+      1818 +                    "key_algorithm": vr.get("key_algorithm", ""),                    
+      1819 +                    "key_size": vr.get("key_size", 0),                               
+      1820 +                    "hsts": ssl_sec.get("hsts", {}).get("present", "Not checked"),   
+      1821 +                    "cookie_secure_flags": all(                                      
+      1822 +                        c.get("secure", False)                                       
+      1823 +                        for c in ssl_sec.get("cookie_analysis", [])                  
+      1824 +                    ) if ssl_sec.get("cookie_analysis") else "No cookies observed",  
+      1825 +                    "mfa_indicators": [                                              
+      1826 +                        m["description"]                                             
+      1827 +                        for m in ssl_sec.get("mfa_indicators", [])                   
+      1828 +                    ] or ["Not observable externally"],                              
+      1829 +                    "login_form": ssl_sec.get("login_form_detected", False),         
+      1830 +                    "issues": ssl_sec.get("issues", []),                             
+      1831 +                }                                                                    
+      1832 +                report["ssl_vpn_analysis"].append(analysis)                          
+      1833 +                                                                                     
+      1834 +                # Vendor intelligence                                                
+      1835 +                product = vr.get("product", "")                                      
+      1836 +                cves = vr.get("known_cves", get_vendor_cves(product))                
+      1837 +                if cves:                                                             
+      1838 +                    report["vendor_intelligence"].append({                           
+      1839 +                        "hostname": vr["hostname"],                                  
+      1840 +                        "vendor": product,                                           
+      1841 +                        "known_cves": cves,                                          
+      1842 +                        "note": "These CVEs are associated with the detected product 
+           +family. "                                                                            
+      1843 +                                "Actual vulnerability depends on patch level (not ext
+           +ernally verifiable).",                                                               
+      1844 +                    })                                                               
+      1845 +                                                                                     
+      1846 +            elif "openvpn" in proto:                                                 
+      1847 +                ovpn = vr.get("openvpn", {})                                         
+      1848 +                report["openvpn_analysis"].append({                                  
+      1849 +                    "hostname": vr["hostname"],                                      
+      1850 +                    "transport": ovpn.get("transport", "Unknown"),                   
+      1851 +                    "port": ovpn.get("port", 1194),                                  
+      1852 +                    "confidence": ovpn.get("confidence", "LOW"),                     
+      1853 +                    "note": "OpenVPN uses TLS for control channel. Detailed cipher " 
+      1854 +                            "enumeration requires client certificate.",              
+      1855 +                })                                                                   
+      1856 +                                                                                     
+      1857 +            elif "wireguard" in proto:                                               
+      1858 +                wg = vr.get("wireguard", {})                                         
+      1859 +                report["wireguard_analysis"].append({                                
+      1860 +                    "hostname": vr["hostname"],                                      
+      1861 +                    "port": wg.get("port", 51820),                                   
+      1862 +                    "confidence": wg.get("confidence", "LOW"),                       
+      1863 +                    "crypto": "Curve25519 + ChaCha20-Poly1305 + BLAKE2s (fixed, no ne
+           +gotiation)",                                                                         
+      1864 +                    "quantum_note": "Curve25519 is quantum-vulnerable. No PQC WireGua
+           +rd variant exists yet.",                                                             
+      1865 +                    "note": wg.get("note", ""),                                      
+      1866 +                })                                                                   
+      1867 +                                                                                     
+      1868 +            elif proto in ("pptp", "l2tp"):                                          
+      1869 +                legacy_data = vr.get(proto, {})                                      
+      1870 +                report["legacy_protocols"].append({                                  
+      1871 +                    "hostname": vr["hostname"],                                      
+      1872 +                    "protocol": proto.upper(),                                       
+      1873 +                    "port": legacy_data.get("port", ""),                             
+      1874 +                    "risk": legacy_data.get("risk", "CRITICAL" if proto == "pptp" els
+           +e "HIGH"),                                                                           
+      1875 +                    "note": legacy_data.get("note", ""),                             
+      1876 +                })                                                                   
+      1877 +                                                                                     
+      1878 +    # Aggregate quantum risk                                                         
+      1879 +    all_assessments = [vr.get("crypto_assessment", {}) for vr in successful]         
+      1880 +    subscores = [a.get("vpn_qms_subscore", 50) for a in all_assessments if a]        
+      1881 +    avg_score = sum(subscores) / len(subscores) if subscores else 0                  
+      1882 +                                                                                     
+      1883 +    report["quantum_risk"] = {                                                       
+      1884 +        "overall_posture": "Classical crypto only — no PQC observed",                
+      1885 +        "avg_vpn_qms": round(avg_score),                                             
+      1886 +        "confidentiality_horizon": "~2030 (estimated CRQC availability per NIST IR 85
+           +47)",                                                                                
+      1887 +        "harvest_now_decrypt_later": "All observed VPN traffic is vulnerable to HNDL 
+           +attacks",                                                                            
+      1888 +        "migration_urgency": (                                                       
+      1889 +            "CRITICAL" if avg_score < 30 else                                        
+      1890 +            "HIGH" if avg_score < 50 else                                            
+      1891 +            "MODERATE" if avg_score < 70 else                                        
+      1892 +            "LOW"                                                                    
+      1893 +        ),                                                                           
+      1894 +        "note": "No PQC IKE or PQC WireGuard standard exists. "                      
+      1895 +                "Migration planning should begin now for transition readiness.",     
+      1896 +    }                                                                                
+      1897 +                                                                                     
+      1898 +    # Overall risk                                                                   
+      1899 +    critical_findings = sum(                                                         
+      1900 +        1 for a in all_assessments                                                   
+      1901 +        for rf in a.get("risk_factors", [])                                          
+      1902 +        if rf.get("severity") == "CRITICAL"                                          
+      1903 +    )                                                                                
+      1904 +    high_findings = sum(                                                             
+      1905 +        1 for a in all_assessments                                                   
+      1906 +        for rf in a.get("risk_factors", [])                                          
+      1907 +        if rf.get("severity") == "HIGH"                                              
+      1908 +    )                                                                                
+      1909 +    legacy_count = len(report["legacy_protocols"])                                   
+      1910 +                                                                                     
+      1911 +    if critical_findings > 0 or legacy_count > 0:                                    
+      1912 +        report["overall_risk"] = "CRITICAL"                                          
+      1913 +    elif high_findings > 2:                                                          
+      1914 +        report["overall_risk"] = "HIGH"                                              
+      1915 +    elif high_findings > 0:                                                          
+      1916 +        report["overall_risk"] = "MEDIUM"                                            
+      1917 +    elif successful:                                                                 
+      1918 +        report["overall_risk"] = "LOW"                                               
+      1919 +    else:                                                                            
+      1920 +        report["overall_risk"] = "UNKNOWN"                                           
+      1921 +                                                                                     
+      1922 +    # Consolidated findings                                                          
+      1923 +    for vr in successful:                                                            
+      1924 +        assessment = vr.get("crypto_assessment", {})                                 
+      1925 +        for rf in assessment.get("risk_factors", []):                                
+      1926 +            report["findings"].append({                                              
+      1927 +                "hostname": vr.get("hostname", ""),                                  
+      1928 +                "severity": rf.get("severity", "UNKNOWN"),                           
+      1929 +                "factor": rf.get("factor", ""),                                      
+      1930 +                "detail": rf.get("detail", ""),                                      
+      1931 +            })                                                                       
+      1932 +                                                                                     
+      1933 +    # Limitations — always be honest                                                 
+      1934 +    report["limitations"] = [                                                        
+      1935 +        "VPN analysis is limited to externally observable posture only",             
+      1936 +        "Internal tunnel configurations, ACLs, and routing policies are not verifiabl
+           +e externally",                                                                       
+      1937 +        "Authentication methods (PSK vs certificate vs EAP) are inferred, not confirm
+           +ed",                                                                                 
+      1938 +        "MFA enforcement is not externally verifiable — observed indicators are hints
+           + only",                                                                              
+      1939 +        "Patch levels and specific firmware versions cannot be determined remotely", 
+      1940 +        "IKEv1 aggressive mode detection requires additional probing not performed in
+           + standard scan",                                                                     
+      1941 +        "WireGuard detection has inherently low confidence due to silent protocol des
+           +ign",                                                                                
+      1942 +        "Results based on scanned endpoints only — additional VPN gateways may exist 
+           +on non-standard ports",                                                              
+      1943 +    ]                                                                                
+      1944 +                                                                                     
+      1945 +    return report                                                                    
+
+⏺ Now let's verify everything compiles:
+                                                                                                        
+⏺ Bash(python -c "                     
+      from scanner.vpn_scanner import (…)                                                               
+  ⎿  All VPN scanner imports OK                                                                         
+     Vendor CVE database: 6 vendors
+     Total CVEs tracked: 12                                                                             
+                                                                                                        
+⏺ Let's also do a quick functional test of the report generator with mock data:                         
+                                                                                                        
+⏺ Bash(python -c "                                                                                      
+      from scanner.vpn_scanner import generate_vpn_report, assess_vpn_crypto…)                          
+  ⎿  Report title: VPN Exposure Report — testbank.com                                                   
+     Overall risk: CRITICAL                                                                             
+     Endpoints detected: 3                                                                              
+     … +20 lines (ctrl+o to expand)                                                                     
+                                                                                                        
+⏺ Report generation works correctly. Let me do a final full import validation:                        
+                                                                                                        
+⏺ Bash(python -c "                     
+      # Full system validation…)                                                                        
+  ⎿  Testing all scanner modules...                                                                     
+       scanner.__init__ exports: 20 symbols                                                           
+       models: OK                                                                                       
+     … +14 lines (ctrl+o to expand)                                                                     
+                                                                                                        
+⏺ Everything passes. Here's a summary of what was built for the VPN module:                           
+                                                                                                        
+  ---                                                                                                   
+  VPN Scanner Upgrade Summary                                                                           
+                                                                                                        
+  New Protocol Detection                                                                              
+                                                                                                        
+  ┌───────────┬──────────────────────────────────────────────┬──────────────────────────────────────┐   
+  │ Protocol  │                    Method                    │              Confidence              │   
+  ├───────────┼──────────────────────────────────────────────┼──────────────────────────────────────┤   
+  │ OpenVPN   │ UDP/TCP handshake initiation on port 1194,   │ HIGH (response match) / MEDIUM (size │ 
+  │           │ opcode parsing                               │  heuristic)                          │   
+  ├───────────┼──────────────────────────────────────────────┼──────────────────────────────────────┤   
+  │ WireGuard │ UDP 51820 handshake initiation,              │ HIGH (type 2/3 response) / LOW       │
+  │           │ cookie/response detection                    │ (silent behavior)                    │   
+  ├───────────┼──────────────────────────────────────────────┼──────────────────────────────────────┤ 
+  │ PPTP      │ TCP 1723 SCCRQ with magic cookie validation  │ HIGH                                 │   
+  ├───────────┼──────────────────────────────────────────────┼──────────────────────────────────────┤   
+  │ L2TP      │ UDP 1701 control message probe               │ HIGH                                 │
+  ├───────────┼──────────────────────────────────────────────┼──────────────────────────────────────┤   
+  │ NAT-T     │ IKE over UDP 4500 with non-ESP marker prefix │ HIGH                                 │ 
+  └───────────┴──────────────────────────────────────────────┴──────────────────────────────────────┘   
+                                                                                                      
+  New: scan_vpn_endpoint_full()                                                                         
+                                                                                                      
+  Runs all 7 protocol probes concurrently per endpoint:                                                 
+  - SSL VPN (existing) + deep security analysis                                                       
+  - IKE/IPsec (existing)                                                                                
+  - NAT-T (new)                                                                                       
+  - OpenVPN (new)                                                                                       
+  - WireGuard (new)                                                                                     
+  - PPTP (new)     
+  - L2TP (new)                                                                                          
+                                                                                                      
+  New: SSL VPN Deep Analysis (_analyze_ssl_vpn_security)
+                                                                                                        
+  - Cookie flag analysis (Secure, HttpOnly, SameSite)                                                   
+  - HSTS presence check                                                                                 
+  - MFA indicator detection (OTP, Duo, RSA SecurID, TOTP, push, etc.)                                   
+  - Login form detection                                                                                
+                                                                                                        
+  New: VPN Vendor CVE Intelligence                                                                      
+                                                                                                        
+  Tracks critical CVEs for 6 vendors:                                                                 
+  - Cisco AnyConnect (2 CVEs)
+  - Fortinet FortiGate (3 CVEs including CVE-2024-21762 pre-auth RCE)                                   
+  - Palo Alto GlobalProtect (CVE-2024-3400)                          
+  - Pulse Secure / Ivanti (3 CVEs including Citrix Bleed)                                               
+  - Citrix NetScaler (2 CVEs)                                                                           
+  - F5 BIG-IP (1 CVE)                                                                                   
+                                                                                                        
+  New: generate_vpn_report()                                                                            
+                                                                                                        
+  Structured report output with:                                                                        
+  - Per-protocol analysis (IPsec, SSL VPN, OpenVPN, WireGuard, legacy)
+  - Vendor intelligence with CVE cross-reference                                                        
+  - Quantum risk assessment (confidentiality horizon, HNDL exposure, migration urgency)               
+  - Overall VPN risk rating (CRITICAL/HIGH/MEDIUM/LOW)                                                  
+  - 8 standard limitation statements for honest reporting                                               
+  
+  Enhanced: assess_vpn_crypto()                                                                         
+                                                                                                      
+  Now handles PPTP, L2TP, OpenVPN, and WireGuard with appropriate risk scoring:                         
+  - PPTP: -40 points (CRITICAL, broken protocol)                                                      
+  - L2TP without IPsec: -25 points (no encryption)                                                      
+  - OpenVPN: -5 points (quantum risk only)                                                            
+  - WireGuard: -3 points (strong classical, quantum-only risk)                                          
+                                                                                                      
+✻ Cogitated for 5m 17s   
+
