@@ -1,0 +1,27 @@
+# Web framework
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+sse-starlette>=1.8.0
+pydantic>=2.7.0
+
+# HTTP client (async)
+httpx>=0.27.0
+aiohttp>=3.9.0
+
+# DNS resolution
+dnspython>=2.6.0
+
+# Cryptography / TLS inspection
+cryptography>=42.0.0
+
+# Task queue (optional — only needed with Redis broker)
+celery[redis]>=5.4.0
+
+# Database
+psycopg2-binary>=2.9.0
+
+# PDF generation
+reportlab>=4.1.0
+
+# Env config
+python-dotenv>=1.0.0
