@@ -1,16 +1,48 @@
-# React + Vite
+# CryptoPulse
+## Quantum Migration Readiness Intelligence Platform (India Banking)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+CryptoPulse helps banks assess quantum migration readiness and ecosystem cryptographic risk by scanning TLS/certificate properties and producing migration-focused intelligence (QMS scoring, confidentiality horizon timing, and migration planning).
 
-Currently, two official plugins are available:
+For detailed background:
+- `NON_TECHNICAL_README_v2.md` (narrative overview)
+- `TECHNICAL_README_v2.md` (architecture + technical reference)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## What You Get
+- TLS/certificate scanning and a **Quantum Migration Score (QMS)** (0-100)
+- **Confidentiality Horizon** estimates (HNDL risk timing)
+- Ecosystem mapping and a weighted **Ecosystem Cryptographic Risk Graph**
+- Output for dashboard/reporting (including CBOM-style exports)
 
-## React Compiler
+## Quick Start
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Option A: Docker Compose
+1. Copy environment config:
+   - Copy `.env.example` to `.env` (fill in values you need)
+2. Start the stack:
+   - `docker compose up --build`
+3. Backend runs as:
+   - `uvicorn main:app --host 0.0.0.0 --port 8000`
 
-## Expanding the ESLint configuration
+### Option B: Run locally
+Backend (FastAPI):
+1. `python -m venv .venv`
+2. `pip install -r requirements.txt`
+3. `uvicorn main:app --reload --port 8000`
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Frontend (React/Vite):
+1. `npm install`
+2. `npm run dev`
+
+Worker (Celery, if enabled):
+- `celery -A workers.celery_app worker --loglevel=info --queues=scans,quick_scans,osint`
+
+## Environment Variables (high-level)
+Common variables used by backend/worker:
+- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (optional)
+- `URLSCAN_API_KEY`, `SHODAN_API_KEY`, `CENSYS_PAT` (OSINT integrations)
+- `OPENAI_API_KEY` (optional)
+- `REDIS_URL` (e.g. `redis://redis:6379/0`)
+
+## Notes
+- Don't commit secrets; keep `.env` out of git.
+- Treat scan cache files (for example under `.scan_cache/`) as local artifacts unless you explicitly want versioned outputs.
