@@ -337,7 +337,6 @@ export default function AssetOverview({ scanId }) {
                                 <thead>
                                     <tr style={{ borderBottom: '3px solid #000' }}>
                                         {['Asset Name', 'Type', 'Owner', 'Risk Level', 'Cert Status', 'Key Length', 'Last Scan'].map(col => {
-                                            const key = col.replace(/\s+/g, '').charAt(0).toLowerCase() + col.replace(/\s+/g, '').slice(1);
                                             const sortKey = col === 'Asset Name' ? 'name' : col === 'Risk Level' ? 'riskLevel' : col === 'Cert Status' ? 'certStatus' : col === 'Key Length' ? 'keyLength' : col === 'Last Scan' ? 'lastScan' : col.toLowerCase();
                                             return (
                                                 <th key={col}

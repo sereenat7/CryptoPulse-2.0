@@ -5,7 +5,9 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // Avoid linting build artifacts or local worktrees.
+  // This repo contains generated bundles under `dist/` and local `.claude/worktrees/*/dist/`.
+  globalIgnores(['dist/**', '**/dist/**', '.claude/**', '**/.claude/**', 'node_modules/**', 'venv/**', '.venv/**']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
