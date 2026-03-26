@@ -8,7 +8,7 @@ import httpx
 import logging
 import os
 import re
-from typing import Optional
+from typing import Dict, Optional, Set
 
 logger = logging.getLogger(__name__)
 
@@ -554,3 +554,61 @@ async def enrich_domain(domain: str, keys: Optional[dict] = None) -> dict:
     }
 
     return enrichment
+
+
+def extract_subdomains_from_osint(enrichment: Dict, domain: str) -> Set[str]:
+    """
+    Extract subdomains of the target domain from OSINT enrichment results.
+    Parses URLScan, Shodan, and Censys data for domain references.
+    """
+    import re
+    subs = set()
+    domain_lower = domain.lower()
+    domain_regex = re.compile(
+        r'(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+' + re.escape(domain),
+        re.IGNORECASE
+    )
+
+    def _extract_from_text(text: str):
+        if not text:
+            return
+        for match in domain_regex.finditer(text):
+            found = match.group(0).lower()
+            if domain_lower in found:
+                subs.add(found)
+
+    # URLScan results
+    urlscan = enrichment.get("urlscan", {})
+    if isinstance(urlscan, dict):
+        for key in ["url", "domain", "page_url"]:
+            _extract_from_text(str(urlscan.get(key, "")))
+        # Check lists of domains/IPs
+        for item in urlscan.get("domains", []):
+            _extract_from_text(str(item))
+        # Check technologies and headers text
+        _extract_from_text(str(urlscan.get("technologies", "")))
+
+    # Shodan results
+    shodan = enrichment.get("shodan", {})
+    if isinstance(shodan, dict):
+        for key in ["hostnames", "domains"]:
+            for item in shodan.get(key, []):
+                _extract_from_text(str(item))
+        # Check SSL cert data
+        ssl_data = shodan.get("ssl", {})
+        if isinstance(ssl_data, dict):
+            cert = ssl_data.get("cert", {})
+            if isinstance(cert, dict):
+                for san in cert.get("extensions", {}).get("subjectAltName", "").split(","):
+                    _extract_from_text(san.strip())
+
+    # Censys results
+    censys = enrichment.get("censys", {})
+    if isinstance(censys, dict):
+        for cert_entry in censys.get("certificates", []):
+            if isinstance(cert_entry, dict):
+                names = cert_entry.get("names", [])
+                for name in names:
+                    _extract_from_text(str(name))
+
+    return subs

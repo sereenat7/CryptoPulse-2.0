@@ -465,21 +465,25 @@ async def run_advanced_checks(hostname: str) -> Dict[str, Any]:
     }
 
 
-async def scan_hosts_batch(hosts: List[Dict], max_concurrent: int = 3) -> List[Dict]:
+async def scan_hosts_batch(hosts: List[Dict], max_concurrent: int = 3, multiport: bool = False) -> List[Dict]:
     """
     Scan multiple hosts with rate limiting and port pre-check.
     Uses thread pool executor since TLS handshakes are blocking I/O.
     Port pre-check prevents 20s timeout storms on firewalled hosts.
+    When multiport=True, also scans alternate TLS ports on each host.
     """
     results = []
     skipped = 0
     semaphore = asyncio.Semaphore(max_concurrent)
     loop = asyncio.get_event_loop()
+    alternate_ports = [8443, 4443, 8080, 9443, 10443, 444]
+    sleep_delay = 0.3 if multiport else 0.5
 
     async def scan_with_limit(host_info):
         nonlocal skipped
         async with semaphore:
             hostname = host_info["hostname"]
+            host_results = []
             # Quick port check (3s) before full TLS handshake (10s+retries)
             port_open = await loop.run_in_executor(
                 None, quick_port_check, hostname, 443, 3.0
@@ -487,25 +491,43 @@ async def scan_hosts_batch(hosts: List[Dict], max_concurrent: int = 3) -> List[D
             if not port_open:
                 skipped += 1
                 logger.debug(f"[TLS] Port 443 closed/filtered on {hostname} — skipping")
-                return {
+                host_results.append({
                     "hostname": hostname,
                     "port": 443,
                     "scan_time": datetime.now(timezone.utc).isoformat(),
                     "error": "Port 443 unreachable (filtered/closed)",
                     "skip_reason": "port_check_failed",
                     "confidence": "N/A",
-                }
-            result = await loop.run_in_executor(
-                None, scan_single_host, hostname, 443
-            )
-            await asyncio.sleep(0.5)
-            return result
+                })
+            else:
+                result = await loop.run_in_executor(
+                    None, scan_single_host, hostname, 443
+                )
+                if result is not None:
+                    host_results.append(result)
+
+            if multiport:
+                for alt_port in alternate_ports:
+                    alt_open = await loop.run_in_executor(
+                        None, quick_port_check, hostname, alt_port, 3.0
+                    )
+                    if alt_open:
+                        alt_result = await loop.run_in_executor(
+                            None, scan_single_host, hostname, alt_port
+                        )
+                        if alt_result is not None:
+                            host_results.append(alt_result)
+
+            await asyncio.sleep(sleep_delay)
+            return host_results
 
     tasks = [scan_with_limit(h) for h in hosts]
     batch_results = await asyncio.gather(*tasks, return_exceptions=True)
 
     for r in batch_results:
-        if isinstance(r, dict):
+        if isinstance(r, list):
+            results.extend(r)
+        elif isinstance(r, dict):
             results.append(r)
         elif isinstance(r, Exception):
             logger.error(f"[TLS] Batch scan exception: {r}")
@@ -530,6 +552,25 @@ def categorize_endpoint(hostname: str, tls_result: Dict = None) -> str:
         return "legacy"
 
     return "web"
+
+
+def scan_host_multiport(hostname: str, ports: List[int] = None) -> List[Dict]:
+    """
+    Scan a single host across multiple TLS ports.
+    Returns a list of results, one per open port with TLS.
+    """
+    if ports is None:
+        ports = [443, 8443, 4443, 8080, 9443, 10443, 444]
+
+    results = []
+    for port in ports:
+        if not quick_port_check(hostname, port):
+            logger.debug(f"[TLS] Port {port} closed/filtered on {hostname} — skipping")
+            continue
+        result = scan_single_host(hostname, port)
+        if result is not None:
+            results.append(result)
+    return results
 
 
 def check_server_cipher_preference(hostname: str, port: int = 443,

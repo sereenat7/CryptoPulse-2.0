@@ -52,6 +52,21 @@ SCAN_MODES = {
         "redirect_chain": True,
         "deep_cert": True,
     },
+    "aggressive": {
+        "max_subdomains": 500,
+        "max_hosts": 100,
+        "cipher_probe": True,
+        "consistency_attempts": 3,
+        "redirect_chain": True,
+        "deep_cert": True,
+        "multiport": True,
+        "dns_bruteforce": True,
+        "osint_enrichment": True,
+        "max_api_endpoints": 50,
+        "max_http_targets": 25,
+        "max_vendor_hosts": 60,
+        "max_cname_checks": 80,
+    },
 }
 
 
