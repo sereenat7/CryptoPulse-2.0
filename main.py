@@ -1609,6 +1609,97 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep")
     except Exception as e:
         logger.warning(f"[VENDORS] CSP/HTML vendor extraction failed: {e}")
 
+    # ── Inferred Vendor Detection (Subdomain Semantics + VPN Channels) ──
+    try:
+        # Keyword → (canonical_vendor_domain, role, confidence)
+        SUBDOMAIN_VENDOR_MAP = [
+            (["npciservices", "npci", "upi", "bhim", "neft", "rtgs", "imps"],
+             "npci.org.in", "Payment Rails (NPCI / UPI)", 60),
+            (["fastag", "fasttag", "netc", "tolltag", "tolling"],
+             "ihmcl.com", "FASTag Ecosystem (NETC)", 60),
+            (["insurance", "insure", "bima", "lifeins", "healthins", "genins"],
+             "irdai.gov.in", "Insurance Partner", 60),
+            (["rupay", "creditcard", "cardpay", "cardsvcs", "debitcard"],
+             "rupay.co.in", "Card Network (RuPay)", 60),
+            (["hrms", "hrmssys", "payroll", "staffportal", "employee"],
+             "hrms.internal", "HR System (Internal)", 60),
+            (["saral", "finacle", "temenos", "flexcube", "bankmaster", "cbssvc"],
+             "cbs.internal", "Core Banking Vendor (CBS)", 60),
+            (["bbps", "billpay", "bilpay", "recharge", "billdesk"],
+             "bbps.npci.org.in", "BBPS / Bill Payment (NPCI)", 60),
+            (["forex", "remit", "wire", "swift", "nostro", "fxportal"],
+             "swift.com", "SWIFT / Forex Vendor", 60),
+            (["cdsl", "nsdl", "demat", "depository", "custodian"],
+             "cdslindia.com", "Depository (CDSL/NSDL)", 60),
+            (["ckyc", "vkyc", "ekyc", "kycportal"],
+             "ckyc.gov.in", "KYC Vendor (CKYC Registry)", 60),
+            (["aadhaar", "aadhar", "uidai", "uid"],
+             "uidai.gov.in", "UIDAI / Aadhaar Integration", 60),
+            (["gstin", "gstportal", "taxpay", "gstbilling"],
+             "gstn.org.in", "GST Integration (GSTN)", 60),
+            (["nach", "ecs", "emandate", "mandate"],
+             "npci.org.in", "NACH / eMandate (NPCI)", 60),
+        ]
+
+        inferred_count = 0
+        seen_inferred: set = set()
+        for hostname in subdomains:
+            prefix = hostname.split(".")[0].lower()
+            full_lower = hostname.lower()
+            for keywords, vendor_domain, role, confidence in SUBDOMAIN_VENDOR_MAP:
+                if any(kw in prefix or kw in full_lower for kw in keywords):
+                    if vendor_domain not in vendor_data and vendor_domain not in seen_inferred:
+                        vendor_data[vendor_domain] = {
+                            "role": role,
+                            "discovered_via": f"subdomain_inference:{hostname}",
+                            "cname_target": "",
+                            "scannable_domain": vendor_domain,
+                            "is_cdn_edge": False,
+                            "confidence": confidence,
+                            "inferred": True,
+                        }
+                        seen_inferred.add(vendor_domain)
+                        inferred_count += 1
+                    break  # one rule per subdomain
+
+        # Tag VPN endpoints as Partner Integration channels (40% confidence)
+        vpn_vendor_count = 0
+        for vr in vpn_results:
+            vh = vr.get("hostname", "")
+            if not vh or vh in vendor_data:
+                continue
+            vendor_data[vh] = {
+                "role": "Partner Integration (VPN Channel)",
+                "discovered_via": f"vpn_endpoint:{vr.get('type', 'ike')}",
+                "cname_target": "",
+                "scannable_domain": vh,
+                "is_cdn_edge": False,
+                "confidence": 40,
+                "inferred": True,
+            }
+            vpn_vendor_count += 1
+
+        # Backfill confidence on all vendors discovered via earlier layers
+        for vd_info in vendor_data.values():
+            if "confidence" in vd_info:
+                continue
+            via = vd_info.get("discovered_via", "").lower()
+            if "cname" in via or "ecosystem" in via:
+                vd_info["confidence"] = 100
+            elif any(k in via for k in ("spf", "mx:", "dmarc", "dns_record")):
+                vd_info["confidence"] = 80
+            elif "csp" in via or "html" in via:
+                vd_info["confidence"] = 75
+            else:
+                vd_info["confidence"] = 80
+
+        if inferred_count or vpn_vendor_count:
+            step += 1
+            yield emit(step, f"[VENDORS] +{inferred_count} inferred via subdomain semantics, "
+                             f"+{vpn_vendor_count} VPN channels (total: {len(vendor_data)} vendors)", 84)
+    except Exception as e:
+        logger.warning(f"[VENDORS] Inferred vendor detection failed: {e}")
+
     # DNSSEC check
     try:
         step += 1
@@ -1813,6 +1904,7 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep")
 
     # Format vendor list for frontend
     vendors_list = []
+    scanned_vendor_names = set()
     for v in ecosystem_qms_data.get("vendors", []):
         threats = get_threat_attribution(v.get("role", ""))
         vendors_list.append({
@@ -1821,8 +1913,28 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep")
             "tier": v["tier"],
             "role": v["role"],
             "endpoint_count": v.get("endpoint_count", 0),
-            "sharedBanks": None,  # Would need cross-bank data
+            "sharedBanks": None,
             "threatActors": [t["actor"] for t in threats] if threats else [],
+            "confidence": vendor_data.get(v["domain"], {}).get("confidence", 100),
+            "inferred": vendor_data.get(v["domain"], {}).get("inferred", False),
+        })
+        scanned_vendor_names.add(v["domain"])
+
+    # Append inferred/VPN vendors that were not TLS-scanned
+    for vd_key, vd_info in vendor_data.items():
+        if not vd_info.get("inferred") or vd_key in scanned_vendor_names:
+            continue
+        vendors_list.append({
+            "name": vd_key,
+            "qms": None,
+            "tier": "inferred",
+            "role": vd_info.get("role", "Third-party Service"),
+            "endpoint_count": 0,
+            "sharedBanks": None,
+            "threatActors": [],
+            "confidence": vd_info.get("confidence", 60),
+            "inferred": True,
+            "discovered_via": vd_info.get("discovered_via", ""),
         })
 
     # Migration band for the overall score
@@ -3265,6 +3377,53 @@ async def quick_scan(domain: str):
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:4b")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = "gemini-2.0-flash"
+
+
+async def _gemini_chat(messages: list, temperature: float = 0.4, timeout: float = 45.0) -> Optional[str]:
+    """
+    Call Google Gemini API as fallback when Ollama is unavailable.
+    Converts OpenAI-style messages to Gemini format.
+    """
+    if not GEMINI_API_KEY:
+        return None
+    try:
+        # Convert messages: extract system prompt + conversation
+        system_parts = [m["content"] for m in messages if m["role"] == "system"]
+        convo = [m for m in messages if m["role"] != "system"]
+
+        gemini_contents = []
+        for m in convo:
+            role = "user" if m["role"] == "user" else "model"
+            gemini_contents.append({"role": role, "parts": [{"text": m["content"]}]})
+
+        payload = {
+            "contents": gemini_contents,
+            "generationConfig": {"temperature": temperature, "maxOutputTokens": 1024},
+        }
+        if system_parts:
+            payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
+
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(url, json=payload)
+            if resp.status_code == 200:
+                data = resp.json()
+                return data["candidates"][0]["content"]["parts"][0]["text"]
+            else:
+                logger.error(f"[GEMINI] Error {resp.status_code}: {resp.text[:200]}")
+    except Exception as e:
+        logger.error(f"[GEMINI] Request failed: {e}")
+    return None
+
+
+async def _llm_chat(messages: list, temperature: float = 0.4) -> Optional[str]:
+    """Try Ollama first, fall back to Gemini."""
+    result = await _ollama_chat(messages, temperature)
+    if result:
+        return result
+    return await _gemini_chat(messages, temperature)
 
 
 async def _ollama_chat(messages: list, temperature: float = 0.4, timeout: float = 60.0) -> Optional[str]:
@@ -3368,13 +3527,12 @@ async def generate_llm_roadmap(request: LLMRoadmapRequest):
     results = SCAN_STORE[request.scan_id]["results"]
     prompt = _build_llm_prompt(results)
 
-    content = await _ollama_chat(
+    content = await _llm_chat(
         messages=[
             {"role": "system", "content": "You are a cryptography consultant. Return valid JSON only."},
             {"role": "user", "content": prompt},
         ],
         temperature=0.3,
-        timeout=90.0,
     )
 
     if not content:
@@ -4617,18 +4775,17 @@ RULES:
 - Format with bullet points and sections using markdown
 - If asked about a topic not in the retrieved context, say what you know and mention other available scan sections"""
 
-    content = await _ollama_chat(
+    content = await _llm_chat(
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": request.message},
         ],
         temperature=0.4,
-        timeout=45.0,
     )
 
     if content:
         followups = _generate_followups(request.message, scan_context)
-        return {"response": content, "source": "gemma3", "followups": followups,
+        return {"response": content, "source": "llm", "followups": followups,
                 "rag_sections": len(rag_context.split("\n\n")) - 1 if rag_context else 0}
     result = _chat_fallback(request.message, scan_context)
     result["followups"] = _generate_followups(request.message, scan_context)
@@ -4718,7 +4875,7 @@ def _chat_fallback(message: str, scan_context: str) -> dict:
             "**Actions:**\n1. Immediate: Disable deprecated features, upgrade TLS 1.0/1.1\n"
             "2. Short-term: Migrate to TLS 1.3 + ECDSA P-384\n"
             "3. Medium-term: Deploy hybrid PQC (ML-KEM + X25519)\n\n"
-            "*Set OPENAI_API_KEY for detailed AI analysis.*", "source": "fallback"}
+            "*Start Ollama (`ollama serve`) or ensure GEMINI_API_KEY is set for AI analysis.*", "source": "fallback"}
     elif any(w in msg for w in ["rsa", "vulnerable", "quantum", "shor"]):
         return {"response": "**Why RSA-2048 is Quantum-Vulnerable**\n\n"
             "RSA-2048 relies on factoring difficulty.\n\n"
