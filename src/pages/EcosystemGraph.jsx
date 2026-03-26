@@ -764,7 +764,8 @@ export default function EcosystemGraph() {
             {/* ── Vendor Nodes (Hidden Layers) ── */}
             {layout.positioned.map((node, i) => {
               const role = node._role || 'unknown';
-              const color = ROLE_COLORS[role] || ROLE_COLORS.unknown;
+              const isInferred = !!node.inferred;
+              const color = isInferred ? '#94a3b8' : (ROLE_COLORS[role] || ROLE_COLORS.unknown);
               const isSelected = selectedNode === node.originalIndex;
               const isHovered = hoveredNode === node.originalIndex;
               const isAtRisk = node.qms != null && node.qms < 50;
@@ -828,12 +829,13 @@ export default function EcosystemGraph() {
 
                   {/* Main node circle */}
                   <circle cx={node.x} cy={node.y} r={nodeR}
-                    fill={`${color}33`}
+                    fill={isInferred ? 'rgba(148,163,184,0.1)' : `${color}33`}
                     stroke={color}
                     strokeWidth={isSelected ? 3 : (isHovered ? 2.5 : 2)}
-                    filter={`url(#glow-${role})`}
+                    strokeDasharray={isInferred ? '5 3' : 'none'}
+                    filter={isInferred ? 'none' : `url(#glow-${role})`}
                     style={{
-                      animation: `${pulseAnim} ${pulseSpeed}s ease-in-out infinite`,
+                      animation: isInferred ? 'none' : `${pulseAnim} ${pulseSpeed}s ease-in-out infinite`,
                       transformOrigin: `${node.x}px ${node.y}px`,
                     }} />
 
@@ -855,8 +857,8 @@ export default function EcosystemGraph() {
                       : node.name || node.domain || 'Unknown'}
                   </text>
 
-                  {/* QMS badge */}
-                  {node.qms != null && (
+                  {/* QMS badge (scanned vendors) or Confidence badge (inferred vendors) */}
+                  {node.qms != null && !isInferred && (
                     <g>
                       <rect x={node.x + nodeR - 4} y={node.y - nodeR - 8}
                         width="30" height="18" rx="4"
@@ -866,6 +868,19 @@ export default function EcosystemGraph() {
                         textAnchor="middle" fill="#000000"
                         fontSize="11" fontWeight="900" fontFamily="var(--font-mono)">
                         {node.qms}
+                      </text>
+                    </g>
+                  )}
+                  {isInferred && node.confidence != null && (
+                    <g>
+                      <rect x={node.x + nodeR - 4} y={node.y - nodeR - 8}
+                        width="38" height="18" rx="4"
+                        fill="rgba(148,163,184,0.15)"
+                        stroke="#94a3b8" strokeWidth="1" strokeDasharray="3 2" />
+                      <text x={node.x + nodeR + 15} y={node.y - nodeR + 6}
+                        textAnchor="middle" fill="#64748b"
+                        fontSize="10" fontWeight="700" fontFamily="var(--font-mono)">
+                        ~{node.confidence}%
                       </text>
                     </g>
                   )}
@@ -932,6 +947,12 @@ export default function EcosystemGraph() {
                 <span style={{ width: '10px', height: '10px', borderRadius: '50%', border: '1px dashed #f97316', display: 'inline-block' }} />
                 Systemic
               </span>
+              {vendors.some(v => v.inferred) && (
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#94a3b8', fontFamily: 'var(--font-mono)' }}>
+                  <span style={{ width: '10px', height: '10px', borderRadius: '50%', border: '1px dashed #94a3b8', display: 'inline-block' }} />
+                  Inferred (~confidence)
+                </span>
+              )}
             </div>
 
             {/* QMS Tier Legend Row */}
@@ -1034,22 +1055,29 @@ export default function EcosystemGraph() {
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                       <td style={tdStyle}>
                         {(() => { const RoleIcon = ROLE_ICONS[normalizeRole(role)] || ROLE_ICONS.unknown; return <RoleIcon size={14} color={ROLE_COLORS[normalizeRole(role)]} style={{ marginRight: '0.5rem', verticalAlign: 'middle' }} />; })()}
-                        <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{v.name || 'Unknown'}</span>
+                        <span style={{ fontWeight: 500, color: v.inferred ? '#94a3b8' : 'var(--text-primary)' }}>{v.name || 'Unknown'}</span>
+                        {v.inferred && <span style={{ marginLeft: '0.5rem', fontSize: '0.65rem', padding: '1px 5px', borderRadius: '4px', border: '1px dashed #94a3b8', color: '#94a3b8', verticalAlign: 'middle' }}>inferred</span>}
                         {v.domain && <div style={{ fontSize: '0.75rem', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginLeft: '1.75rem' }}>{v.domain}</div>}
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <span style={{ color: ROLE_COLORS[normalizeRole(role)], fontSize: '0.8rem' }}>{role}</span>
+                        <span style={{ color: v.inferred ? '#94a3b8' : (ROLE_COLORS[normalizeRole(role)] || 'var(--text-muted)'), fontSize: '0.8rem' }}>{role}</span>
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <span style={{ fontWeight: 700, color: getTierColor(v.qms) }}>{v.qms ?? '--'}</span>
+                        {v.inferred
+                          ? <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>~{v.confidence}%</span>
+                          : <span style={{ fontWeight: 700, color: getTierColor(v.qms) }}>{v.qms ?? '--'}</span>
+                        }
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                         {v.tlsVersion || '--'}
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
-                        <span style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: '10px', color: getTierColor(v.qms), background: `${getTierColor(v.qms)}18` }}>
-                          {v.tier || (v.qms != null ? getTierLabel(v.qms) : '--')}
-                        </span>
+                        {v.inferred
+                          ? <span style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: '10px', color: '#94a3b8', background: 'rgba(148,163,184,0.1)', border: '1px dashed #94a3b8' }}>inferred</span>
+                          : <span style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: '10px', color: getTierColor(v.qms), background: `${getTierColor(v.qms)}18` }}>
+                              {v.tier || (v.qms != null ? getTierLabel(v.qms) : '--')}
+                            </span>
+                        }
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
                         {shared > 1 ? (
@@ -1114,12 +1142,18 @@ export default function EcosystemGraph() {
 
             {/* Key Metrics Grid */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
-              <div style={{ padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px', textAlign: 'center' }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem', marginBottom: '0.3rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>QMS Score</div>
-                <div style={{ color: getTierColor(selectedVendor.qms), fontWeight: 700, fontSize: '1.5rem' }}>{selectedVendor.qms ?? '--'}</div>
-                <div style={{ fontSize: '0.65rem', color: getTierColor(selectedVendor.qms), marginTop: '0.15rem' }}>
-                  {selectedVendor.qms != null ? getTierLabel(selectedVendor.qms) : ''}
+              <div style={{ padding: '0.75rem', background: selectedVendor.inferred ? 'rgba(148,163,184,0.06)' : 'var(--bg-main)', borderRadius: '8px', textAlign: 'center', border: selectedVendor.inferred ? '1px dashed #94a3b8' : 'none' }}>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem', marginBottom: '0.3rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  {selectedVendor.inferred ? 'Confidence' : 'QMS Score'}
                 </div>
+                {selectedVendor.inferred
+                  ? <><div style={{ color: '#94a3b8', fontWeight: 700, fontSize: '1.5rem' }}>~{selectedVendor.confidence}%</div>
+                      <div style={{ fontSize: '0.65rem', color: '#94a3b8', marginTop: '0.15rem' }}>INFERRED</div></>
+                  : <><div style={{ color: getTierColor(selectedVendor.qms), fontWeight: 700, fontSize: '1.5rem' }}>{selectedVendor.qms ?? '--'}</div>
+                      <div style={{ fontSize: '0.65rem', color: getTierColor(selectedVendor.qms), marginTop: '0.15rem' }}>
+                        {selectedVendor.qms != null ? getTierLabel(selectedVendor.qms) : ''}
+                      </div></>
+                }
               </div>
               <div style={{ padding: '0.75rem', background: 'var(--bg-main)', borderRadius: '8px', textAlign: 'center' }}>
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem', marginBottom: '0.3rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>TLS Version</div>
@@ -1194,6 +1228,19 @@ export default function EcosystemGraph() {
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.25rem' }}>CNAME Chain</div>
                 <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', padding: '0.5rem', background: 'var(--bg-main)', borderRadius: '6px' }}>
                   {selectedVendor.cnameChain.join(' \u2192 ')}
+                </div>
+              </div>
+            )}
+
+            {/* Inferred Basis (for subdomain/VPN inferred vendors) */}
+            {selectedVendor.inferred && selectedVendor.discovered_via && (
+              <div style={{ marginBottom: '0.75rem', padding: '0.75rem', background: 'rgba(148,163,184,0.06)', borderRadius: '8px', border: '1px dashed #94a3b8' }}>
+                <div style={{ color: '#94a3b8', fontSize: '0.75rem', fontWeight: 600, marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Info size={13} /> Inferred Basis
+                </div>
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', fontFamily: 'var(--font-mono)' }}>{selectedVendor.discovered_via}</div>
+                <div style={{ color: '#94a3b8', fontSize: '0.7rem', marginTop: '0.35rem' }}>
+                  Not directly scanned — vendor identity inferred from subdomain semantics or VPN endpoint classification. Confidence: ~{selectedVendor.confidence}%
                 </div>
               </div>
             )}
