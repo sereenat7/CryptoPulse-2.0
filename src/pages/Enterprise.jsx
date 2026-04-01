@@ -67,6 +67,23 @@ export default function Enterprise() {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
+  // Scan module selection
+  const [showModules, setShowModules] = useState(false);
+  const [selectedModules, setSelectedModules] = useState(['tls', 'vpn', 'api', 'headers', 'dnssec', 'ecosystem']);
+  const scanModulesDef = [
+    { id: 'tls', label: 'TLS / Cipher Suites', desc: 'Handshakes, key algorithms, certificate chains', required: true },
+    { id: 'vpn', label: 'VPN Endpoints', desc: 'IKEv2, SSL-VPN, WireGuard discovery', required: false },
+    { id: 'api', label: 'API / JWT / OAuth', desc: 'API endpoints, JWT signing, OAuth configs', required: false },
+    { id: 'headers', label: 'HTTP Security Headers', desc: 'HSTS, CSP, CORS, misconfig probes', required: false },
+    { id: 'dnssec', label: 'DNSSEC', desc: 'DNS chain-of-trust validation', required: false },
+    { id: 'ecosystem', label: 'Vendor Ecosystem', desc: 'CNAME vendor discovery, ecosystem QMS', required: false },
+  ];
+  const toggleModule = (id) => {
+    setSelectedModules(prev =>
+      prev.includes(id) ? prev.filter(m => m !== id) : [...prev, id]
+    );
+  };
+
   // Bulk scan state
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkDomains, setBulkDomains] = useState('');
@@ -89,15 +106,17 @@ export default function Enterprise() {
     saveRecentScan(cleanDomain);
 
     try {
+      const modulesPayload = selectedModules.length < 6 ? selectedModules : undefined;
       const response = await fetch(`${API_BASE}/api/scan/start`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain: cleanDomain })
+        body: JSON.stringify({ domain: cleanDomain, scan_modules: modulesPayload })
       });
 
       if (response.ok) {
         const data = await response.json();
-        navigate(`/scan/${data.scanId}?domain=${encodeURIComponent(cleanDomain)}`);
+        const modulesParam = modulesPayload ? `&modules=${modulesPayload.join(',')}` : '';
+        navigate(`/scan/${data.scanId}?domain=${encodeURIComponent(cleanDomain)}${modulesParam}`);
       } else if (response.status === 429) {
         setError('Rate limit exceeded. Please wait a few minutes before scanning again (max 3 scans per hour).');
         setIsValidating(false);
@@ -367,6 +386,100 @@ export default function Enterprise() {
             </div>
           )}
         </form>
+
+        {/* Scan Module Selector */}
+        <div style={{ maxWidth: '640px', margin: '0 auto 1rem' }}>
+          <button
+            type="button"
+            onClick={() => setShowModules(!showModules)}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+              background: 'transparent', border: 'none', color: 'var(--text-secondary)',
+              cursor: 'pointer', fontSize: '0.82rem', fontFamily: 'var(--font-mono)',
+              padding: '0.4rem 0', fontWeight: 600,
+            }}
+          >
+            <Layers size={14} />
+            Customize scan modules
+            ({selectedModules.length}/{scanModulesDef.length})
+            <ChevronDown size={14} style={{ transition: 'transform 0.2s', transform: showModules ? 'rotate(180deg)' : 'none' }} />
+          </button>
+
+          {showModules && (
+            <div style={{
+              marginTop: '0.5rem',
+              background: '#FFFFFF',
+              border: '3px solid #000000',
+              borderRadius: '12px',
+              padding: '1rem',
+              boxShadow: '4px 4px 0px #000000',
+              textAlign: 'left',
+            }}>
+              <div style={{ fontSize: '0.72rem', color: '#666', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.75rem', fontWeight: 700 }}>
+                Select modules to scan
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.5rem' }}>
+                {scanModulesDef.map(mod => {
+                  const isSelected = selectedModules.includes(mod.id);
+                  return (
+                    <label
+                      key={mod.id}
+                      style={{
+                        display: 'flex', alignItems: 'flex-start', gap: '0.6rem',
+                        padding: '0.6rem 0.75rem',
+                        background: isSelected ? 'rgba(72, 186, 52, 0.08)' : '#f9f9f9',
+                        border: `2px solid ${isSelected ? '#48ba34' : '#e0e0e0'}`,
+                        borderRadius: '8px',
+                        cursor: mod.required ? 'not-allowed' : 'pointer',
+                        opacity: mod.required ? 0.7 : 1,
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        disabled={mod.required}
+                        onChange={() => !mod.required && toggleModule(mod.id)}
+                        style={{ marginTop: '2px', accentColor: '#48ba34' }}
+                      />
+                      <div>
+                        <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#111' }}>
+                          {mod.label}
+                          {mod.required && <span style={{ fontSize: '0.65rem', color: '#48ba34', marginLeft: '0.4rem', fontWeight: 600 }}>REQUIRED</span>}
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: '#666', lineHeight: 1.3 }}>{mod.desc}</div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+              <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedModules(['tls', 'vpn', 'api', 'headers', 'dnssec', 'ecosystem'])}
+                  style={{
+                    background: 'transparent', border: '1px solid #ccc', borderRadius: '6px',
+                    padding: '0.3rem 0.75rem', fontSize: '0.75rem', cursor: 'pointer', color: '#666',
+                    fontFamily: 'var(--font-mono)',
+                  }}
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedModules(['tls'])}
+                  style={{
+                    background: 'transparent', border: '1px solid #ccc', borderRadius: '6px',
+                    padding: '0.3rem 0.75rem', fontSize: '0.75rem', cursor: 'pointer', color: '#666',
+                    fontFamily: 'var(--font-mono)',
+                  }}
+                >
+                  TLS Only
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {error && (
           <p style={{ color: '#ef4444', fontSize: '0.85rem', marginBottom: '1rem' }}>{error}</p>

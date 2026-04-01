@@ -298,11 +298,15 @@ BANK_SCAN_CACHE: Dict[str, Dict] = {}
 class ScanRequest(BaseModel):
     domain: str
     email: Optional[str] = None
+    scan_modules: Optional[list[str]] = None  # e.g. ["tls", "vpn", "api", "headers", "dnssec", "ecosystem"]
 
     @field_validator("domain")
     @classmethod
     def clean_domain(cls, v):
         return v.strip().lower().replace("https://", "").replace("http://", "").rstrip("/").split(":")[0]
+
+# All available scan modules — used for validation and UI
+SCAN_MODULES_ALL = ["tls", "vpn", "api", "headers", "dnssec", "ecosystem"]
 
 
 class BankCheckRequest(BaseModel):
@@ -1075,6 +1079,11 @@ async def start_scan(request: ScanRequest, req: Request):
     audit_log("SCAN_STARTED", scan_id=scan_id, domain=domain, ip=client_ip,
               email=request.email or "anonymous", user_id=user_id)
 
+    # Validate scan_modules if provided
+    scan_modules = None
+    if request.scan_modules:
+        scan_modules = [m for m in request.scan_modules if m in SCAN_MODULES_ALL]
+
     SCAN_STORE[scan_id] = {
         "scanId": scan_id,
         "domain": domain,
@@ -1084,14 +1093,16 @@ async def start_scan(request: ScanRequest, req: Request):
         "progress": 0,
         "startTime": datetime.now(timezone.utc).isoformat(),
         "results": None,
+        "scan_modules": scan_modules,
     }
     WATCHERS_STORE[scan_id] = 1
 
+    modules_param = f"&modules={','.join(scan_modules)}" if scan_modules else ""
     return {
         "scanId": scan_id,
         "domain": domain,
         "status": "pending",
-        "watchUrl": f"/scan/{scan_id}?domain={domain}"
+        "watchUrl": f"/scan/{scan_id}?domain={domain}{modules_param}"
     }
 
 
@@ -1163,26 +1174,36 @@ async def check_task_status(task_id: str):
         raise HTTPException(status_code=500, detail=f"Could not check task: {str(e)}")
 
 
-async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep"):
+async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep", scan_modules: Optional[list[str]] = None):
     """
     REAL multi-layer scanning pipeline with SSE progress streaming.
 
     Modes: quick, standard, deep, aggressive
+    scan_modules: optional list to restrict which modules run.
+        Valid values: "tls", "vpn", "api", "headers", "dnssec", "ecosystem"
+        When None or empty, all modules run (default behaviour).
 
     Layer 1: CT Log search via crt.sh
     Layer 1.5 (aggressive): DNS brute-force + passive DNS + OSINT + SPF/DMARC mining
     Layer 2: DNS resolution of discovered subdomains
-    Layer 3: TLS handshake scanning of live hosts
-    Layer 3.5 (aggressive): Multi-port TLS scanning on alternate ports
-    Layer 4: CNAME chain ecosystem discovery + DNS record vendor mining
-    Layer 5: VPN discovery & scanning
-    Layer 6: API/JWT/OAuth discovery & scanning
-    Layer 7: HTTP security headers + DNSSEC
+    Layer 3: TLS handshake scanning of live hosts (module: tls)
+    Layer 3.5 (aggressive): Multi-port TLS scanning on alternate ports (module: tls)
+    Layer 4: CNAME chain ecosystem discovery + DNS record vendor mining (module: ecosystem)
+    Layer 5: VPN discovery & scanning (module: vpn)
+    Layer 6: API/JWT/OAuth discovery & scanning (module: api)
+    Layer 7: HTTP security headers + DNSSEC (modules: headers, dnssec)
     Layer 8: QMS calculation + CBOM generation
 
     Every data point comes from a real network operation.
     """
     is_aggressive = scan_mode == "aggressive"
+    # If scan_modules is None/empty, run everything; otherwise validate & use as filter
+    if scan_modules:
+        enabled_modules = set(m.lower().strip() for m in scan_modules if m.lower().strip() in SCAN_MODULES_ALL)
+    else:
+        enabled_modules = set(SCAN_MODULES_ALL)
+    # TLS is always required (core of QMS scoring)
+    enabled_modules.add("tls")
     def emit(step_id, text, progress):
         if scan_id in SCAN_STORE:
             SCAN_STORE[scan_id]["progress"] = progress
@@ -1374,193 +1395,204 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep")
     # ═══════════════════════════════════════════════════════════════
     # LAYER 4: CNAME Chain Ecosystem Discovery
     # ═══════════════════════════════════════════════════════════════
-    step += 1
-    yield emit(step, f"[ECOSYSTEM] Resolving CNAME chains for vendor discovery", 58)
-
     vendor_data = {}
     vendor_tls_results = {}
     ecosystem_hosts = set()
 
-    # Check CNAME chains — limit driven by mode
-    max_cname = 80 if is_aggressive else 40
-    cname_count = 0
-    for host in live_hosts[:max_cname]:
-        chain = await resolve_cname_chain(host["hostname"])
-        if chain:
-            cname_count += 1
-            for cname_target in chain:
-                root = extract_root_domain(cname_target)
-                if root and root != domain and root not in vendor_data:
-                    role = classify_vendor_role(cname_target, host["hostname"])
-                    # Resolve scannable_domain: CDN edge nodes can't be scanned
-                    # directly — map them to their main domain instead
-                    cdn_edge = is_cdn_edge_domain(cname_target)
-                    if cdn_edge:
-                        cdn_vendor = extract_cdn_vendor(cname_target)
-                        scannable_domain = _cdn_vendor_main_domain(cdn_vendor) if cdn_vendor else root
-                    else:
-                        scannable_domain = root
-                    vendor_data[root] = {
-                        "role": role,
-                        "discovered_via": f"CNAME from {host['hostname']}",
-                        "cname_target": cname_target,
-                        "is_cdn_edge": cdn_edge,
-                        "scannable_domain": scannable_domain,
-                    }
-                    ecosystem_hosts.add(cname_target)
-
-    step += 1
-    yield emit(step, f"[ECOSYSTEM] {len(vendor_data)} third-party vendors discovered via {cname_count} CNAME chains", 65)
-    await asyncio.sleep(0.3)
-
-    # Scan vendor endpoints for Ecosystem QMS
-    # Use scannable_domain (main domain) instead of CDN edge nodes
-    scannable_vendor_hosts = set()
-    for v_domain, v_info in vendor_data.items():
-        scan_target = v_info.get("scannable_domain", v_info.get("cname_target", v_domain))
-        if not is_cdn_edge_domain(scan_target):
-            scannable_vendor_hosts.add(scan_target)
-        # Also add the original cname_target if not a CDN edge
-        if v_info.get("cname_target") and not is_cdn_edge_domain(v_info["cname_target"]):
-            scannable_vendor_hosts.add(v_info["cname_target"])
-
-    if vendor_data:
+    if "ecosystem" in enabled_modules:
         step += 1
-        yield emit(step, f"[ECOSYSTEM] TLS scanning {len(scannable_vendor_hosts)} vendor endpoints "
-                    f"({len(vendor_data) - len(scannable_vendor_hosts)} CDN edges skipped)", 68)
+        yield emit(step, f"[ECOSYSTEM] Resolving CNAME chains for vendor discovery", 58)
 
-        max_vendor_scan = 60 if is_aggressive else 30
-        vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(scannable_vendor_hosts)[:max_vendor_scan]]
-        vendor_tls_raw = await scan_hosts_batch(vendor_hosts_list, max_concurrent=5)
+        # Check CNAME chains — limit driven by mode
+        max_cname = 80 if is_aggressive else 40
+        cname_count = 0
+        for host in live_hosts[:max_cname]:
+            chain = await resolve_cname_chain(host["hostname"])
+            if chain:
+                cname_count += 1
+                for cname_target in chain:
+                    root = extract_root_domain(cname_target)
+                    if root and root != domain and root not in vendor_data:
+                        role = classify_vendor_role(cname_target, host["hostname"])
+                        cdn_edge = is_cdn_edge_domain(cname_target)
+                        if cdn_edge:
+                            cdn_vendor = extract_cdn_vendor(cname_target)
+                            scannable_domain = _cdn_vendor_main_domain(cdn_vendor) if cdn_vendor else root
+                        else:
+                            scannable_domain = root
+                        vendor_data[root] = {
+                            "role": role,
+                            "discovered_via": f"CNAME from {host['hostname']}",
+                            "cname_target": cname_target,
+                            "is_cdn_edge": cdn_edge,
+                            "scannable_domain": scannable_domain,
+                        }
+                        ecosystem_hosts.add(cname_target)
 
-        # Group vendor TLS results by vendor domain
-        for vr in vendor_tls_raw:
-            vr_root = extract_root_domain(vr["hostname"])
-            if vr_root:
-                vr["vendor_role"] = vendor_data.get(vr_root, {}).get("role", "Third-party")
-                if vr_root not in vendor_tls_results:
-                    vendor_tls_results[vr_root] = []
-                vendor_tls_results[vr_root].append(vr)
-
-        vendor_success = sum(1 for vr in vendor_tls_raw if not vr.get("error"))
         step += 1
-        yield emit(step, f"[ECOSYSTEM] {vendor_success} vendor TLS handshakes captured", 68)
+        yield emit(step, f"[ECOSYSTEM] {len(vendor_data)} third-party vendors discovered via {cname_count} CNAME chains", 65)
         await asyncio.sleep(0.3)
 
-    # Merge DNS-mined vendors (SPF/DMARC/MX) into vendor_data
-    if dns_mined_vendors:
-        for dv in dns_mined_vendors:
-            vd = dv.get("domain", "")
-            if vd and vd not in vendor_data:
-                vendor_data[vd] = {
-                    "role": dv.get("role", "Third-party Service"),
-                    "discovered_via": dv.get("evidence", "dns_record_mining"),
-                    "cname_target": "",
-                    "is_cdn_edge": False,
-                    "scannable_domain": vd,
-                }
+        # Scan vendor endpoints for Ecosystem QMS
+        scannable_vendor_hosts = set()
+        for v_domain, v_info in vendor_data.items():
+            scan_target = v_info.get("scannable_domain", v_info.get("cname_target", v_domain))
+            if not is_cdn_edge_domain(scan_target):
+                scannable_vendor_hosts.add(scan_target)
+            if v_info.get("cname_target") and not is_cdn_edge_domain(v_info["cname_target"]):
+                scannable_vendor_hosts.add(v_info["cname_target"])
+
+        if vendor_data:
+            step += 1
+            yield emit(step, f"[ECOSYSTEM] TLS scanning {len(scannable_vendor_hosts)} vendor endpoints "
+                        f"({len(vendor_data) - len(scannable_vendor_hosts)} CDN edges skipped)", 68)
+
+            max_vendor_scan = 60 if is_aggressive else 30
+            vendor_hosts_list = [{"hostname": h, "category": "web"} for h in list(scannable_vendor_hosts)[:max_vendor_scan]]
+            vendor_tls_raw = await scan_hosts_batch(vendor_hosts_list, max_concurrent=5)
+
+            for vr in vendor_tls_raw:
+                vr_root = extract_root_domain(vr["hostname"])
+                if vr_root:
+                    vr["vendor_role"] = vendor_data.get(vr_root, {}).get("role", "Third-party")
+                    if vr_root not in vendor_tls_results:
+                        vendor_tls_results[vr_root] = []
+                    vendor_tls_results[vr_root].append(vr)
+
+            vendor_success = sum(1 for vr in vendor_tls_raw if not vr.get("error"))
+            step += 1
+            yield emit(step, f"[ECOSYSTEM] {vendor_success} vendor TLS handshakes captured", 68)
+            await asyncio.sleep(0.3)
+
+        # Merge DNS-mined vendors (SPF/DMARC/MX) into vendor_data
+        if dns_mined_vendors:
+            for dv in dns_mined_vendors:
+                vd = dv.get("domain", "")
+                if vd and vd not in vendor_data:
+                    vendor_data[vd] = {
+                        "role": dv.get("role", "Third-party Service"),
+                        "discovered_via": dv.get("evidence", "dns_record_mining"),
+                        "cname_target": "",
+                        "is_cdn_edge": False,
+                        "scannable_domain": vd,
+                    }
+    else:
+        step += 1
+        yield emit(step, f"[ECOSYSTEM] Skipped (not selected)", 68)
 
     # ═══════════════════════════════════════════════════════════════
     # LAYER 5: VPN Discovery & Scanning
     # ═══════════════════════════════════════════════════════════════
-    step += 1
-    yield emit(step, f"[VPN] Discovering VPN endpoints (IKE/SSL-VPN) for {domain}", 70)
-    await asyncio.sleep(0.3)
-
     vpn_results = []
-    shodan_key = INTEGRATION_SETTINGS.get("shodan_api_key", os.getenv("SHODAN_API_KEY", ""))
-    try:
-        vpn_endpoints = await discover_vpn_endpoints(domain, subdomains, shodan_key)
-        if vpn_endpoints:
-            step += 1
-            yield emit(step, f"[VPN] Found {len(vpn_endpoints)} VPN candidates — scanning", 72)
-            vpn_results = await scan_vpn_endpoints_batch(vpn_endpoints, max_concurrent=3)
-            vpn_success = [v for v in vpn_results if not v.get("error")]
-            step += 1
-            yield emit(step, f"[VPN] {len(vpn_success)} VPN endpoints scanned — "
-                        f"{sum(1 for v in vpn_success if v.get('ike_version'))} IKE, "
-                        f"{sum(1 for v in vpn_success if v.get('type') == 'ssl-vpn')} SSL-VPN", 74)
-        else:
-            step += 1
-            yield emit(step, f"[VPN] No VPN endpoints discovered for {domain}", 74)
-    except Exception as e:
-        logger.warning(f"[VPN] VPN scan failed: {e}")
+    if "vpn" in enabled_modules:
         step += 1
-        yield emit(step, f"[VPN] VPN scan skipped: {str(e)[:60]}", 74)
-    await asyncio.sleep(0.3)
+        yield emit(step, f"[VPN] Discovering VPN endpoints (IKE/SSL-VPN) for {domain}", 70)
+        await asyncio.sleep(0.3)
+
+        shodan_key = INTEGRATION_SETTINGS.get("shodan_api_key", os.getenv("SHODAN_API_KEY", ""))
+        try:
+            vpn_endpoints = await discover_vpn_endpoints(domain, subdomains, shodan_key)
+            if vpn_endpoints:
+                step += 1
+                yield emit(step, f"[VPN] Found {len(vpn_endpoints)} VPN candidates — scanning", 72)
+                vpn_results = await scan_vpn_endpoints_batch(vpn_endpoints, max_concurrent=3)
+                vpn_success = [v for v in vpn_results if not v.get("error")]
+                step += 1
+                yield emit(step, f"[VPN] {len(vpn_success)} VPN endpoints scanned — "
+                            f"{sum(1 for v in vpn_success if v.get('ike_version'))} IKE, "
+                            f"{sum(1 for v in vpn_success if v.get('type') == 'ssl-vpn')} SSL-VPN", 74)
+            else:
+                step += 1
+                yield emit(step, f"[VPN] No VPN endpoints discovered for {domain}", 74)
+        except Exception as e:
+            logger.warning(f"[VPN] VPN scan failed: {e}")
+            step += 1
+            yield emit(step, f"[VPN] VPN scan skipped: {str(e)[:60]}", 74)
+        await asyncio.sleep(0.3)
+    else:
+        step += 1
+        yield emit(step, f"[VPN] Skipped (not selected)", 74)
 
     # ═══════════════════════════════════════════════════════════════
     # LAYER 6: API/JWT/OAuth Discovery & Scanning
     # ═══════════════════════════════════════════════════════════════
-    step += 1
-    yield emit(step, f"[API] Discovering API endpoints (OAuth/JWT/mTLS) for {domain}", 76)
-    await asyncio.sleep(0.3)
-
     api_results = []
-    try:
-        api_endpoints = await discover_api_endpoints(domain, subdomains, live_hosts=live_hosts)
-        if api_endpoints:
-            step += 1
-            yield emit(step, f"[API] Found {len(api_endpoints)} API candidates — scanning JWT/OAuth", 78)
-            max_api = 50 if is_aggressive else 20
-            api_results = await scan_api_endpoints_batch(api_endpoints[:max_api], max_concurrent=4)
-            jwt_found = [a for a in api_results if a.get("jwt_algorithm")]
-            oauth_found = [a for a in api_results if a.get("oauth_signing_algs")]
-            step += 1
-            yield emit(step, f"[API] {len(jwt_found)} JWT algorithms detected, "
-                        f"{len(oauth_found)} OAuth configs found", 80)
-        else:
-            step += 1
-            yield emit(step, f"[API] No API endpoints discovered for {domain}", 80)
-    except Exception as e:
-        logger.warning(f"[API] API scan failed: {e}")
+    if "api" in enabled_modules:
         step += 1
-        yield emit(step, f"[API] API scan skipped: {str(e)[:60]}", 80)
-    await asyncio.sleep(0.3)
+        yield emit(step, f"[API] Discovering API endpoints (OAuth/JWT/mTLS) for {domain}", 76)
+        await asyncio.sleep(0.3)
+
+        try:
+            api_endpoints = await discover_api_endpoints(domain, subdomains, live_hosts=live_hosts)
+            if api_endpoints:
+                step += 1
+                yield emit(step, f"[API] Found {len(api_endpoints)} API candidates — scanning JWT/OAuth", 78)
+                max_api = 50 if is_aggressive else 20
+                api_results = await scan_api_endpoints_batch(api_endpoints[:max_api], max_concurrent=4)
+                jwt_found = [a for a in api_results if a.get("jwt_algorithm")]
+                oauth_found = [a for a in api_results if a.get("oauth_signing_algs")]
+                step += 1
+                yield emit(step, f"[API] {len(jwt_found)} JWT algorithms detected, "
+                            f"{len(oauth_found)} OAuth configs found", 80)
+            else:
+                step += 1
+                yield emit(step, f"[API] No API endpoints discovered for {domain}", 80)
+        except Exception as e:
+            logger.warning(f"[API] API scan failed: {e}")
+            step += 1
+            yield emit(step, f"[API] API scan skipped: {str(e)[:60]}", 80)
+        await asyncio.sleep(0.3)
+    else:
+        step += 1
+        yield emit(step, f"[API] Skipped (not selected)", 80)
 
     # ═══════════════════════════════════════════════════════════════
     # LAYER 7: HTTP Security Headers + DNSSEC + Misconfig Probes
     # ═══════════════════════════════════════════════════════════════
     http_security_results = []
     dnssec_result = {}
-    try:
-        step += 1
-        # Pick top N successful hosts for header scanning (main domain first)
-        max_http = 25 if is_aggressive else 10
-        header_targets = [domain]
-        for r in successful_tls[:max_http - 1]:
-            h = r.get("hostname", "")
-            if h and h not in header_targets:
-                header_targets.append(h)
-        yield emit(step, f"[HEADERS] Scanning HTTP security headers on {len(header_targets)} endpoints", 81)
-        http_security_results = await scan_http_security_batch(header_targets[:max_http], max_concurrent=5)
-
-        # Summarise header scan
-        avg_score = 0
-        if http_security_results:
-            scores = [r.get("security_headers", {}).get("score", 0) for r in http_security_results]
-            avg_score = round(sum(scores) / len(scores)) if scores else 0
-        misconfig_total = sum(r.get("misconfigurations", {}).get("findings_count", 0) for r in http_security_results)
-        critical_misconfigs = sum(r.get("misconfigurations", {}).get("critical_findings", 0) for r in http_security_results)
-
-        step += 1
-        yield emit(step, f"[HEADERS] Average security header score: {avg_score}/100 | "
-                    f"{misconfig_total} misconfigs found ({critical_misconfigs} critical)", 82)
-
-        if critical_misconfigs > 0:
+    if "headers" in enabled_modules:
+        try:
             step += 1
-            crit_findings = []
-            for r in http_security_results:
-                for f in r.get("misconfigurations", {}).get("findings", []):
-                    if f["risk"] == "CRITICAL":
-                        crit_findings.append(f"{r['hostname']}{f['path']}")
-            yield emit(step, f"[HEADERS] ⚠ CRITICAL exposures: {', '.join(crit_findings[:5])}", 82)
+            # Pick top N successful hosts for header scanning (main domain first)
+            max_http = 25 if is_aggressive else 10
+            header_targets = [domain]
+            for r in successful_tls[:max_http - 1]:
+                h = r.get("hostname", "")
+                if h and h not in header_targets:
+                    header_targets.append(h)
+            yield emit(step, f"[HEADERS] Scanning HTTP security headers on {len(header_targets)} endpoints", 81)
+            http_security_results = await scan_http_security_batch(header_targets[:max_http], max_concurrent=5)
 
-    except Exception as e:
-        logger.warning(f"[HEADERS] HTTP security scan failed: {e}")
+            # Summarise header scan
+            avg_score = 0
+            if http_security_results:
+                scores = [r.get("security_headers", {}).get("score", 0) for r in http_security_results]
+                avg_score = round(sum(scores) / len(scores)) if scores else 0
+            misconfig_total = sum(r.get("misconfigurations", {}).get("findings_count", 0) for r in http_security_results)
+            critical_misconfigs = sum(r.get("misconfigurations", {}).get("critical_findings", 0) for r in http_security_results)
+
+            step += 1
+            yield emit(step, f"[HEADERS] Average security header score: {avg_score}/100 | "
+                        f"{misconfig_total} misconfigs found ({critical_misconfigs} critical)", 82)
+
+            if critical_misconfigs > 0:
+                step += 1
+                crit_findings = []
+                for r in http_security_results:
+                    for f in r.get("misconfigurations", {}).get("findings", []):
+                        if f["risk"] == "CRITICAL":
+                            crit_findings.append(f"{r['hostname']}{f['path']}")
+                yield emit(step, f"[HEADERS] ⚠ CRITICAL exposures: {', '.join(crit_findings[:5])}", 82)
+
+        except Exception as e:
+            logger.warning(f"[HEADERS] HTTP security scan failed: {e}")
+            step += 1
+            yield emit(step, f"[HEADERS] HTTP security scan skipped: {str(e)[:60]}", 82)
+        await asyncio.sleep(0.3)
+    else:
         step += 1
-        yield emit(step, f"[HEADERS] HTTP security scan skipped: {str(e)[:60]}", 82)
-    await asyncio.sleep(0.3)
+        yield emit(step, f"[HEADERS] Skipped (not selected)", 82)
 
     # ── Extract vendors from CSP headers + HTML script tags ──
     try:
@@ -1701,19 +1733,23 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep")
         logger.warning(f"[VENDORS] Inferred vendor detection failed: {e}")
 
     # DNSSEC check
-    try:
+    if "dnssec" in enabled_modules:
+        try:
+            step += 1
+            yield emit(step, f"[DNSSEC] Checking DNSSEC status for {domain}", 83)
+            loop = asyncio.get_event_loop()
+            dnssec_result = await loop.run_in_executor(None, check_dnssec, domain)
+            dnssec_status = "ENABLED" if dnssec_result.get("enabled") else "NOT ENABLED"
+            step += 1
+            yield emit(step, f"[DNSSEC] {dnssec_status} — {dnssec_result.get('note', '')}", 84)
+        except Exception as e:
+            logger.warning(f"[DNSSEC] Check failed: {e}")
+            step += 1
+            yield emit(step, f"[DNSSEC] Check skipped: {str(e)[:60]}", 84)
+        await asyncio.sleep(0.3)
+    else:
         step += 1
-        yield emit(step, f"[DNSSEC] Checking DNSSEC status for {domain}", 83)
-        loop = asyncio.get_event_loop()
-        dnssec_result = await loop.run_in_executor(None, check_dnssec, domain)
-        dnssec_status = "ENABLED" if dnssec_result.get("enabled") else "NOT ENABLED"
-        step += 1
-        yield emit(step, f"[DNSSEC] {dnssec_status} — {dnssec_result.get('note', '')}", 84)
-    except Exception as e:
-        logger.warning(f"[DNSSEC] Check failed: {e}")
-        step += 1
-        yield emit(step, f"[DNSSEC] Check skipped: {str(e)[:60]}", 84)
-    await asyncio.sleep(0.3)
+        yield emit(step, f"[DNSSEC] Skipped (not selected)", 84)
 
     # ═══════════════════════════════════════════════════════════════
     # LAYER 8: QMS Calculation (6-Layer Research-Backed)
@@ -2128,7 +2164,26 @@ async def scan_stream(domain: str, request: Request, scan_id: Optional[str] = No
     if scan_mode not in ("quick", "standard", "deep", "aggressive"):
         scan_mode = "deep"
 
-    return EventSourceResponse(real_scan_pipeline(scan_id, domain, scan_mode=scan_mode))
+    # Extract optional scan_modules filter (comma-separated)
+    modules_param = request.query_params.get("modules", "")
+    scan_modules = [m.strip() for m in modules_param.split(",") if m.strip()] if modules_param else None
+
+    return EventSourceResponse(real_scan_pipeline(scan_id, domain, scan_mode=scan_mode, scan_modules=scan_modules))
+
+
+@app.get("/api/scan/modules")
+def get_scan_modules():
+    """Return available scan modules for the configurable scanner UI."""
+    return {
+        "modules": [
+            {"id": "tls", "label": "TLS / Cipher Suites", "description": "TLS handshake scanning, key algorithms, cipher suites, certificate chain analysis", "required": True},
+            {"id": "vpn", "label": "VPN Endpoints", "description": "Discover and scan IKEv2, SSL-VPN, WireGuard, and OpenVPN endpoints", "required": False},
+            {"id": "api", "label": "API / JWT / OAuth", "description": "Discover API endpoints, JWT signing algorithms, OAuth configurations", "required": False},
+            {"id": "headers", "label": "HTTP Security Headers", "description": "HSTS, CSP, CORS, X-Frame-Options, misconfiguration probes", "required": False},
+            {"id": "dnssec", "label": "DNSSEC", "description": "DNSSEC chain-of-trust validation and DNS spoofing risk", "required": False},
+            {"id": "ecosystem", "label": "Vendor Ecosystem", "description": "CNAME chain vendor discovery, third-party TLS scanning, ecosystem QMS", "required": False},
+        ]
+    }
 
 
 @app.get("/api/scan/{scan_id}")

@@ -25,6 +25,7 @@ export default function Scanning() {
     const terminalRef = useRef(null);
     const maxRetries = 3;
     const scanMode = searchParams.get('mode') || 'deep';
+    const scanModules = searchParams.get('modules') || '';
 
     // Pipeline phases config
     const pipelinePhases = [
@@ -85,7 +86,7 @@ export default function Scanning() {
 
         const connect = () => {
             // Build SSE URL with scan mode
-            let url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}&mode=${encodeURIComponent(scanMode)}`;
+            let url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}&mode=${encodeURIComponent(scanMode)}${scanModules ? `&modules=${encodeURIComponent(scanModules)}` : ''}`;
 
             // Add auth token to URL if available (EventSource doesn't support custom headers)
             if (session?.access_token) {
@@ -200,7 +201,7 @@ export default function Scanning() {
             if (connectionTimeout) clearTimeout(connectionTimeout);
             if (eventSource) eventSource.close();
         };
-    }, [scanId, targetDomain, navigate, session, retryCount, scanMode]);
+    }, [scanId, targetDomain, navigate, session, retryCount, scanMode, scanModules]);
 
     // Auto-scroll terminal
     useEffect(() => {
