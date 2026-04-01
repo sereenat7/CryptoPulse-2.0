@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE } from '../config';
 
 const QUICK_TARGETS = ['pnb.co.in', 'sbi.co.in', 'hdfc.com', 'icicibank.com', 'rbi.org.in'];
 
@@ -102,10 +103,38 @@ export default function Landing() {
 
     useEffect(() => { injectKeyframes(); }, []);
 
-    const handleScan = (e) => {
+    const [scanLoading, setScanLoading] = useState(false);
+    const [scanError, setScanError] = useState('');
+
+    const handleScan = async (e) => {
         e.preventDefault();
-        if (domain.trim()) {
-            navigate(`/scan/${encodeURIComponent(domain.trim())}`);
+        const cleanDomain = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+        if (!cleanDomain) return;
+
+        setScanLoading(true);
+        setScanError('');
+
+        try {
+            const response = await fetch(`${API_BASE}/api/scan/start`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ domain: cleanDomain }),
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                navigate(`/scan/${data.scanId}?domain=${encodeURIComponent(cleanDomain)}`);
+            } else if (response.status === 429) {
+                setScanError('Rate limit exceeded. Please wait a few minutes (max 3 scans/hour).');
+                setScanLoading(false);
+            } else {
+                const errorData = await response.json().catch(() => ({}));
+                setScanError(errorData.detail || `Scan failed (status ${response.status}).`);
+                setScanLoading(false);
+            }
+        } catch {
+            setScanError('Could not connect to the scanning server. Please ensure it is running.');
+            setScanLoading(false);
         }
     };
 
@@ -277,14 +306,30 @@ export default function Landing() {
                             />
                             <span className="cursor-blink"></span>
                         </div>
-                        <button type="submit" className="btn-execute cyber-btn" style={{
+                        <button type="submit" disabled={scanLoading} className="btn-execute cyber-btn" style={{
                             borderRadius: '0 4px 4px 0',
                             minWidth: '140px',
                             transition: 'all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)',
+                            opacity: scanLoading ? 0.7 : 1,
                         }}>
-                            [ EXECUTE SCAN ]
+                            {scanLoading ? '[ INITIATING... ]' : '[ EXECUTE SCAN ]'}
                         </button>
                     </div>
+                    {scanError && (
+                        <div style={{
+                            maxWidth: '680px',
+                            margin: '0.5rem auto 0',
+                            padding: '0.5rem 0.75rem',
+                            background: 'rgba(239, 68, 68, 0.1)',
+                            border: '1px solid rgba(239, 68, 68, 0.3)',
+                            borderRadius: '4px',
+                            color: '#ef4444',
+                            fontSize: '0.82rem',
+                            fontFamily: 'var(--font-mono)',
+                        }}>
+                            {scanError}
+                        </div>
+                    )}
                 </form>
 
                 {/* ── Quick targets ── */}

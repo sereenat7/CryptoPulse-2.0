@@ -46,31 +46,56 @@ export default function ThreatAssistant({ scanId, scanData }) {
   const sendQuery = useCallback(async (text) => {
     if (!text.trim()) return;
     const userMsg = { role: 'user', content: text };
-    setMessages(prev => [...prev, userMsg]);
-    setLoading(true);
+    setMessages(prev => {
+      const updated = [...prev, userMsg];
+      // Send request with conversation history for multi-turn RAG context
+      const history = updated
+        .filter(m => !m.followups || m.role === 'user')
+        .map(m => ({ role: m.role, content: m.content }));
 
-    try {
-      const resp = await fetch(`${API_BASE}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, scan_id: scanId }),
-      });
-      const data = await resp.json();
-      const assistantMsg = { role: 'assistant', content: data.response || 'No response received.' };
-      // Parse follow-up suggestions from the response if provided
-      if (data.followups && data.followups.length > 0) {
-        assistantMsg.followups = data.followups;
-      }
-      setMessages(prev => [...prev, assistantMsg]);
-    } catch {
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Could not connect to the backend. Make sure it is running on port 8000.' }]);
-    } finally {
-      setLoading(false);
-    }
+      (async () => {
+        try {
+          const resp = await fetch(`${API_BASE}/api/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: text,
+              scan_id: scanId,
+              history: history.slice(0, -1), // exclude current message (sent separately)
+            }),
+          });
+          const data = await resp.json();
+          const assistantMsg = { role: 'assistant', content: data.response || 'No response received.' };
+          if (data.followups && data.followups.length > 0) {
+            assistantMsg.followups = data.followups;
+          }
+          setMessages(prev2 => [...prev2, assistantMsg]);
+        } catch {
+          setMessages(prev2 => [...prev2, { role: 'assistant', content: 'Could not connect to the backend. Make sure it is running on port 8000.' }]);
+        } finally {
+          setLoading(false);
+        }
+      })();
+
+      return updated;
+    });
+    setLoading(true);
   }, [scanId]);
 
-  // Auto-open and analyze when scan data arrives
+  // Ingest scan data into chatbot backend when scan completes
   const bankQms = scanData?.bankQms;
+  useEffect(() => {
+    if (scanId && bankQms !== undefined) {
+      // Ensure backend has the scan data loaded for RAG
+      fetch(`${API_BASE}/api/chat/ingest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scan_id: scanId }),
+      }).catch(() => {}); // best-effort
+    }
+  }, [scanId, bankQms]);
+
+  // Auto-open and analyze when scan data arrives
   useEffect(() => {
     if (bankQms !== undefined && messages.length === 0) {
       setIsOpen(true);

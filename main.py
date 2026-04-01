@@ -3372,11 +3372,11 @@ async def quick_scan(domain: str):
 
 
 # ============================================================================
-# LLM INTEGRATION — Migration roadmap + Executive brief via Gemma 3 4B (Ollama)
+# LLM INTEGRATION — Migration roadmap + Executive brief via Mistral 3 14B (Ollama)
 # ============================================================================
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:4b")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "mistral-small3.1:latest")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = "gemini-2.0-flash"
 
@@ -3426,9 +3426,9 @@ async def _llm_chat(messages: list, temperature: float = 0.4) -> Optional[str]:
     return await _gemini_chat(messages, temperature)
 
 
-async def _ollama_chat(messages: list, temperature: float = 0.4, timeout: float = 60.0) -> Optional[str]:
+async def _ollama_chat(messages: list, temperature: float = 0.4, timeout: float = 120.0) -> Optional[str]:
     """
-    Call the local Ollama API (Gemma 3 4B).
+    Call the local Ollama API (Mistral Small 3.1 14B).
     Returns the assistant content string, or None on failure.
     POST http://localhost:11434/api/chat
     """
@@ -3440,7 +3440,7 @@ async def _ollama_chat(messages: list, temperature: float = 0.4, timeout: float 
                     "model": OLLAMA_MODEL,
                     "messages": messages,
                     "stream": False,
-                    "options": {"temperature": temperature},
+                    "options": {"temperature": temperature, "num_ctx": 8192},
                 },
             )
             if resp.status_code == 200:
@@ -4370,9 +4370,14 @@ async def download_pdf_report(scan_id: str):
 # QUANTUM THREAT INTELLIGENCE CHATBOT
 # ============================================================================
 
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
 class ChatRequest(BaseModel):
     message: str
     scan_id: Optional[str] = None
+    history: Optional[list[ChatMessage]] = None
 
 
 # ── RAG: Chunk scan results into topical sections for precise retrieval ──
@@ -4573,42 +4578,74 @@ def _chunk_scan_results(results: dict) -> list:
 
 def _retrieve_relevant_chunks(query: str, chunks: list, max_chunks: int = 5) -> list:
     """
-    Keyword-based retrieval: score each chunk by keyword overlap with user query.
+    Enhanced keyword-based retrieval with TF-IDF-like scoring.
+    Scores each chunk by keyword overlap with user query using multi-signal ranking.
     Returns top-N most relevant chunks. Always includes the overview chunk.
     """
     if not chunks:
         return []
 
+    import re
     query_lower = query.lower()
-    query_words = set(query_lower.split())
+    # Tokenize query: split on whitespace and punctuation, filter short/stop words
+    query_words = set(re.findall(r'[a-z0-9]+', query_lower))
+    stop_words = {"the", "a", "an", "is", "are", "was", "were", "what", "how", "why",
+                  "can", "do", "does", "for", "and", "or", "but", "in", "on", "at",
+                  "to", "of", "with", "our", "my", "me", "we", "us", "it", "its",
+                  "this", "that", "these", "those", "show", "tell", "give", "about"}
+    query_words = {w for w in query_words if len(w) > 2 and w not in stop_words}
+
+    # Compute inverse chunk frequency (ICF) for keywords — rarer keywords score higher
+    keyword_chunk_count = {}
+    for chunk in chunks:
+        for kw in chunk["keywords"]:
+            kw_lower = kw.lower()
+            keyword_chunk_count[kw_lower] = keyword_chunk_count.get(kw_lower, 0) + 1
+    total_chunks = len(chunks)
 
     scored = []
     for chunk in chunks:
-        # Score = number of keyword hits in the query
-        score = 0
+        score = 0.0
+        matched_keywords = set()
+
         for kw in chunk["keywords"]:
             kw_lower = kw.lower()
-            # Check both exact word match and substring match
-            if kw_lower in query_words:
-                score += 3  # Exact word match
-            elif kw_lower in query_lower:
-                score += 2  # Substring match
-            # Also check if query words appear in the keyword
-            for qw in query_words:
-                if len(qw) > 3 and qw in kw_lower:
-                    score += 1
+            kw_words = set(re.findall(r'[a-z0-9]+', kw_lower))
+            # ICF weight: keywords that appear in fewer chunks are more discriminative
+            icf = total_chunks / max(keyword_chunk_count.get(kw_lower, 1), 1)
+
+            # Signal 1: Exact keyword match in query (highest value)
+            if kw_lower in query_lower:
+                score += 4.0 * icf
+                matched_keywords.add(kw_lower)
+            # Signal 2: Query word matches a keyword exactly
+            elif kw_lower in query_words:
+                score += 3.0 * icf
+                matched_keywords.add(kw_lower)
+            else:
+                # Signal 3: Partial overlap — query words found in multi-word keyword
+                overlap = query_words & kw_words
+                if overlap:
+                    score += 1.5 * len(overlap) * icf
+                    matched_keywords.add(kw_lower)
+
+        # Signal 4: Query words found in the chunk text itself (content matching)
+        chunk_text_lower = chunk["text"].lower()
+        for qw in query_words:
+            if qw in chunk_text_lower and qw not in matched_keywords:
+                score += 0.5
 
         # Overview chunk always gets a baseline score
         if chunk["topic"] == "overview":
-            score += 5
+            score += 5.0
 
         scored.append((score, chunk))
 
     # Sort by relevance score descending
     scored.sort(key=lambda x: x[0], reverse=True)
 
-    # Return top chunks (always include at least overview)
-    selected = [c for _, c in scored[:max_chunks] if _ > 0]
+    # Return top chunks with score > 0
+    selected = [c for s, c in scored[:max_chunks] if s > 0]
 
     # Ensure overview is always included
     topics = {c["topic"] for c in selected}
@@ -4625,11 +4662,19 @@ def _build_rag_context(results: dict, user_query: str) -> str:
     RAG pipeline: chunk scan results, retrieve relevant chunks based on query,
     and build a focused context string for the LLM.
     """
+    if not results:
+        return ""
+
     chunks = _chunk_scan_results(results)
     if not chunks:
+        logger.warning("[RAG] No chunks generated from scan results")
         return ""
 
     relevant = _retrieve_relevant_chunks(user_query, chunks, max_chunks=5)
+    if not relevant:
+        # If retrieval found nothing relevant, include overview + first few chunks
+        logger.info("[RAG] No relevant chunks found, falling back to overview + top chunks")
+        relevant = chunks[:3]
 
     context_parts = []
     for chunk in relevant:
@@ -4642,7 +4687,7 @@ def _build_rag_context(results: dict, user_query: str) -> str:
     header = f"[RAG: Retrieved {len(relevant)}/{len(chunks)} scan sections relevant to your query]"
     footer = ""
     if other_topics:
-        footer = f"\n[Other scan sections available: {', '.join(other_topics)}]"
+        footer = f"\n[Other scan sections available: {', '.join(other_topics)} — ask about them for details]"
 
     return header + "\n\n" + "\n\n".join(context_parts) + footer
 
@@ -4731,9 +4776,10 @@ REGULATORY COMPLIANCE:
 
 @app.post("/api/chat")
 async def chat_endpoint(request: ChatRequest):
-    """Quantum Threat Intelligence Chatbot — analyzes scan results with Gemma 3 4B (Ollama) + RAG."""
+    """Quantum Threat Intelligence Chatbot — analyzes scan results with Mistral 3 14B (Ollama) + RAG."""
     scan_context = ""
     rag_context = ""
+    results = {}
 
     # Resolve scan results: check SCAN_STORE first, then file cache
     scan_id = request.scan_id
@@ -4742,12 +4788,17 @@ async def chat_endpoint(request: ChatRequest):
             cached = _load_scan_from_file(scan_id)
             if cached:
                 SCAN_STORE[scan_id] = cached
-        results = SCAN_STORE.get(scan_id, {}).get("results", {})
-        if results:
-            # RAG: retrieve only chunks relevant to the user's question
-            rag_context = _build_rag_context(results, request.message)
-            # Full context as fallback
-            scan_context = _build_chat_context(results)
+                logger.info(f"[CHAT] Loaded scan {scan_id} from file cache")
+        store_entry = SCAN_STORE.get(scan_id, {})
+        results = store_entry.get("results", {})
+        if not results:
+            logger.warning(f"[CHAT] No results found for scan_id={scan_id}, status={store_entry.get('status', 'unknown')}")
+
+    if results:
+        # RAG: retrieve only chunks relevant to the user's question
+        rag_context = _build_rag_context(results, request.message)
+        # Full context as fallback
+        scan_context = _build_chat_context(results)
 
     # Use RAG context (focused) if available, else full dump
     active_context = rag_context or scan_context
@@ -4775,21 +4826,74 @@ RULES:
 - Format with bullet points and sections using markdown
 - If asked about a topic not in the retrieved context, say what you know and mention other available scan sections"""
 
-    content = await _llm_chat(
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": request.message},
-        ],
-        temperature=0.4,
-    )
+    # Build messages with conversation history for multi-turn context
+    messages = [{"role": "system", "content": system_prompt}]
+    if request.history:
+        # Include last 6 messages of history to stay within context window
+        for msg in request.history[-6:]:
+            messages.append({"role": msg.role, "content": msg.content})
+    messages.append({"role": "user", "content": request.message})
+
+    content = await _llm_chat(messages=messages, temperature=0.4)
 
     if content:
         followups = _generate_followups(request.message, scan_context)
         return {"response": content, "source": "llm", "followups": followups,
                 "rag_sections": len(rag_context.split("\n\n")) - 1 if rag_context else 0}
+
+    # LLM unavailable — return fallback with a warning
+    logger.warning("[CHAT] Both Ollama and Gemini unavailable, using rule-based fallback")
     result = _chat_fallback(request.message, scan_context)
     result["followups"] = _generate_followups(request.message, scan_context)
     return result
+
+
+class IngestRequest(BaseModel):
+    scan_id: str
+    results: Optional[dict] = None
+
+
+@app.post("/api/chat/ingest")
+async def chat_ingest_endpoint(request: IngestRequest):
+    """
+    Explicitly ingest/refresh scan data for the chatbot.
+    Call this after a scan completes to ensure the chatbot has access to results.
+    If results are provided in the body, they are stored directly.
+    Otherwise, attempts to load from SCAN_STORE or file cache.
+    """
+    scan_id = request.scan_id
+    if not scan_id:
+        raise HTTPException(status_code=400, detail="scan_id is required")
+
+    # If results provided directly, store them
+    if request.results:
+        if scan_id not in SCAN_STORE:
+            SCAN_STORE[scan_id] = {
+                "scanId": scan_id,
+                "status": "completed",
+                "progress": 100,
+            }
+        SCAN_STORE[scan_id]["results"] = request.results
+        _save_scan_to_file(scan_id, SCAN_STORE[scan_id])
+        chunks = _chunk_scan_results(request.results)
+        logger.info(f"[INGEST] Stored results for {scan_id}, {len(chunks)} RAG chunks generated")
+        return {"status": "ingested", "scan_id": scan_id, "chunks": len(chunks)}
+
+    # Otherwise, try to load from existing sources
+    if scan_id not in SCAN_STORE:
+        cached = _load_scan_from_file(scan_id)
+        if cached:
+            SCAN_STORE[scan_id] = cached
+            logger.info(f"[INGEST] Loaded scan {scan_id} from file cache")
+
+    store_entry = SCAN_STORE.get(scan_id, {})
+    results = store_entry.get("results", {})
+    if not results:
+        raise HTTPException(status_code=404, detail=f"No scan results found for {scan_id}")
+
+    chunks = _chunk_scan_results(results)
+    return {"status": "ready", "scan_id": scan_id, "chunks": len(chunks),
+            "domain": results.get("domain", "unknown")}
 
 
 def _generate_followups(user_msg: str, scan_context: str) -> list:
@@ -5665,7 +5769,7 @@ Format as markdown with code blocks. Be specific to the findings."""
         timeout=60.0,
     )
     if guidance_content:
-        return {"guidance": guidance_content, "source": "gemma3", "model": OLLAMA_MODEL,
+        return {"guidance": guidance_content, "source": "mistral3", "model": OLLAMA_MODEL,
                 "scan_id": scan_id, "domain": domain}
 
     # Fallback: deterministic guidance based on scan data

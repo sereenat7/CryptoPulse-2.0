@@ -21,7 +21,10 @@ export default function Scanning() {
     const [watchers, setWatchers] = useState(1);
     const [scanComplete, setScanComplete] = useState(false);
     const [error, setError] = useState(null);
+    const [retryCount, setRetryCount] = useState(0);
     const terminalRef = useRef(null);
+    const maxRetries = 3;
+    const scanMode = searchParams.get('mode') || 'deep';
 
     // Pipeline phases config
     const pipelinePhases = [
@@ -76,89 +79,128 @@ export default function Scanning() {
     }, [completedSteps, currentStep, progress]);
 
     useEffect(() => {
-        // Connect to real SSE scan stream from backend
-        let url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}`;
-
-        // Add auth token to URL if available (EventSource doesn't support custom headers)
-        if (session?.access_token) {
-            url += `&token=${encodeURIComponent(session.access_token)}`;
-        }
-
         let eventSource;
         let isMounted = true;
+        let connectionTimeout;
 
-        try {
-            eventSource = new EventSource(url);
-        } catch {
-            setTimeout(() => {
-                if (isMounted) setError('Failed to connect to scanning server');
-            }, 0);
-            return;
-        }
+        const connect = () => {
+            // Build SSE URL with scan mode
+            let url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}&mode=${encodeURIComponent(scanMode)}`;
 
-        eventSource.addEventListener('progress', (event) => {
-            try {
-                const data = JSON.parse(event.data);
-                
-                // Move current step to completed
-                setCurrentStep(prev => {
-                    if (prev) {
-                        setCompletedSteps(steps => [...steps, prev]);
-                    }
-                    return {
-                        id: data.step_id,
-                        text: data.text,
-                        timestamp: data.timestamp,
-                    };
-                });
-                
-                setProgress(data.progress);
-                if (data.watchers) setWatchers(data.watchers);
-            } catch (e) {
-                console.error('Failed to parse progress event:', e);
+            // Add auth token to URL if available (EventSource doesn't support custom headers)
+            if (session?.access_token) {
+                url += `&token=${encodeURIComponent(session.access_token)}`;
             }
-        });
 
-        eventSource.addEventListener('complete', (event) => {
             try {
-                const data = JSON.parse(event.data);
-                
-                // Mark final step as completed
-                setCurrentStep(prev => {
-                    if (prev) {
-                        setCompletedSteps(steps => [...steps, prev]);
-                    }
-                    return null;
-                });
-                
-                setScanComplete(true);
-                setProgress(100);
-                
-                // Navigate to results after a brief moment
-                setTimeout(() => {
-                    const resultsScanId = data.scanId || scanId;
-                    const resultsDomain = data.domain || targetDomain;
-                    navigate(`/results/${resultsScanId}?domain=${encodeURIComponent(resultsDomain)}`);
-                }, 2000);
-            } catch (e) {
-                console.error('Failed to parse complete event:', e);
+                eventSource = new EventSource(url);
+            } catch {
+                if (isMounted) setError('Failed to connect to scanning server.');
+                return;
             }
-        });
 
-        eventSource.onerror = () => {
-            if (!isMounted) return;
-            setError('Lost connection to scan stream. Please retry the scan if progress stalls.');
-            eventSource.close();
+            // Timeout: if no progress event received within 30s, treat as stalled
+            connectionTimeout = setTimeout(() => {
+                if (isMounted && progress === 0 && !scanComplete) {
+                    setError('Connection timed out — no response from scanning server. The backend may be down.');
+                    eventSource.close();
+                }
+            }, 30000);
+
+            eventSource.addEventListener('progress', (event) => {
+                // Clear timeout on first progress event
+                if (connectionTimeout) {
+                    clearTimeout(connectionTimeout);
+                    connectionTimeout = null;
+                }
+
+                try {
+                    const data = JSON.parse(event.data);
+
+                    // Move current step to completed
+                    setCurrentStep(prev => {
+                        if (prev) {
+                            setCompletedSteps(steps => [...steps, prev]);
+                        }
+                        return {
+                            id: data.step_id,
+                            text: data.text,
+                            timestamp: data.timestamp,
+                        };
+                    });
+
+                    setProgress(data.progress);
+                    if (data.watchers) setWatchers(data.watchers);
+                    // Clear any previous error on successful progress
+                    setError(null);
+                } catch (e) {
+                    console.error('Failed to parse progress event:', e);
+                }
+            });
+
+            eventSource.addEventListener('complete', (event) => {
+                if (connectionTimeout) {
+                    clearTimeout(connectionTimeout);
+                    connectionTimeout = null;
+                }
+
+                try {
+                    const data = JSON.parse(event.data);
+
+                    // Mark final step as completed
+                    setCurrentStep(prev => {
+                        if (prev) {
+                            setCompletedSteps(steps => [...steps, prev]);
+                        }
+                        return null;
+                    });
+
+                    setScanComplete(true);
+                    setProgress(100);
+
+                    // Navigate to results after a brief moment
+                    setTimeout(() => {
+                        const resultsScanId = data.scanId || scanId;
+                        const resultsDomain = data.domain || targetDomain;
+                        navigate(`/results/${resultsScanId}?domain=${encodeURIComponent(resultsDomain)}`);
+                    }, 2000);
+                } catch (e) {
+                    console.error('Failed to parse complete event:', e);
+                }
+            });
+
+            eventSource.onerror = () => {
+                if (!isMounted) return;
+                eventSource.close();
+                if (connectionTimeout) {
+                    clearTimeout(connectionTimeout);
+                    connectionTimeout = null;
+                }
+
+                // Auto-retry up to maxRetries if scan hasn't completed
+                if (!scanComplete && retryCount < maxRetries) {
+                    setRetryCount(prev => prev + 1);
+                    setError(`Connection lost. Reconnecting (attempt ${retryCount + 1}/${maxRetries})...`);
+                    setTimeout(() => {
+                        if (isMounted && !scanComplete) connect();
+                    }, 2000 * (retryCount + 1));
+                } else if (!scanComplete) {
+                    setError('Lost connection to scan stream. Please retry the scan.');
+                }
+            };
         };
+
+        connect();
 
         // Register as watcher
         fetch(`${API_BASE}/api/scan/${scanId}/watch`, { method: 'POST' }).catch(() => {});
 
         return () => {
             isMounted = false;
-            eventSource.close();
+            if (connectionTimeout) clearTimeout(connectionTimeout);
+            if (eventSource) eventSource.close();
         };
-    }, [scanId, targetDomain, navigate, session]);
+    }, [scanId, targetDomain, navigate, session, retryCount, scanMode]);
 
     // Auto-scroll terminal
     useEffect(() => {
@@ -420,8 +462,30 @@ export default function Scanning() {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '0.5rem',
+                    flexWrap: 'wrap',
                 }}>
-                    <AlertTriangle size={16} /> {error}
+                    <AlertTriangle size={16} />
+                    <span style={{ flex: 1 }}>{error}</span>
+                    {retryCount >= maxRetries && !scanComplete && (
+                        <button
+                            onClick={() => {
+                                setError(null);
+                                setRetryCount(0);
+                            }}
+                            style={{
+                                padding: '0.4rem 1rem',
+                                background: 'rgba(239, 68, 68, 0.15)',
+                                border: '1px solid rgba(239, 68, 68, 0.4)',
+                                borderRadius: '6px',
+                                color: '#ef4444',
+                                cursor: 'pointer',
+                                fontWeight: 500,
+                                fontSize: '0.82rem',
+                            }}
+                        >
+                            Retry Connection
+                        </button>
+                    )}
                 </div>
             )}
 
