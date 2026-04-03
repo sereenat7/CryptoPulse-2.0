@@ -486,7 +486,7 @@ function SlideDemo() {
         marginTop: '1rem', color: C.textMuted, fontSize: '0.8rem', fontFamily: C.mono,
         animation: 'pres-fadeIn 0.5s 0.5s both',
       }}>
-        Target: pnb.co.in
+        Target: pnb.bank.in
       </div>
 
       {/* Demo flow visualization */}

@@ -788,7 +788,7 @@ export default function ContagionAnalysis({ scanData }) {
   const [activeTab, setActiveTab] = useState('map');
   const [selectedVendor, setSelectedVendor] = useState(null);
 
-  const domain = scanData?.domain || 'pnb.co.in';
+  const domain = scanData?.domain || 'pnb.bank.in';
   const vendors = useMemo(() => enrichVendors(scanData), [scanData]);
   const systemicRisk = useMemo(() => computeSystemicRisk(vendors), [vendors]);
   const selectedVendorData = useMemo(

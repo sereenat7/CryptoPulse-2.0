@@ -52,12 +52,12 @@ VPN_HOSTNAME_PATTERNS = [
 
 # PNB-specific VPN hostnames to probe directly
 PNB_SPECIFIC_HOSTNAMES = [
-    "vpn.pnb.co.in", "remote.pnb.co.in", "sslvpn.pnb.co.in",
-    "globalprotect.pnb.co.in", "anyconnect.pnb.co.in",
-    "gateway.pnb.co.in", "ra.pnb.co.in", "access.pnb.co.in",
-    "citrix.pnb.co.in", "netscaler.pnb.co.in", "pulse.pnb.co.in",
-    "f5.pnb.co.in", "ras.pnb.co.in", "tunnel.pnb.co.in",
-    "connect.pnb.co.in", "gw.pnb.co.in",
+    "vpn.pnb.bank.in", "remote.pnb.bank.in", "sslvpn.pnb.bank.in",
+    "globalprotect.pnb.bank.in", "anyconnect.pnb.bank.in",
+    "gateway.pnb.bank.in", "ra.pnb.bank.in", "access.pnb.bank.in",
+    "citrix.pnb.bank.in", "netscaler.pnb.bank.in", "pulse.pnb.bank.in",
+    "f5.pnb.bank.in", "ras.pnb.bank.in", "tunnel.pnb.bank.in",
+    "connect.pnb.bank.in", "gw.pnb.bank.in",
 ]
 
 PNB_BANK_IN_SPECIFIC_HOSTNAMES = [

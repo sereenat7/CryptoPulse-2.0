@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../config';
 
-const QUICK_TARGETS = ['pnb.co.in', 'sbi.co.in', 'hdfc.com', 'icicibank.com', 'rbi.org.in'];
+const QUICK_TARGETS = ['pnb.bank.in', 'sbi.co.in', 'hdfc.com', 'icicibank.com', 'rbi.org.in'];
 
 /* ── Animated counter hook ────────────────────────────────────── */
 function useCounter(end, duration = 2000, startOnMount = true) {
@@ -830,10 +830,10 @@ export default function Landing() {
                     color: 'var(--text-primary)',
                     marginBottom: '1.25rem',
                 }}>
-                    Start with PNB — scan <span style={{ color: 'var(--accent-primary)' }}>pnb.co.in</span> now
+                    Start with PNB — scan <span style={{ color: 'var(--accent-primary)' }}>pnb.bank.in</span> now
                 </div>
                 <button
-                    onClick={() => navigate('/scan/pnb.co.in')}
+                    onClick={() => navigate('/scan/pnb.bank.in')}
                     className="btn-execute cyber-btn"
                     style={{
                         padding: '0.75rem 2.5rem',

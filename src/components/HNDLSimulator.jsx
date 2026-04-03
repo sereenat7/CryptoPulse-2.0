@@ -255,7 +255,7 @@ function AttackVisualization({ domain, hndlStatus }) {
         </text>
         <text x={bankX} y={bankY + 40} textAnchor="middle" fontSize="7"
           fill={T.muted} fontFamily={T.mono}>
-          {domain || 'pnb.co.in'}
+          {domain || 'pnb.bank.in'}
         </text>
 
         {/* CUSTOMER NODE */}
@@ -1007,7 +1007,7 @@ export default function HNDLSimulator({ scanData }) {
   const [activeTab, setActiveTab] = useState('attack');
 
   const data = scanData || {};
-  const domain = data.domain || 'pnb.co.in';
+  const domain = data.domain || 'pnb.bank.in';
   const hndlStatus = data.hndlStatus || 'OPEN';
 
   const tabs = [

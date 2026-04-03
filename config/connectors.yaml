@@ -39,9 +39,9 @@ connectors:
         - "10.0.0.53"                   # Primary internal DNS
         - "10.0.0.54"                   # Secondary
       zones:
-        - "pnb.co.in"
+        - "pnb.bank.in"
         - "pnbindia.in"
-        - "internal.pnb.co.in"
+        - "internal.pnb.bank.in"
       # TSIG key for authenticated zone transfers (optional)
       tsig_key_name: ""
       tsig_key_secret: ""
@@ -56,7 +56,7 @@ connectors:
     mode: "api"
     provider: "kong"                    # kong | apigee | f5 | aws_apigw | custom_json
     api:
-      base_url: "https://kong-admin.internal.pnb.co.in:8444"
+      base_url: "https://kong-admin.internal.pnb.bank.in:8444"
       api_key: "${API_GATEWAY_KEY}"
       # For Apigee:
       # org: "pnb-org"
@@ -72,7 +72,7 @@ connectors:
     mode: "api"
     provider: "f5"                      # f5 | haproxy | nginx_plus | citrix | custom_json
     api:
-      base_url: "https://f5-ltm.internal.pnb.co.in"
+      base_url: "https://f5-ltm.internal.pnb.bank.in"
       username: "${LB_USERNAME}"
       password: "${LB_PASSWORD}"
       partition: "Common"
@@ -86,7 +86,7 @@ connectors:
     mode: "api"
     provider: "paloalto"                # paloalto | fortinet | cisco_asa | checkpoint | custom_json
     api:
-      base_url: "https://panorama.internal.pnb.co.in"
+      base_url: "https://panorama.internal.pnb.bank.in"
       api_key: "${FIREWALL_API_KEY}"
       # For Fortinet FortiGate:
       # vdom: "root"
@@ -103,11 +103,11 @@ connectors:
     provider: "vault"                   # vault | adcs | ejbca | certdir | custom_json
     api:
       # HashiCorp Vault
-      base_url: "https://vault.internal.pnb.co.in:8200"
+      base_url: "https://vault.internal.pnb.bank.in:8200"
       token: "${VAULT_TOKEN}"
       pki_mount: "pki"
       # For Microsoft AD CS:
-      # ca_server: "ca.internal.pnb.co.in"
+      # ca_server: "ca.internal.pnb.bank.in"
       # ca_name: "PNB-Root-CA"
       # For local certificate directory:
       # cert_dirs:
@@ -122,7 +122,7 @@ connectors:
     mode: "api"
     provider: "splunk"                  # splunk | elastic | qradar | sentinel | custom_json
     api:
-      base_url: "https://splunk.internal.pnb.co.in:8089"
+      base_url: "https://splunk.internal.pnb.bank.in:8089"
       token: "${SIEM_TOKEN}"
       # Splunk saved search for crypto events
       search_query: 'index=security sourcetype=tls_audit OR sourcetype=certificate_events earliest=-7d'
@@ -143,7 +143,7 @@ connectors:
       # In-cluster: leave empty (uses service account)
       # Out-of-cluster: provide kubeconfig or API server URL
       kubeconfig: ""                    # Path to kubeconfig file
-      api_server: "https://k8s-api.internal.pnb.co.in:6443"
+      api_server: "https://k8s-api.internal.pnb.bank.in:6443"
       token: "${K8S_TOKEN}"
       namespaces:
         - "banking-prod"
