@@ -40,7 +40,6 @@ connectors:
         - "10.0.0.54"                   # Secondary
       zones:
         - "pnb.bank.in"
-        - "pnbindia.in"
         - "internal.pnb.bank.in"
       # TSIG key for authenticated zone transfers (optional)
       tsig_key_name: ""
