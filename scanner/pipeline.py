@@ -1,10 +1,14 @@
 # scanner/pipeline.py
 # Unified scan pipeline orchestrator
-# Ties all scanner modules together into a clean layered pipeline:
-#   Discovery → Resolve/Classify/Dedup → Transport → Certificate →
-#   HTTP → DNS → Intelligence → Scoring → Reporting
+# Layered pipeline — Discovery-first design:
+#   Graph Build (crawl) → Classify → Probe → Correlate → Score → Report
 #
-# Supports quick/standard/deep modes with evidence collection throughout.
+# The crawler (scanner/crawler.py) is the new discovery layer.
+# It seeds from local inventory + internal connectors, then expands
+# the asset graph via DNS, TLS SANs, HTTP/JS parsing, and connector
+# queries before any active probing begins.
+#
+# Supports quick/standard/deep/aggressive modes.
 
 import asyncio
 import logging
@@ -181,18 +185,15 @@ def _build_coverage(
 
 class ScanPipeline:
     """
-    Layered scan orchestrator.
+    Discovery-first scan orchestrator.
 
     Stages:
-      1. Discovery   — CT logs + subdomain resolution
-      2. Classify    — deduplicate, cluster, categorize endpoints
-      3. Transport   — TLS version/cipher probing per host
-      4. Certificate — full chain extraction + validation
-      5. HTTP        — security headers, cookies, redirects
-      6. DNS         — DNSSEC, CAA records
-      7. Intelligence— vendor mapping, WAF/CDN fingerprinting
-      8. Scoring     — current security, quantum, operational, coverage
-      9. Summary     — aggregate findings + coverage statement
+      1. Graph Build  — crawl asset graph (DNS + TLS SANs + HTTP/JS + connectors)
+      2. Classify     — extract scannable hosts, deduplicate, cluster
+      3. Probe        — TLS / cert / HTTP / DNS per host
+      4. Correlate    — run VendorLinker; attach graph to evidence
+      5. Scoring      — current security, quantum, operational scores
+      6. Summary      — aggregate findings + coverage statement
     """
 
     def __init__(self, domain: str, mode: str = "standard"):
@@ -202,6 +203,7 @@ class ScanPipeline:
         self.scan_id = str(uuid.uuid4())
         self._stage_times: Dict[str, float] = {}
         self._evidence: Dict[str, Any] = {}
+        self._asset_graph = None  # populated in stage 1
 
     async def run(self) -> ScanSummary:
         pipeline_start = time.monotonic()
@@ -215,42 +217,52 @@ class ScanPipeline:
             mode=self.mode,
         )
 
-        # ── Stage 1: Discovery ───────────────────────────────────────────────
+        # ── Stage 1: Build asset graph (crawler) ─────────────────────────────
         t = time.monotonic()
-        live_hosts, subdomains_found = await self._stage_discovery()
-        self._stage_times["discovery"] = _elapsed(t)
+        live_hosts, subdomains_found = await self._stage_build_graph()
+        self._stage_times["graph_build"] = _elapsed(t)
         summary.subdomains_discovered = subdomains_found
         summary.endpoints_discovered = len(live_hosts)
-        logger.info(f"[Pipeline] Discovery: {subdomains_found} subdomains, "
-                    f"{len(live_hosts)} live hosts ({self._stage_times['discovery']}s)")
+        logger.info(
+            f"[Pipeline] Graph build: {subdomains_found} subdomains, "
+            f"{len(live_hosts)} live hosts ({self._stage_times['graph_build']:.1f}s)"
+        )
 
         if not live_hosts:
             summary.coverage = _build_coverage(
                 subdomains_found, 0, self.mode, self.cfg["max_hosts"]
             )
             summary.coverage.limitations.insert(
-                0, "No reachable HTTPS endpoints found — scan unable to proceed"
+                0, "No reachable endpoints found — scan unable to proceed"
             )
             summary.total_duration_seconds = _elapsed(pipeline_start)
             return summary
 
-        # ── Stage 2: Classify / deduplicate ─────────────────────────────────
+        # ── Stage 2: Classify / deduplicate ──────────────────────────────────
         t = time.monotonic()
         live_hosts_deduped = _deduplicate_hosts(live_hosts)
         clusters = _build_clusters(live_hosts)
-        # Cap by mode limit
         hosts_to_scan = live_hosts_deduped[: self.cfg["max_hosts"]]
         self._stage_times["classify"] = _elapsed(t)
-        logger.info(f"[Pipeline] Classify: {len(hosts_to_scan)} hosts to scan "
-                    f"({len(clusters)} clusters found)")
+        logger.info(
+            f"[Pipeline] Classify: {len(hosts_to_scan)} hosts to scan "
+            f"({len(clusters)} clusters found)"
+        )
 
-        # ── Stage 3–7: Per-host scanning ─────────────────────────────────────
+        # ── Stage 3: Per-host probing ─────────────────────────────────────────
         t = time.monotonic()
         host_results = await self._stage_scan_hosts(hosts_to_scan)
         self._stage_times["scan_hosts"] = _elapsed(t)
-        logger.info(f"[Pipeline] Host scans complete ({self._stage_times['scan_hosts']}s)")
+        logger.info(
+            f"[Pipeline] Host scans complete ({self._stage_times['scan_hosts']:.1f}s)"
+        )
 
-        # ── Stage 8: Scoring ─────────────────────────────────────────────────
+        # ── Stage 4: Correlate — vendor linker ───────────────────────────────
+        t = time.monotonic()
+        vendor_summary = self._stage_correlate()
+        self._stage_times["correlate"] = _elapsed(t)
+
+        # ── Stage 5: Scoring ──────────────────────────────────────────────────
         t = time.monotonic()
         (
             current_sec_score,
@@ -260,7 +272,7 @@ class ScanPipeline:
         ) = self._stage_scoring(host_results)
         self._stage_times["scoring"] = _elapsed(t)
 
-        # ── Stage 9: Summary ─────────────────────────────────────────────────
+        # ── Stage 6: Summary ──────────────────────────────────────────────────
         coverage = _build_coverage(
             subdomains_found,
             len(host_results),
@@ -295,45 +307,87 @@ class ScanPipeline:
             1 for f in all_findings if f.severity == Severity.LOW
         )
         summary.coverage = coverage
+        summary.vendors = vendor_summary.get("vendors", [])
         summary.raw_evidence = self._evidence
 
         logger.info(
             f"[Pipeline] Complete — QMS={summary.overall_qms}, "
-            f"findings={len(all_findings)} "
+            f"findings={len(all_findings)}, vendors={len(summary.vendors)} "
             f"(total {summary.total_duration_seconds:.1f}s)"
         )
         return summary
 
     # ── Stage implementations ─────────────────────────────────────────────────
 
-    async def _stage_discovery(self):
-        """CT log search + subdomain resolution."""
-        from scanner.discovery import ct_log_search, resolve_subdomains, extract_root_domain
+    async def _stage_build_graph(self):
+        """
+        Run the frontier-based asset crawler to build the discovery graph.
+        Returns (live_hosts, subdomains_found) in the same format the rest
+        of the pipeline expects, so downstream stages need no changes.
+        """
+        from scanner.crawler import AssetCrawler
+        from scanner.asset_graph import NodeType
+
+        crawler = AssetCrawler(domain=self.domain, mode=self.mode)
+        graph = await crawler.crawl()
+        self._asset_graph = graph
+
+        # Store graph summary in evidence
+        self._evidence["asset_graph"] = graph.summary()
+        self._evidence["asset_graph_nodes"] = len(graph.nodes)
+        self._evidence["asset_graph_edges"] = len(graph.edges)
+
+        # Build live_hosts list from HOSTNAME / VIP / DOMAIN / VPN_ENDPOINT nodes
+        scannable_types = {
+            NodeType.HOSTNAME, NodeType.VIP, NodeType.DOMAIN, NodeType.VPN_ENDPOINT
+        }
+        live_hosts = []
+        for node in graph.nodes.values():
+            if node.node_type in scannable_types:
+                live_hosts.append({
+                    "hostname": node.value,
+                    "ip": node.metadata.get("ip"),
+                    "port": node.metadata.get("port", 443),
+                    "node_id": node.id,
+                    "node_type": node.node_type.value,
+                    "zone": node.zone,
+                    "criticality": node.metadata.get("criticality"),
+                })
+
+        # Count unique hostnames/subdomains (HOSTNAME + DOMAIN nodes)
+        subdomain_nodes = (
+            graph.nodes_by_type(NodeType.HOSTNAME)
+            + graph.nodes_by_type(NodeType.DOMAIN)
+        )
+        subdomains_found = len(subdomain_nodes)
+
+        self._evidence["live_hosts_raw"] = [h["hostname"] for h in live_hosts]
+        logger.info(
+            f"[Pipeline:Graph] {subdomains_found} subdomains, "
+            f"{len(live_hosts)} scannable endpoints discovered"
+        )
+        return live_hosts, subdomains_found
+
+    def _stage_correlate(self) -> Dict[str, Any]:
+        """
+        Run VendorLinker against the populated asset graph.
+        Returns vendor summary dict.
+        """
+        if self._asset_graph is None:
+            return {"total_vendors": 0, "vendors": []}
+
+        from scanner.vendor_linker import VendorLinker
+        from scanner.discovery import extract_root_domain
 
         root = extract_root_domain(self.domain)
-        subdomains: Set[str] = set()
+        linker = VendorLinker(self._asset_graph, root_domain=root)
+        summary = linker.link_vendors()
 
-        # Always include the root domain itself
-        subdomains.add(self.domain)
-        subdomains.add(f"www.{root}")
-
-        # CT log search
-        try:
-            ct_results = await ct_log_search(root)
-            subdomains.update(ct_results)
-        except Exception as e:
-            logger.warning(f"[Discovery] CT log search failed: {e}")
-            self._evidence["ct_log_error"] = str(e)
-
-        # Cap subdomain count for the mode
-        capped = list(subdomains)[: self.cfg["max_subdomains"]]
-
-        # Resolve to live hosts
-        live_hosts = await resolve_subdomains(capped, bank_domain=root)
-        self._evidence["subdomains_found"] = list(subdomains)
-        self._evidence["live_hosts_raw"] = [h.get("hostname") for h in live_hosts]
-
-        return live_hosts, len(subdomains)
+        self._evidence["vendor_summary"] = summary
+        logger.info(
+            f"[Pipeline:Correlate] {summary.get('total_vendors', 0)} vendors linked"
+        )
+        return summary
 
     async def _stage_scan_hosts(self, hosts: List[Dict]) -> List[HostScanResult]:
         """Run transport, cert, HTTP, DNS, intelligence stages on each host."""

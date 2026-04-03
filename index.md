@@ -80,7 +80,11 @@
 |---|---|
 | `scanner/__init__.py` | Package init — eagerly imports the full scanner chain. **Note**: importing any scanner module triggers this entire chain; requires all deps to be installed. |
 | `scanner/models.py` | Pydantic data models: `TLSProbeResult`, `CipherProbeResult`, `CertificateInfo`, `RiskFinding`, `Severity` (CRITICAL/HIGH/MEDIUM/LOW/INFO), `RiskCategory`, `ALPNResult`, `ConsistencyResult`. |
-| `scanner/pipeline.py` | Unified scan orchestrator. Scan modes: quick (20 subdomains, 5 hosts), standard (60, 15), deep (200, 40), aggressive (500, 100). Stages: discovery → classify → TLS → cert → HTTP → DNS → intelligence → scoring → summary. |
+| `scanner/pipeline.py` | Discovery-first scan orchestrator. Scan modes: quick, standard, deep, aggressive. Stages: graph build (crawler) → classify → probe → correlate (vendor linker) → scoring → summary. Stage 1 replaced with `AssetCrawler`; `_stage_correlate()` runs `VendorLinker` after probing. |
+| `scanner/asset_graph.py` | Asset graph data model. `NodeType` enum (domain/hostname/ip/vip/api_route/vpn_endpoint/certificate/vendor/service), `EdgeType` enum (resolves_to/cname_to/uses_cert/backed_by/routed_to/nat_to/uses_vendor/subdomain_of/cert_san/fronted_by/ingress_for). `AssetNode`, `AssetEdge` dataclasses. `AssetGraph` class with `add_node()`, `add_edge()`, `get_node()`, `nodes_by_type()`, `to_dict()`, `summary()`. |
+| `scanner/crawler.py` | Frontier-based asset discovery engine. `AssetCrawler` seeds from local inventory + connectors then recursively expands via DNS expander (A/CNAME/brute-force/MX), TLS expander (cert SANs → new hostnames), HTTP expander (page/JS link + API path extraction), VPN expander (port probing), and connector expander (internal support chain). Returns populated `AssetGraph`. `get_scannable_hosts()` produces host_info list for pipeline. |
+| `scanner/node_classifier.py` | Maps asset graph node types to ordered scan plans. `classify_node(node)` returns `ScanPlan` list of `{module, priority, target, port}` dicts. `to_host_info(node)` converts node to pipeline-compatible host_info dict. |
+| `scanner/vendor_linker.py` | Evidence-based vendor dependency graph builder. `VendorLinker.link_vendors()` collects vendor evidence from graph nodes and connector assets, applies confidence weights (CMDB 1.0 → HTTP 0.5), materialises `VENDOR` nodes and `USES_VENDOR` edges. `build_vendor_summary(graph)` quick helper for pipeline reporting. |
 
 ### Discovery
 
@@ -313,4 +317,4 @@ CryptoPulse runs fully air-gapped. Every external dependency is replaced:
 
 ---
 
-*Last updated: 2026-04-03*
+*Last updated: 2026-04-03 — added asset_graph, crawler, node_classifier, vendor_linker; refactored pipeline to discovery-first*
