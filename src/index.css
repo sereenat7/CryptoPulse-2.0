@@ -2,7 +2,52 @@
    CyberBrutal — Neobrutalism Theme for CryptoPulse
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+/*
+ * Fonts — offline-safe system stack (no external CDN)
+ * Air-gapped bank deployment: no Google Fonts, no external requests.
+ * Fallback chain picks the best available system font on any OS.
+ *
+ * Inter        → system-ui / -apple-system / Segoe UI
+ * IBM Plex Sans → same system-ui stack
+ * Roboto Slab  → Georgia (serif fallback)
+ * JetBrains Mono / IBM Plex Mono → ui-monospace / Consolas / monospace
+ */
+
+/* If Inter or IBM Plex Sans happen to be installed locally, use them. */
+@font-face {
+  font-family: 'Inter';
+  src: local('Inter'), local('Inter Regular');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: local('IBM Plex Sans'), local('IBMPlexSans');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: local('IBM Plex Mono'), local('IBMPlexMono');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: local('JetBrains Mono'), local('JetBrainsMono');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Roboto Slab';
+  src: local('Roboto Slab'), local('RobotoSlab');
+  font-weight: 400 900;
+  font-display: swap;
+}
 
 /* ============================================================
    1. CSS Custom Properties
@@ -62,10 +107,10 @@
   --shadow-hover: 6px 6px 0px #000000;
   --shadow-pressed: 2px 2px 0px #000000;
 
-  /* Typography */
-  --font-heading: 'Roboto Slab', serif;
-  --font-sans: 'Inter', 'IBM Plex Sans', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', monospace;
+  /* Typography — offline-safe stacks, no external CDN required */
+  --font-heading: 'Roboto Slab', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'Cascadia Code', Consolas, 'Courier New', monospace;
 
   /* Grid */
   --grid-color: #E0E0E0;
