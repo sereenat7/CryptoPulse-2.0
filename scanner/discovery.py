@@ -604,10 +604,20 @@ async def dns_brute_force(domain: str, wordlist: List[str] = None) -> Set[str]:
 
 async def passive_dns_sources(domain: str) -> Set[str]:
     """
-    Query multiple passive DNS sources for subdomain enumeration.
+    Query passive DNS sources for subdomain enumeration.
     Sources: Common Crawl CDX, Wayback Machine CDX, SecurityTrails (if key set).
-    All sources run in parallel; each has a 15s timeout and fails gracefully.
+
+    OFFLINE MODE (default for air-gapped bank deployment):
+    When ALLOW_EXTERNAL_PASSIVE_DNS is not set to "true", this function
+    returns an empty set immediately without any external network calls.
+    All discovery is handled by local inventory + DNS brute-force instead.
     """
+    # ── Offline guard ────────────────────────────────────────────────────────
+    if os.getenv("ALLOW_EXTERNAL_PASSIVE_DNS", "false").lower() not in ("true", "1", "yes"):
+        logger.debug(f"[PASSIVE] Skipping external passive DNS (offline mode) for {domain}")
+        return set()
+    # ─────────────────────────────────────────────────────────────────────────
+
     results: Set[str] = set()
 
     async def _wayback_cdx():

@@ -27,118 +27,53 @@ def _run_async(coro):
 
 
 @celery_app.task(bind=True, name="workers.scan_tasks.run_full_scan", max_retries=2)
-def run_full_scan(self, domain: str, scan_id: str, email: str = None):
+def run_full_scan(self, domain: str, scan_id: str, email: str = None, mode: str = "standard"):
     """
-    Run a full 5-layer scan as a background Celery task.
-    Updates scan status in memory/DB as it progresses.
-    """
-    from scanner.discovery import (
-        validate_domain, ct_log_search, resolve_subdomains,
-        resolve_cname_chain, discover_ecosystem, classify_vendor_role,
-        extract_root_domain
-    )
-    from scanner.tls_scanner import scan_single_host, scan_hosts_batch, categorize_endpoint
-    from scanner.qms_engine import (
-        calculate_endpoint_qms, calculate_bank_qms, calculate_ecosystem_qms,
-        calculate_confidentiality_horizon, get_threat_attribution, get_tier
-    )
-    from scanner.cbom_generator import generate_cbom
+    Run a full scan as a background Celery task using the discovery-first
+    ScanPipeline (crawler → classify → probe → correlate → score).
 
-    logger.info(f"[CELERY] Starting full scan: {domain} (ID: {scan_id})")
+    Progress states: PROGRESS → COMPLETED / FAILURE
+    """
+    from scanner.pipeline import run_scan
+    from scanner.discovery import validate_domain
+
+    logger.info(f"[CELERY] Starting {mode} scan: {domain} (ID: {scan_id})")
 
     try:
-        self.update_state(state="PROGRESS", meta={"step": "discovery", "progress": 10})
+        clean_domain = validate_domain(domain)
 
-        # Layer 1: CT Log Discovery
-        ct_domains = _run_async(ct_log_search(domain))
-        self.update_state(state="PROGRESS", meta={"step": "ct_logs", "progress": 20, "ct_count": len(ct_domains)})
+        self.update_state(state="PROGRESS", meta={
+            "step": "graph_build", "progress": 10,
+            "message": "Building asset graph (crawler + connectors)…"
+        })
 
-        # Layer 2: DNS Resolution
-        all_hosts = set()
-        all_hosts.add(domain)
-        for d in ct_domains[:30]:
-            all_hosts.add(d)
+        # Run the full discovery-first pipeline
+        summary = _run_async(run_scan(clean_domain, mode=mode))
 
-        subdomains = _run_async(resolve_subdomains(list(all_hosts)))
-        live_hosts = [s for s in subdomains if s.get("resolved")]
-        self.update_state(state="PROGRESS", meta={"step": "dns", "progress": 35, "live_hosts": len(live_hosts)})
+        self.update_state(state="PROGRESS", meta={
+            "step": "scoring", "progress": 90,
+            "message": "Scoring complete, building results…"
+        })
 
-        # Layer 3: TLS Scanning
-        hosts_to_scan = [s["hostname"] for s in live_hosts[:50]]
-        if domain not in hosts_to_scan:
-            hosts_to_scan.insert(0, domain)
+        # Serialise ScanSummary → plain dict for Celery JSON result backend
+        try:
+            results = summary.model_dump()
+        except AttributeError:
+            results = summary.dict()
 
-        tls_results = _run_async(scan_hosts_batch(hosts_to_scan, max_concurrent=10))
-        successful_tls = [r for r in tls_results if r.get("success")]
-        self.update_state(state="PROGRESS", meta={"step": "tls", "progress": 60, "scanned": len(tls_results), "successful": len(successful_tls)})
+        results["scanId"] = scan_id
+        results["source"] = "celery_worker"
 
-        # Layer 4: Ecosystem Discovery
-        cname_data = {}
-        for host in hosts_to_scan[:20]:
-            chain = _run_async(resolve_cname_chain(host))
-            if chain:
-                cname_data[host] = chain
-
-        ecosystem = discover_ecosystem(cname_data, successful_tls)
-        vendor_data = []
-        for vendor_domain, info in ecosystem.items():
-            role = classify_vendor_role(vendor_domain, info)
-            vendor_data.append({
-                "domain": vendor_domain,
-                "role": role,
-                "endpoint_count": info.get("endpoint_count", 0),
-                "tls_results": info.get("tls_results", []),
-            })
-
-        self.update_state(state="PROGRESS", meta={"step": "ecosystem", "progress": 80, "vendors": len(vendor_data)})
-
-        # Layer 5: QMS + CBOM
-        for r in tls_results:
-            r["qms"] = calculate_endpoint_qms(r)
-            r["category"] = categorize_endpoint(r.get("hostname", ""))
-
-        bank_qms_data = calculate_bank_qms(tls_results)
-        ecosystem_qms_data = calculate_ecosystem_qms(tls_results, vendor_data)
-        conf_horizon = calculate_confidentiality_horizon(bank_qms_data["score"])
-
-        cbom = generate_cbom(
-            scan_id=scan_id,
-            domain=domain,
-            bank_qms_data=bank_qms_data,
-            ecosystem_qms_data=ecosystem_qms_data,
-            tls_results=tls_results,
-            vendor_data=vendor_data,
-            confidentiality_horizon=conf_horizon,
+        logger.info(
+            f"[CELERY] Scan complete: {clean_domain} — "
+            f"QMS {summary.overall_qms}, findings {len(summary.all_findings)}"
         )
-
-        # Build results
-        results = {
-            "scanId": scan_id,
-            "domain": domain,
-            "scanDate": datetime.now(timezone.utc).isoformat(),
-            "bankQms": bank_qms_data["score"],
-            "ecosystemQms": ecosystem_qms_data["score"],
-            "tier": bank_qms_data["tier"],
-            "tierLabel": bank_qms_data.get("tier_label", ""),
-            "endpoints": {
-                "total": len(tls_results),
-                "successful": len(successful_tls),
-                "failed": len(tls_results) - len(successful_tls),
-            },
-            "vendorCount": len(vendor_data),
-            "hndlStatus": conf_horizon.get("hndl_status", "UNKNOWN"),
-            "crqcEstimate": conf_horizon.get("crqc_estimate", "2032-2035"),
-            "source": "celery_worker",
-        }
-
-        logger.info(f"[CELERY] Scan complete: {domain} — QMS {bank_qms_data['score']}")
 
         return {
             "status": "completed",
             "scan_id": scan_id,
-            "domain": domain,
+            "domain": clean_domain,
             "results": results,
-            "cbom_component_count": len(cbom.get("components", [])),
         }
 
     except Exception as e:
@@ -179,16 +114,20 @@ def run_quick_scan(self, domain: str):
         return {"domain": domain, "error": str(e)}
 
 
-@celery_app.task(bind=True, name="workers.scan_tasks.run_osint_enrichment")
-def run_osint_enrichment(self, domain: str, api_keys: dict = None):
-    """Run OSINT enrichment as a background task."""
-    from scanner.osint_enrichment import enrich_domain
+@celery_app.task(bind=True, name="workers.scan_tasks.run_inventory_enrichment")
+def run_inventory_enrichment(self, domain: str, api_keys: dict = None):
+    """
+    Run local inventory enrichment as a background task.
+    Uses internal asset inventory + connectors only — no external OSINT APIs.
+    (Renamed from run_osint_enrichment — all external calls removed.)
+    """
+    from scanner.local_asset_inventory import enrich_domain
 
-    logger.info(f"[CELERY] OSINT enrichment: {domain}")
+    logger.info(f"[CELERY] Inventory enrichment: {domain}")
 
     try:
-        result = _run_async(enrich_domain(domain, api_keys or {}))
+        result = _run_async(enrich_domain(domain))
         return result
     except Exception as e:
-        logger.error(f"[CELERY] OSINT failed for {domain}: {e}")
+        logger.error(f"[CELERY] Inventory enrichment failed for {domain}: {e}")
         return {"domain": domain, "error": str(e)}

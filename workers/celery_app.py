@@ -47,8 +47,10 @@ celery_app.conf.update(
 )
 
 # Queue routing
+# "enrichment" queue replaced the old "osint" queue —
+# all enrichment now uses local inventory + connectors (no external OSINT APIs).
 celery_app.conf.task_routes = {
     "workers.scan_tasks.run_full_scan": {"queue": "scans"},
     "workers.scan_tasks.run_quick_scan": {"queue": "quick_scans"},
-    "workers.scan_tasks.run_osint_enrichment": {"queue": "osint"},
+    "workers.scan_tasks.run_inventory_enrichment": {"queue": "enrichment"},
 }
