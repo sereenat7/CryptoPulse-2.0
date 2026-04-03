@@ -1252,8 +1252,29 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
     subdomains.add(f"www.{domain}")
 
     step += 1
-    yield emit(step, f"[CT] Found {len(subdomains)} unique subdomains from CT logs", 12)
+    yield emit(step, f"[CT] Found {len(subdomains)} unique subdomains from CT logs", 10)
     await asyncio.sleep(0.3)
+
+    # ═══════════════════════════════════════════════════════════════
+    # LAYER 1.2: Internal System Connectors (CMDB, DNS, API-GW, LB, FW, PKI, SIEM, K8s)
+    # ═══════════════════════════════════════════════════════════════
+    connector_assets = []
+    try:
+        mgr = _get_connector_manager()
+        if mgr and mgr.get_enabled_connectors():
+            step += 1
+            enabled = mgr.get_enabled_connectors()
+            yield emit(step, f"[CONNECTORS] Querying {len(enabled)} internal systems: {', '.join(enabled)}", 11)
+            connector_assets = await mgr.discover_all(domain)
+            # Add connector-discovered hostnames to subdomain set
+            for asset in connector_assets:
+                h = asset.get("hostname", "")
+                if h and "." in h:
+                    subdomains.add(h)
+            step += 1
+            yield emit(step, f"[CONNECTORS] Discovered {len(connector_assets)} assets from internal systems ({len(subdomains)} total subdomains)", 12)
+    except Exception as e:
+        logger.warning(f"Connector discovery error: {e}")
 
     # ═══════════════════════════════════════════════════════════════
     # LAYER 1.5 (aggressive): DNS Brute-Force + Passive DNS + OSINT
@@ -6430,6 +6451,88 @@ def _calc_vendor_confidence(evidence_sources: list) -> float:
     }
     total = sum(weights.get(src, 0.05) for src in evidence_sources)
     return min(round(total, 2), 1.0)
+
+
+# ============================================================================
+# CONNECTOR ENDPOINTS — Internal System Integration
+# ============================================================================
+
+# Lazy-init connector manager (only when first accessed)
+_connector_manager = None
+
+def _get_connector_manager():
+    global _connector_manager
+    if _connector_manager is None:
+        try:
+            from scanner.connectors import ConnectorManager
+            _connector_manager = ConnectorManager()
+        except Exception as e:
+            logger.warning(f"Connector manager init failed: {e}")
+            return None
+    return _connector_manager
+
+
+@app.get("/api/connectors/health")
+async def api_connector_health():
+    """Health check for all internal system connectors."""
+    mgr = _get_connector_manager()
+    if not mgr:
+        return {
+            "overall": "unavailable",
+            "enabled_count": 0,
+            "total_count": 8,
+            "connectors": {},
+            "message": "Connector framework not initialized. Check config/connectors.yaml"
+        }
+    return mgr.health_check()
+
+
+@app.get("/api/connectors/discover")
+async def api_connector_discover(domain: str = None):
+    """
+    Run all enabled connectors and return discovered assets.
+    Optionally filter by domain.
+    """
+    mgr = _get_connector_manager()
+    if not mgr:
+        raise HTTPException(status_code=503, detail="Connector framework not available")
+
+    assets = await mgr.discover_all(domain)
+    return {
+        "domain": domain,
+        "asset_count": len(assets),
+        "connectors_used": mgr.get_enabled_connectors(),
+        "assets": assets,
+        "zones": {
+            zone: sum(1 for a in assets if a.get("zone") == zone)
+            for zone in set(a.get("zone", "unknown") for a in assets)
+        },
+    }
+
+
+@app.get("/api/connectors/discover/{connector_name}")
+async def api_connector_discover_single(connector_name: str, domain: str = None):
+    """Run a single connector by name and return discovered assets."""
+    mgr = _get_connector_manager()
+    if not mgr:
+        raise HTTPException(status_code=503, detail="Connector framework not available")
+
+    assets = await mgr.discover_by_connector(connector_name, domain)
+    return {
+        "connector": connector_name,
+        "domain": domain,
+        "asset_count": len(assets),
+        "assets": assets,
+    }
+
+
+@app.get("/api/connectors/zones/{ip}")
+async def api_classify_zone(ip: str):
+    """Classify an IP address into a network zone."""
+    mgr = _get_connector_manager()
+    if not mgr:
+        return {"ip": ip, "zone": "unknown"}
+    return {"ip": ip, "zone": mgr.classify_zone(ip)}
 
 
 # ============================================================================

@@ -1,0 +1,178 @@
+# ============================================================
+# CryptoPulse — Internal System Connectors Configuration
+# For PNB Bank Air-Gapped Deployment
+# ============================================================
+# Each connector can operate in two modes:
+#   - "api"  : Live connection to the internal system's REST/SOAP API
+#   - "file" : Read from exported JSON/CSV files (for fully air-gapped zones)
+#
+# Set enabled: true to activate a connector.
+# Connectors auto-discover assets and feed them into the scanning pipeline.
+# ============================================================
+
+connectors:
+
+  # ── CMDB (Configuration Management Database) ──────────────
+  cmdb:
+    enabled: false
+    mode: "api"                         # "api" or "file"
+    provider: "servicenow"              # servicenow | bmc_remedy | custom_json
+    api:
+      base_url: "https://pnb.service-now.com"
+      username: "${CMDB_USERNAME}"
+      password: "${CMDB_PASSWORD}"
+      # ServiceNow table API — query CIs with crypto-relevant classes
+      table: "cmdb_ci_server"
+      query: "operational_status=1^sys_class_nameINcmdb_ci_server,cmdb_ci_app_server,cmdb_ci_web_server,cmdb_ci_linux_server,cmdb_ci_win_server"
+      fields: "name,ip_address,dns_domain,os,sys_class_name,operational_status,environment,business_criticality,u_application,u_zone"
+      batch_size: 200
+    file:
+      path: "config/cmdb_export.json"   # Exported CI list
+
+  # ── DNS (Internal Zone Transfer) ───────────────────────────
+  dns:
+    enabled: false
+    mode: "api"
+    provider: "zone_transfer"           # zone_transfer | bind_export | infoblox | custom_json
+    api:
+      nameservers:
+        - "10.0.0.53"                   # Primary internal DNS
+        - "10.0.0.54"                   # Secondary
+      zones:
+        - "pnb.co.in"
+        - "pnbindia.in"
+        - "internal.pnb.co.in"
+      # TSIG key for authenticated zone transfers (optional)
+      tsig_key_name: ""
+      tsig_key_secret: ""
+      tsig_algorithm: "hmac-sha256"
+      timeout: 30
+    file:
+      path: "config/dns_zone_export.json"
+
+  # ── API Gateway ────────────────────────────────────────────
+  api_gateway:
+    enabled: false
+    mode: "api"
+    provider: "kong"                    # kong | apigee | f5 | aws_apigw | custom_json
+    api:
+      base_url: "https://kong-admin.internal.pnb.co.in:8444"
+      api_key: "${API_GATEWAY_KEY}"
+      # For Apigee:
+      # org: "pnb-org"
+      # For F5 BIG-IP:
+      # partition: "Common"
+      tls_verify: false
+    file:
+      path: "config/api_gateway_export.json"
+
+  # ── Load Balancer ──────────────────────────────────────────
+  load_balancer:
+    enabled: false
+    mode: "api"
+    provider: "f5"                      # f5 | haproxy | nginx_plus | citrix | custom_json
+    api:
+      base_url: "https://f5-ltm.internal.pnb.co.in"
+      username: "${LB_USERNAME}"
+      password: "${LB_PASSWORD}"
+      partition: "Common"
+      tls_verify: false
+    file:
+      path: "config/lb_export.json"
+
+  # ── Firewall ───────────────────────────────────────────────
+  firewall:
+    enabled: false
+    mode: "api"
+    provider: "paloalto"                # paloalto | fortinet | cisco_asa | checkpoint | custom_json
+    api:
+      base_url: "https://panorama.internal.pnb.co.in"
+      api_key: "${FIREWALL_API_KEY}"
+      # For Fortinet FortiGate:
+      # vdom: "root"
+      # For Cisco ASA:
+      # context: "admin"
+      tls_verify: false
+    file:
+      path: "config/firewall_export.json"
+
+  # ── PKI / Certificate Store ────────────────────────────────
+  pki:
+    enabled: false
+    mode: "api"
+    provider: "vault"                   # vault | adcs | ejbca | certdir | custom_json
+    api:
+      # HashiCorp Vault
+      base_url: "https://vault.internal.pnb.co.in:8200"
+      token: "${VAULT_TOKEN}"
+      pki_mount: "pki"
+      # For Microsoft AD CS:
+      # ca_server: "ca.internal.pnb.co.in"
+      # ca_name: "PNB-Root-CA"
+      # For local certificate directory:
+      # cert_dirs:
+      #   - "/etc/ssl/certs"
+      #   - "/opt/certs"
+    file:
+      path: "config/cert_inventory.json"    # Already exists from Phase 1
+
+  # ── SIEM ───────────────────────────────────────────────────
+  siem:
+    enabled: false
+    mode: "api"
+    provider: "splunk"                  # splunk | elastic | qradar | sentinel | custom_json
+    api:
+      base_url: "https://splunk.internal.pnb.co.in:8089"
+      token: "${SIEM_TOKEN}"
+      # Splunk saved search for crypto events
+      search_query: 'index=security sourcetype=tls_audit OR sourcetype=certificate_events earliest=-7d'
+      # For Elastic:
+      # index_pattern: "security-crypto-*"
+      # For QRadar:
+      # offense_query: "category_id=7050 OR category_id=7051"
+      max_results: 5000
+    file:
+      path: "config/siem_export.json"
+
+  # ── Kubernetes / Ingress ───────────────────────────────────
+  kubernetes:
+    enabled: false
+    mode: "api"
+    provider: "kubernetes"              # kubernetes | openshift | rancher | custom_json
+    api:
+      # In-cluster: leave empty (uses service account)
+      # Out-of-cluster: provide kubeconfig or API server URL
+      kubeconfig: ""                    # Path to kubeconfig file
+      api_server: "https://k8s-api.internal.pnb.co.in:6443"
+      token: "${K8S_TOKEN}"
+      namespaces:
+        - "banking-prod"
+        - "payment-gateway"
+        - "internet-banking"
+        - "upi-services"
+      tls_verify: false
+    file:
+      path: "config/k8s_export.json"
+
+# ── Global Settings ──────────────────────────────────────────
+global:
+  # How often to refresh connector data (seconds)
+  refresh_interval: 3600
+  # Connection timeout for all API connectors
+  timeout: 30
+  # Max concurrent connector queries
+  max_concurrent: 3
+  # Cache connector results locally
+  cache_enabled: true
+  cache_ttl: 1800
+  # Network zones — classify discovered assets
+  network_zones:
+    dmz:
+      cidrs: ["172.16.0.0/24", "172.16.1.0/24"]
+      label: "DMZ — Internet-facing"
+    internal:
+      cidrs: ["10.0.0.0/8", "172.16.2.0/23"]
+      label: "Internal — Core banking"
+    management:
+      cidrs: ["192.168.0.0/16"]
+      label: "Management — Infrastructure"

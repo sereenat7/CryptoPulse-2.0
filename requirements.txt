@@ -35,5 +35,11 @@ python-jose[cryptography]>=3.3.0
 # PDF generation
 reportlab>=4.1.0
 
+# YAML config (for connectors.yaml)
+pyyaml>=6.0.0
+
+# Kubernetes client (optional — for K8s connector)
+# kubernetes>=29.0.0
+
 # Env config
 python-dotenv>=1.0.0

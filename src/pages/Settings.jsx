@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Settings as SettingsIcon, Ticket, MessageSquare, Bot, CheckCircle2, AlertTriangle, Info, Monitor, Database, Key } from 'lucide-react';
+import { Settings as SettingsIcon, Ticket, MessageSquare, Bot, CheckCircle2, AlertTriangle, Info, Monitor, Database, Key, Network } from 'lucide-react';
 import { API_BASE } from '../config';
 
 export default function Settings() {
@@ -301,6 +301,55 @@ export default function Settings() {
         <p style={{ fontSize: '0.75rem', color: '#888', marginTop: '0.75rem' }}>
           Update these files from your CMDB, DNS zone exports, or IT asset management system.
         </p>
+      </div>
+
+      {/* Internal System Connectors */}
+      <div style={{ background: 'var(--bg-surface)', border: '2px solid rgba(168, 85, 247, 0.3)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
+          <Network size={20} color="#a855f7" />
+          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>Internal System Connectors</h2>
+        </div>
+        <p style={descStyle}>
+          Connect to internal bank systems for comprehensive asset discovery. Each connector supports
+          live API mode or offline JSON export mode. Configure in <code>config/connectors.yaml</code>.
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem' }}>
+          {[
+            { name: 'CMDB', desc: 'ServiceNow / BMC Remedy', icon: '🗄️', color: '#3b82f6' },
+            { name: 'DNS Zone', desc: 'AXFR / Infoblox', icon: '🌐', color: '#06b6d4' },
+            { name: 'API Gateway', desc: 'Kong / F5 / Apigee', icon: '🔌', color: '#8b5cf6' },
+            { name: 'Load Balancer', desc: 'F5 / HAProxy / Nginx', icon: '⚖️', color: '#f59e0b' },
+            { name: 'Firewall', desc: 'Palo Alto / Fortinet / Cisco', icon: '🛡️', color: '#ef4444' },
+            { name: 'PKI / Certs', desc: 'Vault / AD CS / EJBCA', icon: '🔐', color: '#22c55e' },
+            { name: 'SIEM', desc: 'Splunk / Elastic / QRadar', icon: '📊', color: '#f97316' },
+            { name: 'Kubernetes', desc: 'K8s / OpenShift / Rancher', icon: '☸️', color: '#326ce5' },
+          ].map((c, i) => (
+            <div key={i} style={{
+              padding: '0.75rem 1rem', background: 'var(--bg-main)', borderRadius: '8px',
+              display: 'flex', alignItems: 'center', gap: '0.75rem',
+              border: `1px solid ${c.color}22`,
+            }}>
+              <span style={{ fontSize: '1.2rem' }}>{c.icon}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ color: 'var(--text-primary)', fontSize: '0.85rem', fontWeight: 600 }}>{c.name}</div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>{c.desc}</div>
+              </div>
+              <span style={{
+                padding: '0.15rem 0.5rem', borderRadius: '4px', fontSize: '0.65rem', fontWeight: 600,
+                background: 'var(--bg-surface)', color: 'var(--text-muted)', border: '1px solid var(--border-color)',
+              }}>
+                config/connectors.yaml
+              </span>
+            </div>
+          ))}
+        </div>
+        <div style={{ marginTop: '0.75rem', padding: '0.75rem 1rem', background: 'rgba(168, 85, 247, 0.05)', borderRadius: '8px', border: '1px solid rgba(168, 85, 247, 0.15)' }}>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', margin: 0 }}>
+            Each connector supports <strong>API mode</strong> (live queries to internal systems) and <strong>File mode</strong> (read from exported JSON).
+            Set <code>enabled: true</code> in <code>config/connectors.yaml</code> to activate.
+            Discovered assets are automatically fed into the scanning pipeline and zone-classified (DMZ / Internal / Management).
+          </p>
+        </div>
       </div>
 
       {/* REST API */}
