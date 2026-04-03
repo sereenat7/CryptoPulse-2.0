@@ -1,6 +1,7 @@
 # scanner/discovery.py
 # Layer 1: Certificate Transparency + DNS subdomain discovery
-# Real data from crt.sh public API — no simulation
+# Offline mode: uses local inventory instead of crt.sh
+# For PNB bank's air-gapped deployment
 
 import asyncio
 import os
@@ -195,6 +196,10 @@ def classify_subdomain(hostname: str, bank_domain: str, aggressive: bool = False
 # SSRF PROTECTION — Block private/internal IP ranges
 # ============================================================================
 
+# ALLOW_PRIVATE_IPS=true enables scanning internal/private IP ranges
+# Required for PNB bank's internal deployment where targets ARE on private IPs
+ALLOW_PRIVATE_IPS = os.getenv("ALLOW_PRIVATE_IPS", "false").lower() in ("true", "1", "yes")
+
 BLOCKED_RANGES = [
     ipaddress.ip_network('10.0.0.0/8'),
     ipaddress.ip_network('172.16.0.0/12'),
@@ -223,14 +228,16 @@ def validate_domain(domain: str) -> str:
         raise ValueError(f"Invalid domain format: {domain}")
 
     # Check if domain resolves to a private IP (SSRF protection)
-    try:
-        resolved = socket.gethostbyname(domain)
-        ip = ipaddress.ip_address(resolved)
-        for blocked in BLOCKED_RANGES:
-            if ip in blocked:
-                raise ValueError(f"Domain resolves to private/internal address")
-    except socket.gaierror:
-        pass  # Domain might not resolve from here but could be valid
+    # When ALLOW_PRIVATE_IPS=true (bank internal deployment), skip this check
+    if not ALLOW_PRIVATE_IPS:
+        try:
+            resolved = socket.gethostbyname(domain)
+            ip = ipaddress.ip_address(resolved)
+            for blocked in BLOCKED_RANGES:
+                if ip in blocked:
+                    raise ValueError(f"Domain resolves to private/internal address")
+        except socket.gaierror:
+            pass  # Domain might not resolve from here but could be valid
 
     return domain
 
@@ -280,31 +287,50 @@ def resolve_with_fallback(hostname: str) -> Optional[str]:
 
 async def ct_log_search(domain: str, timeout: int = 30) -> Set[str]:
     """
-    Query crt.sh Certificate Transparency logs.
-    Returns all subdomains that have ever had a certificate issued.
-    This is passive, legal, and exhaustive.
+    Offline replacement for crt.sh Certificate Transparency log search.
+
+    Uses local subdomain inventory (config/internal_subdomains.json)
+    and certificate inventory (config/cert_inventory.json) instead of
+    external CT log APIs.
+
+    For PNB bank's air-gapped deployment — no external API calls.
+    The bank's IT team maintains these inventory files from DNS zone
+    exports and PKI certificate management system.
     """
     subdomains = set()
-    url = f"https://crt.sh/?q=%.{domain}&output=json"
 
     try:
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
-                if resp.status == 200:
-                    certs = await resp.json(content_type=None)
-                    for cert in certs:
-                        names = (cert.get('name_value') or '').split('\n')
-                        for name in names:
-                            name = name.strip().lstrip('*.')
-                            if name and domain in name and DOMAIN_REGEX.match(name):
-                                subdomains.add(name)
-                    logger.info(f"[CT] crt.sh returned {len(subdomains)} subdomains for {domain}")
-                else:
-                    logger.warning(f"[CT] crt.sh returned status {resp.status}")
-    except asyncio.TimeoutError:
-        logger.warning(f"[CT] crt.sh timed out for {domain}")
+        from scanner.local_asset_inventory import (
+            get_subdomains_for_domain,
+            get_certs_for_domain,
+            get_assets_for_domain,
+        )
+
+        # Source 1: Internal subdomain inventory (DNS zone exports)
+        local_subs = get_subdomains_for_domain(domain)
+        subdomains.update(local_subs)
+
+        # Source 2: Certificate inventory SANs (PKI system)
+        certs = get_certs_for_domain(domain)
+        for cert in certs:
+            for san in cert.get("san", []):
+                san_clean = san.strip().lstrip("*.")
+                if san_clean and domain in san_clean:
+                    subdomains.add(san_clean)
+
+        # Source 3: Asset inventory hostnames (CMDB/IPAM)
+        assets = get_assets_for_domain(domain)
+        for asset in assets:
+            hostname = asset.get("hostname", "").strip()
+            if hostname and domain in hostname:
+                subdomains.add(hostname)
+
+        logger.info(f"[CT-Offline] Local inventory returned {len(subdomains)} subdomains for {domain}")
+
+    except ImportError:
+        logger.warning("[CT-Offline] Local inventory module not available")
     except Exception as e:
-        logger.error(f"[CT] crt.sh error: {e}")
+        logger.error(f"[CT-Offline] Local inventory error: {e}")
 
     return subdomains
 

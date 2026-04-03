@@ -1,5 +1,8 @@
 version: "3.8"
 
+# CryptoPulse — Offline Deployment for PNB Bank
+# No external APIs. All services run locally.
+
 services:
   redis:
     image: redis:7-alpine
@@ -14,23 +17,40 @@ services:
       timeout: 3s
       retries: 5
 
-  # Celery worker for scan tasks
+  # Ollama — Local LLM (replaces OpenAI/Gemini)
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          memory: 4G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Celery worker for background scan tasks
   celery-worker:
     build: .
-    command: celery -A workers.celery_app worker --loglevel=info --queues=scans,quick_scans,osint --concurrency=4
+    command: celery -A workers.celery_app worker --loglevel=info --queues=scans,quick_scans --concurrency=4
     depends_on:
       redis:
         condition: service_healthy
     environment:
       - REDIS_URL=redis://redis:6379/0
-      - SUPABASE_URL=${SUPABASE_URL:-}
-      - SUPABASE_SERVICE_KEY=${SUPABASE_SERVICE_KEY:-}
-      - URLSCAN_API_KEY=${URLSCAN_API_KEY:-}
-      - SHODAN_API_KEY=${SHODAN_API_KEY:-}
-      - CENSYS_API_ID=${CENSYS_API_ID:-}
-      - CENSYS_API_SECRET=${CENSYS_API_SECRET:-}
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - ALLOW_PRIVATE_IPS=true
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-cryptopulse-change-this-in-production}
     volumes:
       - .:/app
+      - scan_data:/app/data
+      - ./config:/app/config:ro
+      - ./models:/app/models:ro
     working_dir: /app
 
   # FastAPI backend
@@ -44,15 +64,31 @@ services:
         condition: service_healthy
     environment:
       - REDIS_URL=redis://redis:6379/0
-      - SUPABASE_URL=${SUPABASE_URL:-}
-      - SUPABASE_SERVICE_KEY=${SUPABASE_SERVICE_KEY:-}
-      - URLSCAN_API_KEY=${URLSCAN_API_KEY:-}
-      - SHODAN_API_KEY=${SHODAN_API_KEY:-}
-      - CENSYS_PAT=${CENSYS_PAT:-}
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - ALLOW_PRIVATE_IPS=true
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-cryptopulse-change-this-in-production}
+      # No external API keys needed:
+      # SHODAN_API_KEY, CENSYS_PAT, URLSCAN_API_KEY, OPENAI_API_KEY — all removed
     volumes:
       - .:/app
+      - scan_data:/app/data
+      - ./config:/app/config:ro
+      - ./models:/app/models:ro
     working_dir: /app
+
+  # Frontend (Vite dev server or nginx for production)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://backend:8000
+    depends_on:
+      - backend
 
 volumes:
   redis_data:
+  ollama_data:
+  scan_data:

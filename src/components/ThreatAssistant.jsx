@@ -164,29 +164,34 @@ export default function ThreatAssistant({ scanId, scanData }) {
         }}>
           {/* Header */}
           <div style={{
-            padding: '14px 16px',
-            background: '#f5f5f5',
-            borderBottom: '1px solid rgba(0,0,0,0.15)',
+            padding: '12px 16px',
+            background: '#ffffff',
+            borderBottom: '1px solid rgba(0,0,0,0.08)',
             display: 'flex', alignItems: 'center', gap: '10px',
           }}>
             <div style={{
-              width: '32px', height: '32px', borderRadius: '50%',
-              background: 'linear-gradient(135deg, #00b4ff, #0066ff)',
+              width: '34px', height: '34px', borderRadius: '8px',
+              background: 'linear-gradient(135deg, #0055cc, #00b4ff)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
+              flexShrink: 0,
             }}>
-              <Zap size={16} color="white" />
+              <Zap size={15} color="white" />
             </div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#111111' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#111111', lineHeight: 1.2 }}>
                 Quantum Threat Assistant
               </div>
-              <div style={{ fontSize: '0.7rem', color: '#666666', fontFamily: 'var(--font-mono)' }}>
-                AI Security Analyst
+              <div style={{ fontSize: '0.67rem', color: '#888', fontFamily: 'var(--font-mono)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#22c55e', display: 'inline-block', flexShrink: 0 }} />
+                Ollama (Local) · AI Security Analyst
               </div>
             </div>
             <button onClick={() => setIsOpen(false)}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-              <ChevronDown size={18} color="#888888" />
+              style={{ background: 'none', border: '1px solid rgba(0,0,0,0.1)', cursor: 'pointer', padding: '4px', borderRadius: '6px', color: '#888', display: 'flex', alignItems: 'center', transition: 'all 0.15s' }}
+              onMouseOver={e => { e.currentTarget.style.background = '#f0f0f0'; }}
+              onMouseOut={e => { e.currentTarget.style.background = 'none'; }}
+            >
+              <ChevronDown size={16} />
             </button>
           </div>
 

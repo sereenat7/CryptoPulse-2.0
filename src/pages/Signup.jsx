@@ -15,7 +15,7 @@ export default function Signup() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!configured) { setError('Supabase not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env'); return; }
+    if (!configured) { setError('Backend not configured. Ensure the server is running.'); return; }
     if (password !== confirm) { setError('Passwords do not match'); return; }
     if (password.length < 6) { setError('Password must be at least 6 characters'); return; }
     setError('');
@@ -31,8 +31,8 @@ export default function Signup() {
   };
 
   const handleOAuth = async (provider) => {
-    if (!configured) { setError('Supabase not configured'); return; }
-    try { await signInWithProvider(provider); } catch (err) { setError(err.message); }
+    setError('OAuth providers not available in offline mode');
+    return;
   };
 
   const cardStyle = {
@@ -98,7 +98,7 @@ export default function Signup() {
 
       {!configured && (
         <div style={{ background: '#FFD400', border: '3px solid #000000', borderRadius: 8, padding: '0.8rem', margin: '1rem 0', fontSize: '0.85rem', color: '#111111', boxShadow: '3px 3px 0px #000000', fontWeight: 700 }}>
-          Warning: Supabase not configured. Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to <code>.env</code> file.
+          Offline mode — ensure the backend server is running locally.
         </div>
       )}
 

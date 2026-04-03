@@ -1,0 +1,91 @@
+{
+  "model_type": "XGBClassifier",
+  "n_features": 12,
+  "feature_names": [
+    "tls_version_score",
+    "key_size_normalized",
+    "cipher_strength",
+    "cert_validity_days",
+    "san_count",
+    "sig_algo_strength",
+    "header_security_score",
+    "misconfig_count",
+    "jwt_algo_risk",
+    "ike_dh_strength",
+    "pqc_readiness",
+    "dnssec_enabled"
+  ],
+  "n_training_samples": 8000,
+  "n_test_samples": 2000,
+  "label_distribution": {
+    "Critical": 857,
+    "High": 2496,
+    "Medium": 5155,
+    "Low": 1492
+  },
+  "metrics": {
+    "accuracy": 0.9615,
+    "f1_macro": 0.9542,
+    "f1_weighted": 0.9616,
+    "per_class_f1": {
+      "Critical": 0.9266,
+      "High": 0.9335,
+      "Medium": 0.9752,
+      "Low": 0.9816
+    }
+  },
+  "feature_importances": {
+    "pqc_readiness": 0.4119,
+    "tls_version_score": 0.1725,
+    "sig_algo_strength": 0.1078,
+    "cipher_strength": 0.1023,
+    "cert_validity_days": 0.0461,
+    "ike_dh_strength": 0.0445,
+    "misconfig_count": 0.0236,
+    "jwt_algo_risk": 0.0223,
+    "dnssec_enabled": 0.0201,
+    "san_count": 0.0172,
+    "header_security_score": 0.0161,
+    "key_size_normalized": 0.0156
+  },
+  "confusion_matrix": [
+    [
+      164,
+      7,
+      0,
+      0
+    ],
+    [
+      19,
+      463,
+      17,
+      0
+    ],
+    [
+      0,
+      23,
+      1002,
+      6
+    ],
+    [
+      0,
+      0,
+      5,
+      294
+    ]
+  ],
+  "hyperparameters": {
+    "n_estimators": 200,
+    "max_depth": 6,
+    "learning_rate": 0.1,
+    "min_child_weight": 3,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8
+  },
+  "pqc_label_mapping": {
+    "Critical": "Non-PQC Ready",
+    "High": "Non-PQC Ready",
+    "Medium": "PQC Ready",
+    "Low": "Fully Quantum Safe"
+  }
+}

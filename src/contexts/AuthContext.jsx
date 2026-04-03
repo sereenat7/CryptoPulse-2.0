@@ -1,70 +1,55 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { login as apiLogin, register as apiRegister, logout as apiLogout, getCurrentUser, isAuthenticated, getToken } from '../lib/api';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  const configured = isSupabaseConfigured();
+  const configured = true; // Always configured in offline mode (local JWT auth)
 
   useEffect(() => {
-    if (!configured || !supabase) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLoading(false);
-      return;
+    // Check for existing token / user on mount
+    const storedUser = getCurrentUser();
+    const hasToken = isAuthenticated();
+
+    if (hasToken && storedUser) {
+      setUser(storedUser);
     }
+    setLoading(false);
+  }, []);
 
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
-      setSession(s);
-      setUser(s?.user ?? null);
-      setLoading(false);
-    });
-
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      setUser(s?.user ?? null);
-    });
-
-    return () => subscription.unsubscribe();
-  }, [configured]);
-
-  const signUp = useCallback(async (email, password) => {
-    if (!supabase) throw new Error('Supabase not configured');
-    const { data, error } = await supabase.auth.signUp({ email, password });
-    if (error) throw error;
+  const signUp = useCallback(async (email, password, fullName, company) => {
+    const data = await apiRegister(email, password, fullName, company);
+    if (data.user) {
+      setUser(data.user);
+    }
     return data;
   }, []);
 
   const signIn = useCallback(async (email, password) => {
-    if (!supabase) throw new Error('Supabase not configured');
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    const data = await apiLogin(email, password);
+    if (data.user) {
+      setUser(data.user);
+    }
     return data;
   }, []);
 
-  const signInWithProvider = useCallback(async (provider) => {
-    if (!supabase) throw new Error('Supabase not configured');
-    const { data, error } = await supabase.auth.signInWithOAuth({ provider });
-    if (error) throw error;
-    return data;
+  const signInWithProvider = useCallback(async () => {
+    throw new Error('OAuth providers not available in offline mode');
   }, []);
 
   const signOut = useCallback(async () => {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    await apiLogout();
+    setUser(null);
   }, []);
 
-  const resetPassword = useCallback(async (email) => {
-    if (!supabase) throw new Error('Supabase not configured');
-    const { data, error } = await supabase.auth.resetPasswordForEmail(email);
-    if (error) throw error;
-    return data;
+  const resetPassword = useCallback(async () => {
+    throw new Error('Password reset not available in offline mode. Contact your administrator.');
   }, []);
+
+  // Session object compatible with existing components
+  const session = user ? { access_token: getToken(), user } : null;
 
   return (
     <AuthContext.Provider value={{
@@ -91,9 +76,8 @@ export function useAuth() {
 }
 
 export function RequireAuth({ children }) {
-  const { user, loading, configured } = useAuth();
+  const { user, loading } = useAuth();
 
-  if (!configured) return children; // bypass when supabase not configured
   if (loading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh', color: '#888' }}>
@@ -102,8 +86,6 @@ export function RequireAuth({ children }) {
     );
   }
   if (!user) {
-    // Redirect to login
-    // eslint-disable-next-line react-hooks/immutability
     window.location.href = '/login';
     return null;
   }

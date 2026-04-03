@@ -18,7 +18,7 @@ export default function Settings() {
     siem_type: 'splunk',
     siem_endpoint: '',
     siem_token: '',
-    llm_provider: 'gemini',
+    llm_provider: 'ollama',
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -253,26 +253,54 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* LLM */}
+      {/* LLM — Offline Mode */}
       <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
           <Bot size={20} color="#a78bfa" />
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>LLM Integration</h2>
+          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>LLM Integration (Offline)</h2>
         </div>
         <p style={descStyle}>
-          Use AI to generate migration roadmaps and executive briefs from scan data. Cost: ~$0.02-0.05 per generation.
+          Uses local Ollama instance for AI-generated migration roadmaps and executive briefs. No data leaves the network.
         </p>
 
         <div style={{ marginBottom: '1rem' }}>
           <label style={labelStyle}>Provider</label>
           <select value={settings.llm_provider} onChange={e => setSettings(s => ({ ...s, llm_provider: e.target.value }))}
             style={{ ...inputStyle, fontFamily: 'inherit' }}>
-            <option value="openai">OpenAI GPT-4o Mini</option>
+            <option value="ollama">Ollama (Local LLM)</option>
           </select>
           <p style={{ fontSize: '0.75rem', color: '#888', marginTop: 4 }}>
-            API keys are configured via environment variables (OPENAI_API_KEY, SHODAN_API_KEY, URLSCAN_API_KEY, CENSYS_PAT)
+            Ollama runs locally — configure via OLLAMA_BASE_URL environment variable. No external API keys required.
           </p>
         </div>
+      </div>
+
+      {/* Asset Inventory */}
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
+          <Database size={20} color="#22c55e" />
+          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>Asset Inventory</h2>
+        </div>
+        <p style={descStyle}>
+          Internal asset inventory replaces external OSINT (Shodan, Censys, URLScan). Maintain JSON config files for your infrastructure.
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div style={{ padding: '0.75rem 1rem', background: 'var(--bg-main)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>config/asset_inventory.json</span>
+            <span style={{ fontSize: '0.75rem', color: '#22c55e' }}>Assets, vendors, services</span>
+          </div>
+          <div style={{ padding: '0.75rem 1rem', background: 'var(--bg-main)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>config/cert_inventory.json</span>
+            <span style={{ fontSize: '0.75rem', color: '#22c55e' }}>PKI certificates</span>
+          </div>
+          <div style={{ padding: '0.75rem 1rem', background: 'var(--bg-main)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>config/internal_subdomains.json</span>
+            <span style={{ fontSize: '0.75rem', color: '#22c55e' }}>DNS zone records</span>
+          </div>
+        </div>
+        <p style={{ fontSize: '0.75rem', color: '#888', marginTop: '0.75rem' }}>
+          Update these files from your CMDB, DNS zone exports, or IT asset management system.
+        </p>
       </div>
 
       {/* REST API */}

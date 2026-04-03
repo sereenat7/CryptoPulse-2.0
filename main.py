@@ -60,16 +60,30 @@ from scanner.http_security_scanner import (
     scan_http_security_batch, check_dnssec,
 )
 
-# Database (optional — falls back to in-memory if Supabase not configured)
-from db.supabase_client import (
+# Database — Local SQLite (offline deployment, replaces Supabase)
+from db.local_db import (
     is_configured as db_configured,
     save_scan as db_save_scan,
     get_scan as db_get_scan,
     save_bank_scan as db_save_bank_scan,
     save_alert_signup as db_save_alert_signup,
     list_user_scans as db_list_user_scans,
-    get_client as db_get_client,
+    get_connection as db_get_client,
+    save_ml_risk as db_save_ml_risk,
+    get_ml_risk as db_get_ml_risk,
 )
+
+# Local JWT Auth (replaces Supabase Auth)
+from db.auth import (
+    register_user, login_user, get_current_user_id as auth_get_current_user_id,
+    verify_token,
+)
+
+# ML Model for quantum risk prediction
+from scanner.ml_model import predict_risk, get_model as get_ml_model, FEATURE_NAMES, RISK_LABELS, PQC_LABELS
+
+# Local Asset Inventory health check
+from scanner.local_asset_inventory import check_inventory_health
 
 # ============================================================================
 # LOGGING
@@ -159,18 +173,14 @@ async def get_current_user(request: Request) -> Optional[str]:
     if not token:
         return None
 
-    # Use Supabase client to verify the token
-    client = db_get_client()
-    if not client:
-        return None
-
+    # Use local JWT verification (replaces Supabase Auth)
     try:
-        # Get user from token
-        response = client.auth.get_user(token)
-        if response and response.user:
-            audit_log("AUTH_SUCCESS", user_id=response.user.id,
+        payload = verify_token(token)
+        if payload and payload.get("sub"):
+            user_id = payload["sub"]
+            audit_log("AUTH_SUCCESS", user_id=user_id,
                       path=request.url.path)
-            return response.user.id
+            return user_id
     except Exception as e:
         logger.debug(f"Failed to verify auth token: {e}")
         audit_log("AUTH_FAILED", path=request.url.path, error=str(e)[:60])
@@ -2091,13 +2101,27 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
     SCAN_STORE[scan_id]["cbom"] = cbom
     SCAN_STORE[scan_id]["completedTime"] = datetime.now(timezone.utc).isoformat()
 
+    # ── ML Risk Prediction (12-feature XGBoost model) ──
+    try:
+        ml_risk = predict_risk(results)
+        results["ml_risk"] = ml_risk
+        SCAN_STORE[scan_id]["ml_risk"] = ml_risk
+        logger.info(f"[ML] Risk prediction for {domain}: {ml_risk.get('pqc_label')} "
+                     f"({ml_risk.get('risk_label')}, score={ml_risk.get('risk_score')})")
+    except Exception as e:
+        logger.warning(f"[ML] Risk prediction failed for {domain}: {e}")
+        results["ml_risk"] = {"error": str(e), "model_version": "unavailable"}
+
     # Persist to file for recovery after server restart
     _save_scan_to_file(scan_id, SCAN_STORE[scan_id])
 
-    # Persist to Supabase if configured
+    # Persist to local database
     if db_configured():
         await db_save_scan(scan_id, SCAN_STORE[scan_id])
         await db_save_bank_scan(domain, results)
+        # Save ML risk separately for quick retrieval
+        if results.get("ml_risk") and not results["ml_risk"].get("error"):
+            await db_save_ml_risk(scan_id, results["ml_risk"])
 
     # Also cache for bank leaderboard
     bank_entry = next((b for b in BANK_DATA if b["domain"] == domain), None)
@@ -3432,53 +3456,21 @@ async def quick_scan(domain: str):
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "mistral-small3.1:latest")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = "gemini-2.0-flash"
 
-
-async def _gemini_chat(messages: list, temperature: float = 0.4, timeout: float = 45.0) -> Optional[str]:
-    """
-    Call Google Gemini API as fallback when Ollama is unavailable.
-    Converts OpenAI-style messages to Gemini format.
-    """
-    if not GEMINI_API_KEY:
-        return None
-    try:
-        # Convert messages: extract system prompt + conversation
-        system_parts = [m["content"] for m in messages if m["role"] == "system"]
-        convo = [m for m in messages if m["role"] != "system"]
-
-        gemini_contents = []
-        for m in convo:
-            role = "user" if m["role"] == "user" else "model"
-            gemini_contents.append({"role": role, "parts": [{"text": m["content"]}]})
-
-        payload = {
-            "contents": gemini_contents,
-            "generationConfig": {"temperature": temperature, "maxOutputTokens": 1024},
-        }
-        if system_parts:
-            payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
-
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data["candidates"][0]["content"]["parts"][0]["text"]
-            else:
-                logger.error(f"[GEMINI] Error {resp.status_code}: {resp.text[:200]}")
-    except Exception as e:
-        logger.error(f"[GEMINI] Request failed: {e}")
-    return None
+# Gemini/OpenAI removed — offline deployment uses Ollama only
 
 
 async def _llm_chat(messages: list, temperature: float = 0.4) -> Optional[str]:
-    """Try Ollama first, fall back to Gemini."""
+    """
+    LLM chat — Ollama only (offline deployment).
+    External LLM APIs (OpenAI, Gemini) have been removed for air-gapped deployment.
+    """
     result = await _ollama_chat(messages, temperature)
     if result:
         return result
-    return await _gemini_chat(messages, temperature)
+    # Deterministic fallback when Ollama is unavailable
+    logger.warning("[LLM] Ollama unavailable — using deterministic fallback")
+    return None
 
 
 async def _ollama_chat(messages: list, temperature: float = 0.4, timeout: float = 120.0) -> Optional[str]:
@@ -3680,7 +3672,7 @@ def _generate_fallback_roadmap(results: dict, error: str = None) -> dict:
         "provider": "rule-based",
         "domain": domain,
         "bankQms": bank_qms,
-        "note": error or "No LLM API key provided. Set GEMINI_API_KEY env var, or pass api_key in request.",
+        "note": error or "Ollama not available. Start Ollama (`ollama serve`) for AI analysis.",
         "data": {
             "executiveBrief": brief,
             "roadmap": roadmap,
@@ -5034,7 +5026,7 @@ def _chat_fallback(message: str, scan_context: str) -> dict:
             "**Actions:**\n1. Immediate: Disable deprecated features, upgrade TLS 1.0/1.1\n"
             "2. Short-term: Migrate to TLS 1.3 + ECDSA P-384\n"
             "3. Medium-term: Deploy hybrid PQC (ML-KEM + X25519)\n\n"
-            "*Start Ollama (`ollama serve`) or ensure GEMINI_API_KEY is set for AI analysis.*", "source": "fallback"}
+            "*Start Ollama (`ollama serve`) for AI-powered analysis. External LLM APIs disabled in offline mode.*", "source": "fallback"}
     elif any(w in msg for w in ["rsa", "vulnerable", "quantum", "shor"]):
         return {"response": "**Why RSA-2048 is Quantum-Vulnerable**\n\n"
             "RSA-2048 relies on factoring difficulty.\n\n"
@@ -6199,6 +6191,245 @@ async def get_threat_advisories(scan_id: Optional[str] = None):
         "critical_count": sum(1 for a in advisories if a["severity"] == "critical"),
         "advisories": advisories,
     }
+
+
+# ============================================================================
+# ML RISK ASSESSMENT ENDPOINTS
+# ============================================================================
+
+@app.get("/api/ml-risk/{scan_id}")
+async def get_ml_risk_endpoint(scan_id: str):
+    """Get ML-based quantum risk assessment for a completed scan."""
+    # Check in-memory first
+    scan = SCAN_STORE.get(scan_id)
+    if scan and scan.get("ml_risk"):
+        return scan["ml_risk"]
+
+    # Check database
+    ml_risk = await db_get_ml_risk(scan_id)
+    if ml_risk:
+        return ml_risk
+
+    # If scan exists but no ML risk, compute it now
+    if scan and scan.get("results"):
+        try:
+            ml_risk = predict_risk(scan["results"])
+            scan["ml_risk"] = ml_risk
+            await db_save_ml_risk(scan_id, ml_risk)
+            return ml_risk
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"ML prediction failed: {e}")
+
+    raise HTTPException(status_code=404, detail="Scan not found or not completed")
+
+
+@app.get("/api/ml-model/info")
+async def get_ml_model_info():
+    """Get ML model metadata, feature names, and status."""
+    model = get_ml_model()
+    return {
+        "model_loaded": model.is_loaded,
+        "feature_count": len(FEATURE_NAMES),
+        "feature_names": FEATURE_NAMES,
+        "risk_labels": RISK_LABELS,
+        "pqc_labels": PQC_LABELS,
+        "model_version": "xgboost-v1.0" if model.is_loaded else "deterministic-fallback-v1.0",
+        "description": "XGBoost 4-class quantum risk classifier with 12 scan-derived features",
+    }
+
+
+@app.get("/api/ml-model/features/{scan_id}")
+async def get_ml_features(scan_id: str):
+    """Get extracted ML features and SHAP importances for a scan."""
+    scan = SCAN_STORE.get(scan_id)
+    if not scan or not scan.get("ml_risk"):
+        raise HTTPException(status_code=404, detail="ML risk data not found for this scan")
+
+    ml_risk = scan["ml_risk"]
+    return {
+        "scan_id": scan_id,
+        "features": ml_risk.get("features", {}),
+        "feature_importances": ml_risk.get("feature_importances", {}),
+        "risk_label": ml_risk.get("risk_label"),
+        "pqc_label": ml_risk.get("pqc_label"),
+        "explanation": ml_risk.get("explanation", {}),
+    }
+
+
+# ============================================================================
+# LOCAL AUTH ENDPOINTS (replaces Supabase Auth)
+# ============================================================================
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    full_name: str = ""
+    company: str = ""
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/auth/register")
+async def api_register(req: RegisterRequest):
+    """Register a new user (local JWT auth)."""
+    success, message, user_data = await register_user(
+        req.email, req.password, req.full_name, req.company
+    )
+    if not success:
+        raise HTTPException(status_code=400, detail=message)
+    return {"success": True, "message": message, "user": user_data}
+
+
+@app.post("/api/auth/login")
+async def api_login(req: LoginRequest):
+    """Login and get JWT token (local auth)."""
+    success, message, user_data = await login_user(req.email, req.password)
+    if not success:
+        raise HTTPException(status_code=401, detail=message)
+    return {"success": True, "message": message, "user": user_data}
+
+
+@app.get("/api/auth/me")
+async def api_auth_me(request: Request):
+    """Get current authenticated user info."""
+    user_id = await get_current_user(request)
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return {"user_id": user_id, "authenticated": True}
+
+
+# ============================================================================
+# INVENTORY HEALTH & VENDOR DEPENDENCY ENDPOINTS
+# ============================================================================
+
+@app.get("/api/inventory/health")
+async def api_inventory_health():
+    """Check health of local data sources (asset/cert/subdomain inventories)."""
+    return check_inventory_health()
+
+
+@app.get("/api/inventory/vendors/{scan_id}")
+async def api_vendor_dependencies(scan_id: str):
+    """
+    Get vendor dependency graph for a scanned domain.
+    Extracts vendor relationships from asset inventory, certificate evidence,
+    and scan results to build an internal dependency map.
+    """
+    scan = SCAN_STORE.get(scan_id)
+    if not scan or not scan.get("results"):
+        raise HTTPException(status_code=404, detail="Scan not found or not completed")
+
+    results = scan["results"]
+    domain = scan.get("domain", "")
+
+    # Build vendor dependency graph from multiple evidence sources
+    vendors = []
+    seen_vendors = set()
+
+    # Source 1: Asset inventory vendor fields
+    try:
+        from scanner.local_asset_inventory import get_assets_for_domain
+        assets = get_assets_for_domain(domain)
+        for asset in assets:
+            for vendor in asset.get("vendors", []):
+                v_name = vendor.get("vendor_name", "")
+                if v_name and v_name not in seen_vendors:
+                    seen_vendors.add(v_name)
+                    vendors.append({
+                        "vendor_name": v_name,
+                        "service_type": vendor.get("service_type", "Unknown"),
+                        "integration_type": vendor.get("integration_type", "Unknown"),
+                        "dependency_mode": vendor.get("dependency_mode", "unknown"),
+                        "criticality": vendor.get("criticality", "medium"),
+                        "evidence_sources": vendor.get("evidence_sources", ["cmdb"]),
+                        "confidence": _calc_vendor_confidence(vendor.get("evidence_sources", ["cmdb"])),
+                        "linked_asset": asset.get("hostname", ""),
+                        "crypto_blocker": vendor.get("crypto_blocker", False),
+                        "pqc_migration_impact": vendor.get("pqc_migration_impact", "unknown"),
+                    })
+    except Exception as e:
+        logger.warning(f"Vendor inventory lookup failed: {e}")
+
+    # Source 2: Certificate issuer evidence
+    endpoints = results.get("endpoints", {}).get("details", [])
+    if isinstance(endpoints, list):
+        for ep in endpoints:
+            cert = ep.get("certificate") or {}
+            issuer = cert.get("issuer", "")
+            if issuer and issuer not in seen_vendors:
+                seen_vendors.add(issuer)
+                vendors.append({
+                    "vendor_name": issuer,
+                    "service_type": "Certificate Authority",
+                    "integration_type": "PKI",
+                    "dependency_mode": "indirect",
+                    "criticality": "medium",
+                    "evidence_sources": ["certificate"],
+                    "confidence": 0.50,
+                    "linked_asset": ep.get("hostname", ""),
+                    "crypto_blocker": False,
+                    "pqc_migration_impact": "certificate_signature_migration",
+                })
+
+    # Source 3: Ecosystem vendor data from scan results
+    ecosystem = results.get("ecosystem", {})
+    if isinstance(ecosystem, dict):
+        for vendor_domain, vendor_data in ecosystem.get("vendors", {}).items():
+            if isinstance(vendor_data, dict):
+                v_name = vendor_data.get("name", vendor_domain)
+                if v_name not in seen_vendors:
+                    seen_vendors.add(v_name)
+                    vendors.append({
+                        "vendor_name": v_name,
+                        "service_type": vendor_data.get("role", "Third-party Service"),
+                        "integration_type": "CNAME/DNS",
+                        "dependency_mode": "direct",
+                        "criticality": vendor_data.get("criticality", "medium"),
+                        "evidence_sources": ["dns_cname", "tls_scan"],
+                        "confidence": 0.65,
+                        "linked_asset": vendor_domain,
+                        "crypto_blocker": False,
+                        "pqc_migration_impact": "unknown",
+                    })
+
+    # Calculate vendor exposure metrics
+    total_vendors = len(vendors)
+    critical_vendors = sum(1 for v in vendors if v["criticality"] == "high" or v["criticality"] == "critical")
+    crypto_blockers = sum(1 for v in vendors if v.get("crypto_blocker"))
+
+    return {
+        "scan_id": scan_id,
+        "domain": domain,
+        "vendor_count": total_vendors,
+        "critical_vendor_count": critical_vendors,
+        "crypto_blocker_count": crypto_blockers,
+        "vendor_exposure_score": min(total_vendors * 8 + critical_vendors * 15 + crypto_blockers * 25, 100),
+        "vendors": vendors,
+        "dependency_graph": {
+            "nodes": [{"id": domain, "type": "bank_asset", "label": domain}] +
+                     [{"id": v["vendor_name"], "type": "vendor", "label": v["vendor_name"],
+                       "service_type": v["service_type"], "criticality": v["criticality"]}
+                      for v in vendors],
+            "edges": [{"source": domain, "target": v["vendor_name"],
+                       "relationship": "depends_on", "service_type": v["service_type"]}
+                      for v in vendors],
+        },
+    }
+
+
+def _calc_vendor_confidence(evidence_sources: list) -> float:
+    """Calculate vendor linkage confidence from evidence sources."""
+    weights = {
+        "cmdb": 0.45, "procurement": 0.45,
+        "api_gateway": 0.20, "ingress_config": 0.20,
+        "firewall_rules": 0.15, "proxy_logs": 0.15, "netflow": 0.15,
+        "config_repo": 0.10, "env_file": 0.10, "helm_chart": 0.10,
+        "certificate": 0.05, "dns_cname": 0.05, "tls_scan": 0.05,
+    }
+    total = sum(weights.get(src, 0.05) for src in evidence_sources)
+    return min(round(total, 2), 1.0)
 
 
 # ============================================================================

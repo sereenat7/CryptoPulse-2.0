@@ -1,0 +1,168 @@
+{
+  "_comment": "PNB Internal Asset Inventory — Populate from CMDB/IPAM/Firewall/LB exports",
+  "_instructions": "This file replaces Shodan/Censys for service discovery. Maintain from CMDB or automate via IPAM/firewall exports. Vendor fields enable internal dependency mapping.",
+  "last_updated": "2026-04-03T00:00:00Z",
+  "source": "CMDB/IPAM/Firewall-NAT/LoadBalancer/API-Gateway",
+  "assets": [
+    {
+      "hostname": "www.pnb.co.in",
+      "ip": "203.0.113.10",
+      "port": 443,
+      "service_type": "web",
+      "environment": "production",
+      "owner": "Digital Banking",
+      "criticality": "critical",
+      "source": "Load Balancer VIP",
+      "zone": "DMZ",
+      "tags": ["public-facing", "internet-banking", "customer-portal"],
+      "vendors": [
+        {
+          "vendor_name": "Akamai Technologies",
+          "service_type": "CDN/DDoS Protection",
+          "integration_type": "DNS/Reverse-Proxy",
+          "dependency_mode": "direct",
+          "criticality": "high",
+          "evidence_sources": ["cmdb", "dns_cname", "firewall_rules"],
+          "crypto_blocker": false,
+          "pqc_migration_impact": "cdn_tls_termination"
+        },
+        {
+          "vendor_name": "DigiCert Inc",
+          "service_type": "Certificate Authority",
+          "integration_type": "PKI",
+          "dependency_mode": "indirect",
+          "criticality": "high",
+          "evidence_sources": ["certificate", "procurement"],
+          "crypto_blocker": true,
+          "pqc_migration_impact": "certificate_signature_migration"
+        }
+      ]
+    },
+    {
+      "hostname": "api.pnb.co.in",
+      "ip": "203.0.113.20",
+      "port": 443,
+      "service_type": "api-gateway",
+      "environment": "production",
+      "owner": "API Platform Team",
+      "criticality": "critical",
+      "source": "API Gateway Registry",
+      "zone": "DMZ",
+      "tags": ["public-facing", "mobile-banking", "upi"],
+      "vendors": [
+        {
+          "vendor_name": "NPCI (UPI)",
+          "service_type": "Payment Processing",
+          "integration_type": "API",
+          "dependency_mode": "direct",
+          "criticality": "critical",
+          "evidence_sources": ["cmdb", "api_gateway", "config_repo"],
+          "crypto_blocker": true,
+          "pqc_migration_impact": "payment_api_crypto_upgrade"
+        },
+        {
+          "vendor_name": "OTP Gateway Vendor",
+          "service_type": "OTP Provider",
+          "integration_type": "API",
+          "dependency_mode": "direct",
+          "criticality": "high",
+          "evidence_sources": ["cmdb", "api_gateway", "firewall_rules"],
+          "crypto_blocker": false,
+          "pqc_migration_impact": "api_tls_upgrade"
+        },
+        {
+          "vendor_name": "KYC Verification Vendor",
+          "service_type": "Identity Verification",
+          "integration_type": "API",
+          "dependency_mode": "direct",
+          "criticality": "high",
+          "evidence_sources": ["cmdb", "config_repo", "proxy_logs"],
+          "crypto_blocker": false,
+          "pqc_migration_impact": "api_tls_upgrade"
+        }
+      ]
+    },
+    {
+      "hostname": "vpn.pnb.co.in",
+      "ip": "203.0.113.30",
+      "port": 443,
+      "service_type": "vpn",
+      "environment": "production",
+      "owner": "Network Security",
+      "criticality": "high",
+      "source": "Firewall NAT Rule",
+      "zone": "DMZ",
+      "tags": ["employee-access", "ssl-vpn"],
+      "vendors": [
+        {
+          "vendor_name": "Palo Alto Networks",
+          "service_type": "VPN/Firewall",
+          "integration_type": "Appliance",
+          "dependency_mode": "direct",
+          "criticality": "critical",
+          "evidence_sources": ["cmdb", "procurement", "firewall_rules"],
+          "crypto_blocker": true,
+          "pqc_migration_impact": "vpn_appliance_firmware_upgrade"
+        }
+      ]
+    },
+    {
+      "hostname": "netbanking.pnb.co.in",
+      "ip": "203.0.113.40",
+      "port": 443,
+      "service_type": "web",
+      "environment": "production",
+      "owner": "Internet Banking",
+      "criticality": "critical",
+      "source": "Load Balancer VIP",
+      "zone": "DMZ",
+      "tags": ["public-facing", "internet-banking", "transactions"],
+      "vendors": [
+        {
+          "vendor_name": "F5 Networks",
+          "service_type": "Load Balancer/WAF",
+          "integration_type": "Appliance",
+          "dependency_mode": "direct",
+          "criticality": "high",
+          "evidence_sources": ["cmdb", "procurement", "ingress_config"],
+          "crypto_blocker": true,
+          "pqc_migration_impact": "lb_tls_termination_upgrade"
+        },
+        {
+          "vendor_name": "Fraud Detection Vendor",
+          "service_type": "Fraud Detection",
+          "integration_type": "API",
+          "dependency_mode": "direct",
+          "criticality": "high",
+          "evidence_sources": ["cmdb", "api_gateway", "proxy_logs"],
+          "crypto_blocker": false,
+          "pqc_migration_impact": "api_tls_upgrade"
+        }
+      ]
+    },
+    {
+      "hostname": "corporate.pnb.co.in",
+      "ip": "203.0.113.50",
+      "port": 443,
+      "service_type": "web",
+      "environment": "production",
+      "owner": "Corporate Banking",
+      "criticality": "high",
+      "source": "Load Balancer VIP",
+      "zone": "DMZ",
+      "tags": ["public-facing", "corporate-banking"],
+      "vendors": [
+        {
+          "vendor_name": "SWIFT",
+          "service_type": "Messaging/Settlement",
+          "integration_type": "Network Gateway",
+          "dependency_mode": "direct",
+          "criticality": "critical",
+          "evidence_sources": ["cmdb", "procurement", "firewall_rules"],
+          "crypto_blocker": true,
+          "pqc_migration_impact": "swift_network_crypto_upgrade"
+        }
+      ]
+    }
+  ]
+}

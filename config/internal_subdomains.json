@@ -1,0 +1,30 @@
+{
+  "_comment": "PNB Internal Subdomain Inventory — Populate from DNS zone exports",
+  "_instructions": "This file replaces crt.sh CT log queries. Export from your internal DNS zones or active directory DNS.",
+  "last_updated": "2026-04-02T00:00:00Z",
+  "source": "Internal DNS Zone Export",
+  "domains": {
+    "pnb.co.in": [
+      "www.pnb.co.in",
+      "api.pnb.co.in",
+      "vpn.pnb.co.in",
+      "netbanking.pnb.co.in",
+      "corporate.pnb.co.in",
+      "mail.pnb.co.in",
+      "owa.pnb.co.in",
+      "sslvpn.pnb.co.in",
+      "globalprotect.pnb.co.in",
+      "mobile.pnb.co.in",
+      "upi.pnb.co.in",
+      "imps.pnb.co.in",
+      "neft.pnb.co.in",
+      "rtgs.pnb.co.in",
+      "swift.pnb.co.in",
+      "cms.pnb.co.in",
+      "treasury.pnb.co.in",
+      "dealer.pnb.co.in",
+      "crm.pnb.co.in",
+      "hr.pnb.co.in"
+    ]
+  }
+}

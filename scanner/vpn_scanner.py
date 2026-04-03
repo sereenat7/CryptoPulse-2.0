@@ -216,62 +216,50 @@ async def discover_vpn_endpoints(domain: str, subdomains: Set[str],
                 except socket.gaierror:
                     pass
 
-    # Method 3: Shodan search for VPN products
-    if shodan_api_key:
-        shodan_vpns = await _shodan_vpn_search(domain, shodan_api_key)
-        for svpn in shodan_vpns:
-            host = svpn.get("hostname", svpn.get("ip", ""))
-            if host and host not in seen_hosts:
-                seen_hosts.add(host)
-                vpn_endpoints.append({
-                    "hostname": host,
-                    "ip": svpn.get("ip"),
-                    "port": svpn.get("port"),
-                    "discovery_method": "shodan",
-                    "product": svpn.get("product", ""),
-                    "type": svpn.get("type", "unknown"),
-                    "shodan_data": svpn,
-                })
+    # Method 3: Local asset inventory search (replaces Shodan)
+    inventory_vpns = await _local_inventory_vpn_search(domain)
+    for ivpn in inventory_vpns:
+        host = ivpn.get("hostname", ivpn.get("ip", ""))
+        if host and host not in seen_hosts:
+            seen_hosts.add(host)
+            vpn_endpoints.append({
+                "hostname": host,
+                "ip": ivpn.get("ip"),
+                "port": ivpn.get("port"),
+                "discovery_method": "local_inventory",
+                "product": ivpn.get("product", ""),
+                "type": ivpn.get("type", "unknown"),
+            })
 
     logger.info(f"[VPN] Discovered {len(vpn_endpoints)} VPN endpoints for {domain}")
     return vpn_endpoints
 
 
-async def _shodan_vpn_search(domain: str, api_key: str) -> List[Dict]:
-    """Query Shodan for VPN products associated with a domain."""
+async def _local_inventory_vpn_search(domain: str) -> List[Dict]:
+    """
+    Offline replacement for Shodan VPN search.
+    Uses local asset inventory (config/asset_inventory.json) to find
+    known VPN endpoints. For PNB bank's air-gapped deployment.
+    """
     results = []
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            # Search for IKE services
-            queries = [
-                f'ssl.cert.subject.cn:"{domain}" port:4443,10443,8443',
-                f'org:"{domain.split(".")[0]}" port:500',
-            ]
-            for query in queries:
-                try:
-                    resp = await client.get(
-                        f"https://api.shodan.io/shodan/host/search",
-                        params={"key": api_key, "query": query, "minify": True},
-                    )
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        for match in data.get("matches", [])[:10]:
-                            product = match.get("product", "")
-                            vpn_type = "ssl-vpn"
-                            if match.get("port") in (500, 4500):
-                                vpn_type = "ipsec"
-                            results.append({
-                                "ip": match.get("ip_str"),
-                                "port": match.get("port"),
-                                "hostname": match.get("hostnames", [""])[0] if match.get("hostnames") else "",
-                                "product": product,
-                                "type": vpn_type,
-                                "org": match.get("org", ""),
-                            })
-                except Exception as e:
-                    logger.warning(f"[VPN] Shodan query failed: {e}")
+        from scanner.local_asset_inventory import get_vpn_endpoints
+        vpn_assets = get_vpn_endpoints(domain)
+        for asset in vpn_assets:
+            results.append({
+                "ip": asset.get("ip", ""),
+                "port": asset.get("port", 443),
+                "hostname": asset.get("hostname", ""),
+                "product": asset.get("product", ""),
+                "type": asset.get("service_type", "ssl-vpn"),
+                "org": asset.get("owner", ""),
+                "source": "local_inventory",
+            })
+        logger.info(f"[VPN] Local inventory returned {len(results)} VPN endpoints for {domain}")
+    except ImportError:
+        logger.warning("[VPN] Local inventory module not available")
     except Exception as e:
-        logger.warning(f"[VPN] Shodan VPN search error: {e}")
+        logger.warning(f"[VPN] Local inventory search error: {e}")
     return results
 
 

@@ -57,14 +57,14 @@ export default function Methodology() {
             {
               layer: '4',
               title: 'Internet-Wide Scan Databases',
-              desc: 'Shodan and Censys have already scanned the entire internet. We query their existing TLS data — cipher suites, certificate metadata, key algorithms — rather than rescanning.',
+              desc: 'Direct TLS scanning of internal infrastructure. We probe endpoints for cipher suites, certificate metadata, and key algorithms using our built-in scanner — no external APIs needed.',
               result: 'TLS fingerprints without active scanning',
               icon: Layers,
             },
             {
               layer: '5',
               title: 'Ecosystem-Specific Discovery',
-              desc: 'Unique to CryptoPulse. We cross-reference RBI Payment Aggregator Registry, NPCI member lists, URLScan third-party call maps, and annual report disclosures to identify every vendor in the bank\'s critical path.',
+              desc: 'Unique to CryptoPulse. We cross-reference the internal asset inventory (CMDB, API gateway configs, firewall rules, certificate evidence) to identify every vendor in the bank\'s critical path.',
               result: 'Complete vendor dependency map',
               icon: Network,
             },
@@ -414,12 +414,12 @@ export default function Methodology() {
         
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           {[
-            { source: 'Certificate Transparency Logs', provider: 'crt.sh, Google CT, Cloudflare CT' },
-            { source: 'Passive DNS', provider: 'SecurityTrails, CIRCL, RiskIQ' },
-            { source: 'Active Enumeration', provider: 'subfinder, dnsx, httpx (ProjectDiscovery)' },
-            { source: 'TLS Inspection', provider: 'sslyze (direct handshake analysis)' },
-            { source: 'Internet-wide Scans', provider: 'Shodan, Censys' },
-            { source: 'Browser API Mapping', provider: 'URLScan.io' },
+            { source: 'Internal Asset Inventory', provider: 'CMDB, config/asset_inventory.json' },
+            { source: 'Internal DNS Zone Records', provider: 'config/internal_subdomains.json' },
+            { source: 'Active Enumeration', provider: 'DNS brute-force (88 banking wordlist)' },
+            { source: 'TLS Inspection', provider: 'Direct TLS handshake analysis (offline)' },
+            { source: 'PKI Certificate Inventory', provider: 'config/cert_inventory.json' },
+            { source: 'Vendor Dependency Mapping', provider: 'CMDB, API Gateway, Firewall rules' },
           ].map((item, i) => (
             <div 
               key={i}

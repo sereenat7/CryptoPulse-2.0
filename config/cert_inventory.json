@@ -1,0 +1,34 @@
+{
+  "_comment": "PNB Internal PKI Certificate Inventory — Populate from CA/certificate management system",
+  "_instructions": "This file replaces Censys/crt.sh for certificate discovery. Export from your PKI or cert management platform.",
+  "last_updated": "2026-04-02T00:00:00Z",
+  "source": "Internal PKI / Certificate Management System",
+  "certificates": [
+    {
+      "subject_cn": "www.pnb.co.in",
+      "issuer": "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+      "serial_number": "0A:1B:2C:3D:4E:5F:6A:7B",
+      "not_before": "2026-01-15T00:00:00Z",
+      "not_after": "2027-01-15T23:59:59Z",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "key_algorithm": "RSA",
+      "key_size": 2048,
+      "san": ["www.pnb.co.in", "pnb.co.in"],
+      "fingerprint_sha256": "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99",
+      "associated_hosts": ["www.pnb.co.in"]
+    },
+    {
+      "subject_cn": "api.pnb.co.in",
+      "issuer": "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+      "serial_number": "1B:2C:3D:4E:5F:6A:7B:8C",
+      "not_before": "2026-02-01T00:00:00Z",
+      "not_after": "2027-02-01T23:59:59Z",
+      "signature_algorithm": "sha256WithRSAEncryption",
+      "key_algorithm": "RSA",
+      "key_size": 2048,
+      "san": ["api.pnb.co.in", "api-staging.pnb.co.in"],
+      "fingerprint_sha256": "BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA",
+      "associated_hosts": ["api.pnb.co.in"]
+    }
+  ]
+}

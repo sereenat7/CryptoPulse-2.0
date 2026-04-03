@@ -43,6 +43,7 @@ import ContagionAnalysis from '../components/ContagionAnalysis';
 import HNDLSimulator from '../components/HNDLSimulator';
 import IndiaNQMTracker from '../components/IndiaNQMTracker';
 import AssetOverview from '../components/AssetOverview';
+import MLRiskDashboard from '../components/MLRiskDashboard';
 import { API_BASE } from '../config';
 
 function getTier(qms) { return getTierFromQms(qms); }
@@ -124,6 +125,7 @@ export default function Results() {
     const [error, setError] = useState(null);
     const [remediationItems, setRemediationItems] = useState([]);
     const [expandedSections, setExpandedSections] = useState({});
+    const [mlRisk, setMlRisk] = useState(null);
     const [activeTab, setActiveTab] = useState('assessment');
     const [activeSubTab, setActiveSubTab] = useState({
         assessment: 'classify',
@@ -143,6 +145,7 @@ export default function Results() {
             icon: Target,
             subTabs: [
                 { key: 'classify', label: 'Classify', icon: Target },
+                { key: 'mlrisk', label: 'ML Risk', icon: Brain },
                 { key: 'analyze', label: 'Analyze', icon: Scan },
             ],
         },
@@ -279,6 +282,15 @@ export default function Results() {
 
         fetchResults();
     }, [scanId, domain]);
+
+    // Fetch ML risk data when scan results are available
+    useEffect(() => {
+        if (!scanId || !data) return;
+        fetch(`${API_BASE}/api/ml-risk/${scanId}`)
+            .then(r => r.ok ? r.json() : null)
+            .then(result => { if (result) setMlRisk(result); })
+            .catch(() => {}); // ML risk is optional enhancement
+    }, [scanId, data]);
 
     if (loading || !data) {
         return (
@@ -916,6 +928,18 @@ const displayYear = (typeof horizon === 'object'
                     </div>
                 </div>
             </div>
+            </div>
+            )}
+
+            {/* ═══════ TAB: ASSESSMENT > ML RISK ═══════ */}
+            {activeTab === 'assessment' && activeSubTab.assessment === 'mlrisk' && (
+            <div style={{ animation: 'tabFadeIn 0.3s ease-out' }}>
+            <PhaseDivider id="phase-mlrisk" icon={<Brain size={16} color="#111111" />} label="ML Risk" sublabel="XGBoost-powered quantum risk classification with SHAP explainability" />
+
+            <div style={{ ...cardStyle, marginBottom: '2rem' }}>
+                <MLRiskDashboard scanId={scanId} mlRisk={mlRisk} scanResults={data} />
+            </div>
+
             </div>
             )}
 
