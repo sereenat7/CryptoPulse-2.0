@@ -309,14 +309,30 @@ class ScanRequest(BaseModel):
     domain: str
     email: Optional[str] = None
     scan_modules: Optional[list[str]] = None  # e.g. ["tls", "vpn", "api", "headers", "dnssec", "ecosystem"]
+    scan_scope: Optional[str] = "external"  # "external" | "internal" | "full"
 
     @field_validator("domain")
     @classmethod
     def clean_domain(cls, v):
         return v.strip().lower().replace("https://", "").replace("http://", "").rstrip("/").split(":")[0]
 
+    @field_validator("scan_scope")
+    @classmethod
+    def validate_scope(cls, v):
+        allowed = ("external", "internal", "full")
+        if v and v.lower().strip() not in allowed:
+            return "external"
+        return v.lower().strip() if v else "external"
+
 # All available scan modules — used for validation and UI
 SCAN_MODULES_ALL = ["tls", "vpn", "api", "headers", "dnssec", "ecosystem"]
+
+# Scan scope options — used for validation and UI
+SCAN_SCOPES = {
+    "external": {"label": "External (Public-Facing)", "description": "Scan all internet-exposed assets of the domain — TLS, DNS, HTTP headers, APIs, VPN endpoints visible from outside."},
+    "internal": {"label": "Internal (Supporting Systems)", "description": "Scan internal systems that support public-facing apps — via CMDB, DNS zones, load balancers, firewalls, PKI, SIEM, Kubernetes connectors."},
+    "full": {"label": "Full (External + Internal)", "description": "Comprehensive scan: discover public assets AND trace their internal dependencies. Cross-zone risk analysis included."},
+}
 
 
 class BankCheckRequest(BaseModel):
@@ -1094,6 +1110,9 @@ async def start_scan(request: ScanRequest, req: Request):
     if request.scan_modules:
         scan_modules = [m for m in request.scan_modules if m in SCAN_MODULES_ALL]
 
+    # Validate scan_scope
+    scan_scope = request.scan_scope or "external"
+
     SCAN_STORE[scan_id] = {
         "scanId": scan_id,
         "domain": domain,
@@ -1104,15 +1123,18 @@ async def start_scan(request: ScanRequest, req: Request):
         "startTime": datetime.now(timezone.utc).isoformat(),
         "results": None,
         "scan_modules": scan_modules,
+        "scan_scope": scan_scope,
     }
     WATCHERS_STORE[scan_id] = 1
 
     modules_param = f"&modules={','.join(scan_modules)}" if scan_modules else ""
+    scope_param = f"&scope={scan_scope}"
     return {
         "scanId": scan_id,
         "domain": domain,
         "status": "pending",
-        "watchUrl": f"/scan/{scan_id}?domain={domain}{modules_param}"
+        "scan_scope": scan_scope,
+        "watchUrl": f"/scan/{scan_id}?domain={domain}{modules_param}{scope_param}"
     }
 
 
@@ -1184,7 +1206,7 @@ async def check_task_status(task_id: str):
         raise HTTPException(status_code=500, detail=f"Could not check task: {str(e)}")
 
 
-async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep", scan_modules: Optional[list[str]] = None):
+async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep", scan_modules: Optional[list[str]] = None, scan_scope: str = "external"):
     """
     REAL multi-layer scanning pipeline with SSE progress streaming.
 
@@ -1192,8 +1214,13 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
     scan_modules: optional list to restrict which modules run.
         Valid values: "tls", "vpn", "api", "headers", "dnssec", "ecosystem"
         When None or empty, all modules run (default behaviour).
+    scan_scope: controls what gets scanned.
+        "external" — only public-facing, internet-exposed assets
+        "internal" — only internal systems supporting public apps (via connectors)
+        "full"     — both external + internal, with cross-zone dependency tracing
 
-    Layer 1: CT Log search via crt.sh
+    Layer 1: CT Log search via crt.sh (external/full)
+    Layer 1.2: Internal System Connectors (internal/full)
     Layer 1.5 (aggressive): DNS brute-force + passive DNS + OSINT + SPF/DMARC mining
     Layer 2: DNS resolution of discovered subdomains
     Layer 3: TLS handshake scanning of live hosts (module: tls)
@@ -1207,6 +1234,15 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
     Every data point comes from a real network operation.
     """
     is_aggressive = scan_mode == "aggressive"
+
+    # Validate scan_scope
+    if scan_scope not in ("external", "internal", "full"):
+        scan_scope = "external"
+
+    # Scope-derived flags
+    scan_public = scan_scope in ("external", "full")
+    scan_internal = scan_scope in ("internal", "full")
+
     # If scan_modules is None/empty, run everything; otherwise validate & use as filter
     if scan_modules:
         enabled_modules = set(m.lower().strip() for m in scan_modules if m.lower().strip() in SCAN_MODULES_ALL)
@@ -1235,17 +1271,27 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
     # Check for cached CT/DNS/TLS results (avoids redundant lookups on re-scans)
     cached = _get_cached_scan(domain)
 
+    # Emit scan scope banner
+    step += 1
+    scope_labels = {"external": "EXTERNAL (Public-Facing)", "internal": "INTERNAL (Supporting Systems)", "full": "FULL (External + Internal)"}
+    yield emit(step, f"[SCOPE] Scan mode: {scope_labels.get(scan_scope, scan_scope)} — {scan_mode.upper()}", 2)
+    await asyncio.sleep(0.3)
+
     # ═══════════════════════════════════════════════════════════════
-    # LAYER 1: Certificate Transparency Log Search
+    # LAYER 1: Certificate Transparency Log Search (external/full only)
     # ═══════════════════════════════════════════════════════════════
     step += 1
-    if cached and cached.get("ct_subdomains"):
-        subdomains = cached["ct_subdomains"]
-        yield emit(step, f"[CT] Using cached CT results — {len(subdomains)} subdomains (cache TTL: {SCAN_CACHE_TTL}s)", 5)
+    if scan_public:
+        if cached and cached.get("ct_subdomains"):
+            subdomains = cached["ct_subdomains"]
+            yield emit(step, f"[CT] Using cached CT results — {len(subdomains)} subdomains (cache TTL: {SCAN_CACHE_TTL}s)", 5)
+        else:
+            yield emit(step, f"[CT] Querying crt.sh Certificate Transparency logs for *.{domain}", 5)
+            await asyncio.sleep(0.3)
+            subdomains = await ct_log_search(domain, timeout=30)
     else:
-        yield emit(step, f"[CT] Querying crt.sh Certificate Transparency logs for *.{domain}", 5)
-        await asyncio.sleep(0.3)
-        subdomains = await ct_log_search(domain, timeout=30)
+        subdomains = set()
+        yield emit(step, f"[CT] Skipped — internal-only scope (no public CT log search)", 5)
 
     # Always include the main domain
     subdomains.add(domain)
@@ -1257,30 +1303,48 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
 
     # ═══════════════════════════════════════════════════════════════
     # LAYER 1.2: Internal System Connectors (CMDB, DNS, API-GW, LB, FW, PKI, SIEM, K8s)
+    # For internal/full scope: MANDATORY — this is the primary discovery method
+    # For external scope: optional enrichment (connector data still adds context)
     # ═══════════════════════════════════════════════════════════════
     connector_assets = []
+    internal_assets = []  # Assets specifically from internal zone
     try:
         mgr = _get_connector_manager()
         if mgr and mgr.get_enabled_connectors():
             step += 1
             enabled = mgr.get_enabled_connectors()
-            yield emit(step, f"[CONNECTORS] Querying {len(enabled)} internal systems: {', '.join(enabled)}", 11)
+            if scan_internal:
+                yield emit(step, f"[CONNECTORS] Querying {len(enabled)} internal systems (PRIMARY discovery for internal scope): {', '.join(enabled)}", 11)
+            else:
+                yield emit(step, f"[CONNECTORS] Querying {len(enabled)} internal systems for enrichment: {', '.join(enabled)}", 11)
             connector_assets = await mgr.discover_all(domain)
-            # Add connector-discovered hostnames to subdomain set
+
+            # Separate internal vs external assets from connectors
             for asset in connector_assets:
                 h = asset.get("hostname", "")
+                zone = asset.get("zone", "unknown")
                 if h and "." in h:
                     subdomains.add(h)
+                # Track internal-zone assets for internal/full scope
+                if zone in ("internal", "management") or asset.get("environment") in ("internal", "staging", "dr"):
+                    internal_assets.append(asset)
+
             step += 1
-            yield emit(step, f"[CONNECTORS] Discovered {len(connector_assets)} assets from internal systems ({len(subdomains)} total subdomains)", 12)
+            zone_summary = f" ({len(internal_assets)} internal, {len(connector_assets) - len(internal_assets)} DMZ/external)"
+            yield emit(step, f"[CONNECTORS] Discovered {len(connector_assets)} assets from internal systems{zone_summary} ({len(subdomains)} total subdomains)", 12)
+        elif scan_internal:
+            step += 1
+            yield emit(step, f"[CONNECTORS] WARNING: No connectors enabled — internal scanning requires connectors (CMDB, DNS zones, LB, etc.)", 11)
+            step += 1
+            yield emit(step, f"[CONNECTORS] Configure connectors in Settings or config/connectors.yaml for internal asset discovery", 12)
     except Exception as e:
         logger.warning(f"Connector discovery error: {e}")
 
     # ═══════════════════════════════════════════════════════════════
-    # LAYER 1.5 (aggressive): DNS Brute-Force + Passive DNS + OSINT
+    # LAYER 1.5 (aggressive, external/full): DNS Brute-Force + Passive DNS + OSINT
     # ═══════════════════════════════════════════════════════════════
     dns_mined_vendors = []
-    if is_aggressive:
+    if is_aggressive and scan_public:
         step += 1
         yield emit(step, f"[AGGRESSIVE] Running DNS brute-force + passive DNS + SPF/DMARC mining", 14)
 
@@ -1424,13 +1488,13 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
         await asyncio.sleep(0.3)
 
     # ═══════════════════════════════════════════════════════════════
-    # LAYER 4: CNAME Chain Ecosystem Discovery
+    # LAYER 4: CNAME Chain Ecosystem Discovery (external/full)
     # ═══════════════════════════════════════════════════════════════
     vendor_data = {}
     vendor_tls_results = {}
     ecosystem_hosts = set()
 
-    if "ecosystem" in enabled_modules:
+    if "ecosystem" in enabled_modules and scan_public:
         step += 1
         yield emit(step, f"[ECOSYSTEM] Resolving CNAME chains for vendor discovery", 58)
 
@@ -1507,9 +1571,34 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
                         "is_cdn_edge": False,
                         "scannable_domain": vd,
                     }
+    elif not scan_public and "ecosystem" in enabled_modules:
+        step += 1
+        yield emit(step, f"[ECOSYSTEM] Skipped (internal-only scope — no CNAME ecosystem discovery)", 68)
     else:
         step += 1
         yield emit(step, f"[ECOSYSTEM] Skipped (not selected)", 68)
+
+    # ═══════════════════════════════════════════════════════════════
+    # LAYER 4.5: Internal Dependency Tracing (internal/full scope)
+    # Traces public → LB/VIP → backend pool → app server → database chains
+    # ═══════════════════════════════════════════════════════════════
+    if scan_internal and connector_assets:
+        step += 1
+        # Build dependency chains from connector data
+        internal_deps = []
+        lb_backends = [a for a in connector_assets if a.get("source") in ("load_balancer", "api_gateway")]
+        fw_nats = [a for a in connector_assets if a.get("source") == "firewall"]
+        k8s_services = [a for a in connector_assets if a.get("source") == "kubernetes"]
+        pki_certs = [a for a in connector_assets if a.get("source") == "pki"]
+        siem_events = [a for a in connector_assets if a.get("source") == "siem"]
+
+        yield emit(step, f"[INTERNAL] Tracing internal dependency chains: "
+                   f"{len(lb_backends)} LB/gateway backends, "
+                   f"{len(fw_nats)} firewall NAT rules, "
+                   f"{len(k8s_services)} K8s services, "
+                   f"{len(pki_certs)} PKI certificates, "
+                   f"{len(siem_events)} SIEM-observed hosts", 69)
+        await asyncio.sleep(0.3)
 
     # ═══════════════════════════════════════════════════════════════
     # LAYER 5: VPN Discovery & Scanning
@@ -2012,6 +2101,8 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
         "scanId": scan_id,
         "domain": domain,
         "scanDate": datetime.now(timezone.utc).isoformat(),
+        "scanScope": scan_scope,
+        "scanScopeLabel": scope_labels.get(scan_scope, scan_scope),
         "tlsVersion": primary_tls.get("tls_version", "Unknown"),
         "cipherSuite": primary_tls.get("cipher_suite", "Unknown"),
         "keyInfo": primary_tls.get("key_info", {"algorithm": "Unknown", "size": "Unknown"}),
@@ -2101,6 +2192,28 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
             if r.get("chain_validation", {}).get("issues")
         ],
         "source": "real_scan",
+        # ── Scan Scope & Internal Discovery ──
+        "connectorAssets": [
+            {
+                "hostname": a.get("hostname", ""),
+                "ip": a.get("ip", ""),
+                "port": a.get("port", ""),
+                "service_type": a.get("service_type", ""),
+                "zone": a.get("zone", "unknown"),
+                "environment": a.get("environment", ""),
+                "source": a.get("source", ""),
+                "criticality": a.get("criticality", ""),
+            }
+            for a in connector_assets
+        ] if scan_internal else [],
+        "connectorAssetCount": len(connector_assets),
+        "internalAssetCount": len(internal_assets),
+        "zoneSummary": {
+            "dmz": len([a for a in connector_assets if a.get("zone") == "dmz"]),
+            "internal": len([a for a in connector_assets if a.get("zone") in ("internal", "management")]),
+            "external": len([a for a in connector_assets if a.get("zone") == "external"]),
+            "unknown": len([a for a in connector_assets if a.get("zone", "unknown") == "unknown"]),
+        },
     }
 
     # Calculate regulatory compliance from assembled results
@@ -2158,8 +2271,19 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
               http_security_avg=round(sum(r.get("security_headers", {}).get("score", 0) for r in http_security_results) / max(len(http_security_results), 1)),
               dnssec_enabled=dnssec_result.get("enabled", False))
 
+    # Coverage statement based on scope
+    scope_summary = ""
+    if scan_scope == "external":
+        scope_summary = f"External: {len(successful_tls)} public endpoints scanned"
+    elif scan_scope == "internal":
+        scope_summary = f"Internal: {len(connector_assets)} assets from connectors, {len(successful_tls)} endpoints probed"
+    else:
+        scope_summary = (f"Full: {len(successful_tls)} endpoints scanned, "
+                        f"{len(connector_assets)} connector assets, "
+                        f"{len(internal_assets)} internal systems")
+
     step += 1
-    yield emit(step, f"[COMPLETE] Scan finished — {len(successful_tls)} endpoints, {len(vendor_data)} vendors, Bank QMS: {bank_score_display}", 100)
+    yield emit(step, f"[COMPLETE] Scan finished — {scope_summary}, {len(vendor_data)} vendors, Bank QMS: {bank_score_display}", 100)
     await asyncio.sleep(0.5)
 
     yield {
@@ -2168,6 +2292,7 @@ async def real_scan_pipeline(scan_id: str, domain: str, scan_mode: str = "deep",
             "status": "done",
             "scanId": scan_id,
             "domain": domain,
+            "scanScope": scan_scope,
             "bankQms": bank_qms_data["score"],
             "ecosystemQms": ecosystem_qms_data["score"],
             "resultsUrl": f"/results/{scan_id}?domain={domain}",
@@ -2213,7 +2338,15 @@ async def scan_stream(domain: str, request: Request, scan_id: Optional[str] = No
     modules_param = request.query_params.get("modules", "")
     scan_modules = [m.strip() for m in modules_param.split(",") if m.strip()] if modules_param else None
 
-    return EventSourceResponse(real_scan_pipeline(scan_id, domain, scan_mode=scan_mode, scan_modules=scan_modules))
+    # Extract scan scope (external/internal/full)
+    scan_scope = request.query_params.get("scope", "external")
+    if scan_scope not in ("external", "internal", "full"):
+        scan_scope = "external"
+    # If SCAN_STORE has a scope from /api/scan/start, prefer that
+    if scan_id in SCAN_STORE and SCAN_STORE[scan_id].get("scan_scope"):
+        scan_scope = SCAN_STORE[scan_id]["scan_scope"]
+
+    return EventSourceResponse(real_scan_pipeline(scan_id, domain, scan_mode=scan_mode, scan_modules=scan_modules, scan_scope=scan_scope))
 
 
 @app.get("/api/scan/modules")
@@ -2227,6 +2360,22 @@ def get_scan_modules():
             {"id": "headers", "label": "HTTP Security Headers", "description": "HSTS, CSP, CORS, X-Frame-Options, misconfiguration probes", "required": False},
             {"id": "dnssec", "label": "DNSSEC", "description": "DNSSEC chain-of-trust validation and DNS spoofing risk", "required": False},
             {"id": "ecosystem", "label": "Vendor Ecosystem", "description": "CNAME chain vendor discovery, third-party TLS scanning, ecosystem QMS", "required": False},
+        ]
+    }
+
+
+@app.get("/api/scan/scopes")
+def get_scan_scopes():
+    """Return available scan scope options for the UI."""
+    return {
+        "scopes": [
+            {
+                "id": scope_id,
+                "label": scope_info["label"],
+                "description": scope_info["description"],
+                "default": scope_id == "external",
+            }
+            for scope_id, scope_info in SCAN_SCOPES.items()
         ]
     }
 

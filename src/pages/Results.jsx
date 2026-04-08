@@ -370,6 +370,20 @@ export default function Results() {
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#111111', background: '#48ba34', padding: '2px 8px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, border: '2px solid #000000' }}>
                                 <CheckCircle2 size={12} /> {data.source === 'real_scan' ? 'Live Scan' : String(data.source || 'real_scan').replace('_', ' ')}
                             </span>
+                            {data.scanScope && (
+                                <>
+                                    <span style={{ opacity: 0.5 }}>|</span>
+                                    <span style={{
+                                        display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
+                                        color: '#111111',
+                                        background: data.scanScope === 'external' ? '#48ba34' : data.scanScope === 'internal' ? '#3b82f6' : '#f59e0b',
+                                        padding: '2px 8px', borderRadius: '6px', fontSize: '0.75rem',
+                                        fontWeight: 700, border: '2px solid #000000',
+                                    }}>
+                                        {data.scanScope === 'external' ? 'External' : data.scanScope === 'internal' ? 'Internal' : 'Full'}
+                                    </span>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1529,6 +1543,53 @@ const displayYear = (typeof horizon === 'object'
             <div style={{ marginBottom: '2rem' }}>
                 <AssetOverview scanId={scanId} />
             </div>
+
+            {/* Zone Summary — shown when scan has connector/internal data */}
+            {(data.connectorAssetCount > 0 || data.zoneSummary) && (
+            <div style={{
+                background: '#FFFFFF', border: '3px solid #000000', borderRadius: '12px',
+                padding: '1.25rem', marginBottom: '2rem', boxShadow: '4px 4px 0px #000000',
+            }}>
+                <h3 style={{ fontSize: '0.85rem', fontWeight: 800, fontFamily: 'var(--font-mono)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '1rem', color: '#111' }}>
+                    Network Zone Distribution
+                    {data.scanScope && (
+                        <span style={{
+                            marginLeft: '0.75rem', fontSize: '0.7rem', fontWeight: 700,
+                            padding: '2px 8px', borderRadius: '6px',
+                            background: data.scanScope === 'external' ? '#48ba3420' : data.scanScope === 'internal' ? '#3b82f620' : '#f59e0b20',
+                            color: data.scanScope === 'external' ? '#48ba34' : data.scanScope === 'internal' ? '#3b82f6' : '#f59e0b',
+                            border: `1px solid ${data.scanScope === 'external' ? '#48ba34' : data.scanScope === 'internal' ? '#3b82f6' : '#f59e0b'}`,
+                        }}>
+                            {data.scanScopeLabel || data.scanScope}
+                        </span>
+                    )}
+                </h3>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
+                    {[
+                        { label: 'DMZ', count: data.zoneSummary?.dmz || 0, color: '#48ba34', desc: 'Internet-facing' },
+                        { label: 'Internal', count: data.zoneSummary?.internal || 0, color: '#3b82f6', desc: 'Backend systems' },
+                        { label: 'External', count: data.zoneSummary?.external || 0, color: '#f59e0b', desc: 'Public assets' },
+                        { label: 'Unknown', count: data.zoneSummary?.unknown || 0, color: '#999', desc: 'Unclassified' },
+                    ].map(zone => (
+                        <div key={zone.label} style={{
+                            padding: '0.75rem', background: `${zone.color}08`,
+                            border: `2px solid ${zone.color}30`, borderRadius: '8px', textAlign: 'center',
+                        }}>
+                            <div style={{ fontSize: '1.5rem', fontWeight: 900, color: zone.color, fontFamily: 'var(--font-mono)' }}>
+                                {zone.count}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#111', textTransform: 'uppercase' }}>{zone.label}</div>
+                            <div style={{ fontSize: '0.65rem', color: '#888' }}>{zone.desc}</div>
+                        </div>
+                    ))}
+                </div>
+                {data.connectorAssetCount > 0 && (
+                    <div style={{ marginTop: '0.75rem', fontSize: '0.75rem', color: '#666', fontFamily: 'var(--font-mono)' }}>
+                        Total connector assets: {data.connectorAssetCount} &middot; Internal: {data.internalAssetCount || 0}
+                    </div>
+                )}
+            </div>
+            )}
             </div>
             )}
 

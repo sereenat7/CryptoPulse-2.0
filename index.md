@@ -34,6 +34,7 @@
 | `eslint.config.js` | ESLint rules: React hooks, unused vars (allow uppercase), ignores dist/node_modules. |
 | `vercel.json` | Vercel deployment config (frontend hosting). |
 | `render.yaml` | Render deployment manifest (backend). |
+| `IMPLEMENTATION_PLAN.md` | Scanner implementation plan for dual-mode (external + internal) scanning. 5 phases covering scan scope selection, external pipeline, internal pipeline via connectors, cross-zone linking, and zone-grouped reporting. |
 | `explain_features.py` | CLI utility to print ML model feature importances and SHAP explanations in human-readable form. |
 | `demo_three_scanners.py` | Demo script running TLS, VPN, and API scanner scenarios for presentations. |
 | `components.json` | UI component library config (shadcn/ui or similar). |
@@ -80,9 +81,9 @@
 |---|---|
 | `scanner/__init__.py` | Package init — eagerly imports the full scanner chain. **Note**: importing any scanner module triggers this entire chain; requires all deps to be installed. |
 | `scanner/models.py` | Pydantic data models: `TLSProbeResult`, `CipherProbeResult`, `CertificateInfo`, `RiskFinding`, `Severity` (CRITICAL/HIGH/MEDIUM/LOW/INFO), `RiskCategory`, `ALPNResult`, `ConsistencyResult`. |
-| `scanner/pipeline.py` | Discovery-first scan orchestrator. Scan modes: quick, standard, deep, aggressive. Stages: graph build (crawler) → classify → probe → correlate (vendor linker) → scoring → summary. Stage 1 replaced with `AssetCrawler`; `_stage_correlate()` runs `VendorLinker` after probing. |
+| `scanner/pipeline.py` | Discovery-first scan orchestrator. Scan modes: quick, standard, deep, aggressive. **Scan scopes: external (public-facing), internal (supporting systems via connectors), full (both + cross-zone tracing).** Stages: graph build (crawler) → classify → probe → correlate (vendor linker) → scoring → summary. Stage 1 replaced with `AssetCrawler`; `_stage_correlate()` runs `VendorLinker` after probing. |
 | `scanner/asset_graph.py` | Asset graph data model. `NodeType` enum (domain/hostname/ip/vip/api_route/vpn_endpoint/certificate/vendor/service), `EdgeType` enum (resolves_to/cname_to/uses_cert/backed_by/routed_to/nat_to/uses_vendor/subdomain_of/cert_san/fronted_by/ingress_for). `AssetNode`, `AssetEdge` dataclasses. `AssetGraph` class with `add_node()`, `add_edge()`, `get_node()`, `nodes_by_type()`, `to_dict()`, `summary()`. |
-| `scanner/crawler.py` | Frontier-based asset discovery engine. `AssetCrawler` seeds from local inventory + connectors then recursively expands via DNS expander (A/CNAME/brute-force/MX), TLS expander (cert SANs → new hostnames), HTTP expander (page/JS link + API path extraction), VPN expander (port probing), and connector expander (internal support chain). Returns populated `AssetGraph`. `get_scannable_hosts()` produces host_info list for pipeline. |
+| `scanner/crawler.py` | Frontier-based asset discovery engine. `AssetCrawler` seeds from local inventory + connectors then recursively expands via DNS expander (A/CNAME/brute-force/MX), TLS expander (cert SANs → new hostnames), HTTP expander (page/JS link + API path extraction), VPN expander (port probing), and connector expander (internal support chain). **Accepts `scan_scope` parameter (external/internal/full) to control discovery strategy and IP filtering.** Returns populated `AssetGraph`. `get_scannable_hosts()` produces scope-filtered host_info list for pipeline. |
 | `scanner/node_classifier.py` | Maps asset graph node types to ordered scan plans. `classify_node(node)` returns `ScanPlan` list of `{module, priority, target, port}` dicts. `to_host_info(node)` converts node to pipeline-compatible host_info dict. |
 | `scanner/vendor_linker.py` | Evidence-based vendor dependency graph builder. `VendorLinker.link_vendors()` collects vendor evidence from graph nodes and connector assets, applies confidence weights (CMDB 1.0 → HTTP 0.5), materialises `VENDOR` nodes and `USES_VENDOR` edges. `build_vendor_summary(graph)` quick helper for pipeline reporting. |
 
@@ -185,9 +186,9 @@ All connectors extend `BaseConnector` from `__init__.py`. Each supports two mode
 |---|---|
 | `Landing.jsx` | Citizen portal homepage. Quick-scan targets include `pnb.bank.in`. Bank picker, scan form, feature highlights, regulatory urgency messaging. |
 | `Scanning.jsx` | Real-time scan progress page. Connects to SSE stream (`/scan/{scanId}`), renders step-by-step pipeline progress, module status badges, live watcher count. |
-| `Results.jsx` | Main results page (largest frontend file). Tab layout: Assessment (Classify, ML Risk, Analyze), Remediation (Recommend, Remediate), Intelligence (Predict, Simulate, Contagion), Governance (Comply, NQM, Innovate, Certify), Overview (Discovery, Inventory, Crypto, Alerts). Fetches ML risk from `/api/ml-risk/{scanId}` after scan loads. |
+| `Results.jsx` | Main results page (largest frontend file). Tab layout: Assessment (Classify, ML Risk, Analyze), Remediation (Recommend, Remediate), Intelligence (Predict, Simulate, Contagion), Governance (Comply, NQM, Innovate, Certify), Overview (Discovery, Inventory, Crypto, Alerts). **Shows scan scope badge (External/Internal/Full) and Network Zone Distribution panel (DMZ/Internal/External/Unknown counts).** Fetches ML risk from `/api/ml-risk/{scanId}` after scan loads. |
 | `Dashboard.jsx` | Enterprise dashboard. Scan history, QMS trend chart, recent findings, asset count, threat level gauge. |
-| `Enterprise.jsx` | Enterprise portal landing. Scan initiation, module selection (TLS/VPN/API/Headers/DNSSEC/Ecosystem), scan mode selector. |
+| `Enterprise.jsx` | Enterprise portal landing. Scan initiation, module selection (TLS/VPN/API/Headers/DNSSEC/Ecosystem), **scan scope selector (External/Internal/Full)**, scan mode selector. |
 | `BankVerdict.jsx` | Single bank deep-dive. QMS score gauge, DEFCON threat level, findings by category, compliance status. |
 | `Leaderboard.jsx` | All-banks ranking by QMS score. Tier distribution pie chart, industry stats, score trends. |
 | `EcosystemGraph.jsx` | Interactive D3/force-directed vendor dependency graph. Nodes: bank asset + vendors. Edges: CNAME/API/CDN/payment relationships. |
@@ -270,7 +271,7 @@ Locations where `pnb.bank.in` appears:
 | Group | Key Endpoints |
 |---|---|
 | Auth | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` |
-| Scan | `POST /api/scan/start`, `GET /scan/{scanId}` (SSE), `GET /api/results/{scanId}`, `GET /api/scan/modules` |
+| Scan | `POST /api/scan/start` (accepts `scan_scope`: external/internal/full), `GET /scan/{scanId}` (SSE), `GET /api/results/{scanId}`, `GET /api/scan/modules`, `GET /api/scan/scopes` |
 | ML | `GET /api/ml-risk/{scanId}`, `GET /api/ml-model/info`, `GET /api/ml-model/features/{scanId}` |
 | Inventory | `GET /api/inventory/health`, `GET /api/inventory/vendors/{scanId}` |
 | Connectors | `GET /api/connectors/health`, `GET /api/connectors/discover`, `GET /api/connectors/discover/{name}`, `GET /api/connectors/zones/{ip}` |
@@ -317,4 +318,4 @@ CryptoPulse runs fully air-gapped. Every external dependency is replaced:
 
 ---
 
-*Last updated: 2026-04-03 — added asset_graph, crawler, node_classifier, vendor_linker; refactored pipeline to discovery-first*
+*Last updated: 2026-04-08 — added scan_scope (external/internal/full) to pipeline, crawler, API, Enterprise UI, Results page; added zone-grouped results display; added /api/scan/scopes endpoint*

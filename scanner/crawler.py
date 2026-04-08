@@ -91,12 +91,18 @@ class AssetCrawler:
         self,
         domain: str,
         mode: str = "standard",
+        scan_scope: str = "external",
     ):
         self.seed_domain = domain.strip().lower()
         self.root_domain = extract_root_domain(self.seed_domain)
         self.mode = mode if mode in _MODE_DEPTH else "standard"
         self.max_depth = _MODE_DEPTH[self.mode]
         self.max_nodes = _MODE_MAX_NODES[self.mode]
+
+        # Scan scope: "external" | "internal" | "full"
+        self.scan_scope = scan_scope if scan_scope in ("external", "internal", "full") else "external"
+        self.scan_public = self.scan_scope in ("external", "full")
+        self.scan_internal = self.scan_scope in ("internal", "full")
 
         self.graph = AssetGraph()
         self._frontier: deque = deque()
@@ -120,21 +126,45 @@ class AssetCrawler:
         """
         Return host_info dicts for nodes the pipeline should actively probe.
         Covers HOSTNAME, VIP, DOMAIN, and VPN_ENDPOINT nodes.
+        Filters by scan_scope:
+          - external: only public-facing nodes (no internal/management zone)
+          - internal: only internal/management zone nodes + nodes supporting public apps
+          - full: all scannable nodes
         """
         from scanner.node_classifier import to_host_info
         scannable_types = {
             NodeType.HOSTNAME, NodeType.VIP, NodeType.DOMAIN, NodeType.VPN_ENDPOINT
         }
-        return [
-            to_host_info(n)
-            for n in self.graph.nodes.values()
-            if n.node_type in scannable_types
-        ]
+        hosts = []
+        for n in self.graph.nodes.values():
+            if n.node_type not in scannable_types:
+                continue
+
+            zone = (n.metadata or {}).get("zone", n.zone or "unknown")
+
+            if self.scan_scope == "external":
+                # Skip clearly internal nodes for external-only scans
+                if zone in ("internal", "management"):
+                    continue
+            elif self.scan_scope == "internal":
+                # For internal scans, include internal/management zone + nodes that support public apps
+                if zone not in ("internal", "management") and not n.supports_public_app:
+                    # Also include DMZ nodes since they bridge public/internal
+                    if zone != "dmz":
+                        continue
+
+            host_info = to_host_info(n)
+            host_info["zone"] = zone
+            host_info["scan_scope"] = self.scan_scope
+            hosts.append(host_info)
+
+        return hosts
 
     # ── Seed ──────────────────────────────────────────────────────────────────
 
     async def _seed(self):
-        """Build initial frontier from root domain + local inventory + connectors."""
+        """Build initial frontier from root domain + local inventory + connectors.
+        Respects scan_scope: external skips connectors, internal prioritises connectors."""
         root_node = self.graph.add_node(
             NodeType.DOMAIN,
             self.root_domain,
@@ -155,12 +185,20 @@ class AssetCrawler:
             self.graph.add_edge(seed_node, root_node, EdgeType.SUBDOMAIN_OF, source="seed")
             self._enqueue(seed_node, 0, "seed_domain")
 
-        await self._seed_from_inventory(root_node)
-        await self._seed_from_connectors()
+        # External/Full: seed from local asset inventory (public-facing assets)
+        if self.scan_public:
+            await self._seed_from_inventory(root_node)
+
+        # Internal/Full: seed from internal system connectors (CMDB, DNS zones, LB, FW, PKI, SIEM, K8s)
+        if self.scan_internal:
+            await self._seed_from_connectors()
+        elif self.scan_public:
+            # Even external scans benefit from connector context (e.g. DNS zone data)
+            await self._seed_from_connectors()
 
         logger.info(
             f"[Crawler] Seeded {len(self._frontier)} frontier items "
-            f"for {self.seed_domain}"
+            f"for {self.seed_domain} (scope={self.scan_scope})"
         )
 
     async def _seed_from_inventory(self, root_node: AssetNode):
@@ -684,7 +722,8 @@ class AssetCrawler:
     def _ip_allowed(self, ip_str: str) -> bool:
         try:
             ip = ipaddress.ip_address(ip_str)
-            if ALLOW_PRIVATE_IPS:
+            # Internal/full scope always allows private IPs (that's the whole point)
+            if self.scan_internal or ALLOW_PRIVATE_IPS:
                 return True
             return not any(ip in net for net in BLOCKED_RANGES)
         except ValueError:

@@ -26,10 +26,18 @@ export default function Scanning() {
     const maxRetries = 3;
     const scanMode = searchParams.get('mode') || 'deep';
     const scanModules = searchParams.get('modules') || '';
+    const scanScope = searchParams.get('scope') || 'external';
+
+    // Scope labels for display
+    const scopeLabels = {
+        external: 'External (Public-Facing)',
+        internal: 'Internal (Supporting Systems)',
+        full: 'Full (External + Internal)',
+    };
 
     // Pipeline phases config
     const pipelinePhases = [
-        { key: 'discovery', label: 'Discovery', icon: Search, minPct: 0 },
+        { key: 'discovery', label: scanScope === 'internal' ? 'Internal Discovery' : scanScope === 'full' ? 'Full Discovery' : 'Discovery', icon: Search, minPct: 0 },
         { key: 'dns', label: 'DNS Resolution', icon: Globe, minPct: 20 },
         { key: 'tls', label: 'TLS Handshake', icon: Lock, minPct: 40 },
         { key: 'ecosystem', label: 'Ecosystem', icon: Network, minPct: 60 },
@@ -38,7 +46,11 @@ export default function Scanning() {
 
     // Phase explainer text
     const phaseExplainers = {
-        discovery: 'Querying Certificate Transparency logs to find all subdomains...',
+        discovery: scanScope === 'internal'
+            ? 'Querying internal connectors (CMDB, DNS zones, LB, firewalls, PKI, SIEM, K8s)...'
+            : scanScope === 'full'
+            ? 'Discovering public assets + querying internal system connectors...'
+            : 'Querying Certificate Transparency logs to find all subdomains...',
         dns: 'Resolving hostnames and mapping CNAME chains...',
         tls: 'Performing real TLS handshakes to extract cipher suites...',
         ecosystem: 'Mapping third-party vendor dependencies...',
@@ -86,7 +98,7 @@ export default function Scanning() {
 
         const connect = () => {
             // Build SSE URL with scan mode
-            let url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}&mode=${encodeURIComponent(scanMode)}${scanModules ? `&modules=${encodeURIComponent(scanModules)}` : ''}`;
+            let url = `${API_BASE}/api/scan/stream?domain=${encodeURIComponent(targetDomain)}&scan_id=${encodeURIComponent(scanId || '')}&mode=${encodeURIComponent(scanMode)}&scope=${encodeURIComponent(scanScope)}${scanModules ? `&modules=${encodeURIComponent(scanModules)}` : ''}`;
 
             // Add auth token to URL if available (EventSource doesn't support custom headers)
             if (session?.access_token) {

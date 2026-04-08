@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { CheckCircle2, AlertTriangle, ArrowRight, FileText, DollarSign, BookOpen, Search, Layers, Loader2, Shield, Globe, Network, Clock, Fingerprint, Zap, Play, ChevronDown, ExternalLink } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, ArrowRight, FileText, DollarSign, BookOpen, Search, Layers, Loader2, Shield, Globe, Network, Clock, Fingerprint, Zap, Play, ChevronDown, ExternalLink, Server, Workflow } from 'lucide-react';
 import { API_BASE } from '../config';
 const DOMAIN_REGEX = /^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
 
@@ -84,6 +84,14 @@ export default function Enterprise() {
     );
   };
 
+  // Scan scope selection
+  const [scanScope, setScanScope] = useState('external');
+  const scanScopeDef = [
+    { id: 'external', label: 'External (Public-Facing)', desc: 'Scan all internet-exposed assets — TLS, DNS, HTTP headers, APIs, VPN endpoints visible from outside', icon: Globe, color: '#48ba34' },
+    { id: 'internal', label: 'Internal (Supporting Systems)', desc: 'Scan internal systems via CMDB, DNS zones, load balancers, firewalls, PKI, SIEM, Kubernetes connectors', icon: Server, color: '#3b82f6' },
+    { id: 'full', label: 'Full (External + Internal)', desc: 'Comprehensive: discover public assets AND trace internal dependencies. Cross-zone risk analysis included', icon: Workflow, color: '#f59e0b' },
+  ];
+
   // Bulk scan state
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkDomains, setBulkDomains] = useState('');
@@ -110,13 +118,14 @@ export default function Enterprise() {
       const response = await fetch(`${API_BASE}/api/scan/start`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain: cleanDomain, scan_modules: modulesPayload })
+        body: JSON.stringify({ domain: cleanDomain, scan_modules: modulesPayload, scan_scope: scanScope })
       });
 
       if (response.ok) {
         const data = await response.json();
         const modulesParam = modulesPayload ? `&modules=${modulesPayload.join(',')}` : '';
-        navigate(`/scan/${data.scanId}?domain=${encodeURIComponent(cleanDomain)}${modulesParam}`);
+        const scopeParam = `&scope=${scanScope}`;
+        navigate(`/scan/${data.scanId}?domain=${encodeURIComponent(cleanDomain)}${modulesParam}${scopeParam}`);
       } else if (response.status === 429) {
         setError('Rate limit exceeded. Please wait a few minutes before scanning again (max 3 scans per hour).');
         setIsValidating(false);
@@ -479,6 +488,56 @@ export default function Enterprise() {
               </div>
             </div>
           )}
+        </div>
+
+        {/* Scan Scope Selector */}
+        <div style={{ maxWidth: '640px', margin: '0 auto 1.25rem' }}>
+          <div style={{
+            fontSize: '0.72rem', color: '#666', fontFamily: 'var(--font-mono)',
+            textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.5rem',
+            fontWeight: 700, textAlign: 'left',
+          }}>
+            Scan Scope
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
+            {scanScopeDef.map(scope => {
+              const isSelected = scanScope === scope.id;
+              const ScopeIcon = scope.icon;
+              return (
+                <button
+                  key={scope.id}
+                  type="button"
+                  onClick={() => setScanScope(scope.id)}
+                  style={{
+                    display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
+                    gap: '0.4rem', padding: '0.75rem',
+                    background: isSelected ? `${scope.color}10` : '#FFFFFF',
+                    border: `3px solid ${isSelected ? scope.color : '#e0e0e0'}`,
+                    borderRadius: '10px', cursor: 'pointer', textAlign: 'left',
+                    transition: 'all 0.15s ease',
+                    boxShadow: isSelected ? `3px 3px 0px ${scope.color}40` : 'none',
+                    transform: isSelected ? 'translate(-1px, -1px)' : 'none',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <ScopeIcon size={16} color={isSelected ? scope.color : '#999'} />
+                    <span style={{
+                      fontSize: '0.78rem', fontWeight: 800, color: isSelected ? '#111' : '#666',
+                      fontFamily: 'var(--font-mono)',
+                    }}>
+                      {scope.id.toUpperCase()}
+                    </span>
+                    {isSelected && (
+                      <CheckCircle2 size={14} color={scope.color} style={{ marginLeft: 'auto' }} />
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.7rem', color: '#888', lineHeight: 1.35 }}>
+                    {scope.desc}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {error && (
